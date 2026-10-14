@@ -36,10 +36,6 @@ impl Bar {
 }
 
 // Full-colour SVGs from the design. They are drawn as exported, not tinted.
-static PLAY_BUTTON: LazyLock<Arc<Image>> =
-    LazyLock::new(|| svg_image(include_bytes!("../../assets/icons/vlc/play-button.svg")));
-static PAUSE_BUTTON: LazyLock<Arc<Image>> =
-    LazyLock::new(|| svg_image(include_bytes!("../../assets/icons/vlc/pause-button.svg")));
 static SETTINGS_WRAPPER: LazyLock<Arc<Image>> = LazyLock::new(|| {
     svg_image(include_bytes!(
         "../../assets/icons/vlc/settings-wrapper.svg"
@@ -94,12 +90,6 @@ pub fn controls(
 }
 
 fn transport(theme: &Theme, bar: Bar, playing: bool, cx: &Context<PlayerView>) -> impl IntoElement {
-    let button = if playing {
-        PAUSE_BUTTON.clone()
-    } else {
-        PLAY_BUTTON.clone()
-    };
-
     let mut row = div()
         .flex()
         .items_center()
@@ -118,12 +108,36 @@ fn transport(theme: &Theme, bar: Bar, playing: bool, cx: &Context<PlayerView>) -
                 this.playing = !this.playing;
                 cx.notify();
             }))
-            .child(img(button).w(px(54.)).h(px(28.))),
+            .child(play_button(theme, playing)),
     );
     if bar == Bar::Music {
         row = row.child(skip_button(theme, "skip-forward-15"));
     }
     row.child(icon("next", px(24.), theme.fg_primary))
+}
+
+/// The play and pause button, drawn in theme colours so it follows the chosen
+/// accent. Play is accent-coloured; pause is grey, as in the design.
+fn play_button(theme: &Theme, playing: bool) -> impl IntoElement {
+    let (background, glyph) = if playing {
+        (theme.fg_tertiary, theme.controls_background)
+    } else {
+        (theme.accent, theme.accent_text)
+    };
+
+    div()
+        .flex()
+        .items_center()
+        .justify_center()
+        .w(px(54.))
+        .h(px(28.))
+        .rounded(px(6.))
+        .bg(background)
+        .child(icon(
+            if playing { "pause" } else { "play" },
+            px(24.),
+            glyph,
+        ))
 }
 
 /// A 15-second skip button.

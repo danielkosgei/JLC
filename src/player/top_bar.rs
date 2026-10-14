@@ -43,7 +43,7 @@ fn left_group(theme: &Theme, cx: &Context<PlayerView>) -> impl IntoElement {
             div()
                 .id("app-menu")
                 .cursor_pointer()
-                .child(icon("nav-menu", px(24.), theme.fg_secondary))
+                .child(icon("more", px(24.), theme.fg_secondary))
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(|this, event: &MouseDownEvent, _, cx| {
@@ -56,15 +56,14 @@ fn left_group(theme: &Theme, cx: &Context<PlayerView>) -> impl IntoElement {
                 ),
         )
         .child(sidebar_toggle(theme, cx))
-        .child(icon("nav-back", px(24.), theme.fg_secondary))
-        .child(icon("nav-forward", px(24.), theme.fg_secondary))
+        .child(icon("divider", px(24.), theme.border))
         .child(
             div()
                 .flex()
                 .items_center()
                 .gap(px(4.))
                 .pr(px(4.))
-                .child(icon("folder", px(24.), theme.fg_secondary))
+                .child(icon("videos", px(24.), theme.fg_secondary))
                 .child(
                     div()
                         .text_sm()

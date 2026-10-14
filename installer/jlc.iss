@@ -1,0 +1,60 @@
+; Inno Setup script for the JLC Windows installer.
+;
+; The release workflow stages the app in dist\staging (jlc.exe, libVLC and its
+; plugins, and the licence notices) and compiles this script with:
+;
+;   ISCC /DAppVersion=0.0.1 installer\jlc.iss
+;
+; The installer asks for administrator rights to install into Program Files. It
+; can also run per user, which needs no rights:  jlc-setup.exe /CURRENTUSER
+
+#ifndef AppVersion
+  #define AppVersion "0.0.0"
+#endif
+
+[Setup]
+; A fixed id, so a newer installer upgrades this install instead of adding one.
+AppId={{6F1B2C4E-5A8D-4E3B-9C7F-2D1A0B9E8C71}
+AppName=JLC
+AppVersion={#AppVersion}
+AppPublisher=Daniel Kosgei
+AppPublisherURL=https://github.com/danielkosgei/JLC
+AppSupportURL=https://github.com/danielkosgei/JLC/issues
+AppUpdatesURL=https://github.com/danielkosgei/JLC/releases
+DefaultDirName={autopf}\JLC
+DefaultGroupName=JLC
+DisableProgramGroupPage=yes
+OutputDir=..\dist
+OutputBaseFilename=jlc-setup
+SetupIconFile=..\assets\icons\app-icon.ico
+UninstallDisplayIcon={app}\jlc.exe
+UninstallDisplayName=JLC
+Compression=lzma2/max
+SolidCompression=yes
+WizardStyle=modern
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+PrivilegesRequired=admin
+PrivilegesRequiredOverridesAllowed=commandline dialog
+MinVersion=10.0
+VersionInfoVersion={#AppVersion}
+VersionInfoProductName=JLC
+VersionInfoCompany=Daniel Kosgei
+
+[Tasks]
+Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Shortcuts:"
+
+[Files]
+Source: "..\dist\staging\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+
+[Icons]
+Name: "{group}\JLC"; Filename: "{app}\jlc.exe"
+Name: "{group}\Uninstall JLC"; Filename: "{uninstallexe}"
+Name: "{autodesktop}\JLC"; Filename: "{app}\jlc.exe"; Tasks: desktopicon
+
+[Run]
+Filename: "{app}\jlc.exe"; Description: "Launch JLC"; Flags: nowait postinstall skipifsilent
+
+[UninstallDelete]
+; Leaves the user's settings and library data in %APPDATA%\jlc alone.
+Type: filesandordirs; Name: "{app}\plugins"

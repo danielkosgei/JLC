@@ -6,10 +6,34 @@ use std::{
 
 use gpui::{prelude::*, *};
 
-use super::{PlayerView, icon::icon};
+use super::{
+    PlayerView,
+    icon::icon,
+    panels::{self, Panel, Queue, Settings, Track},
+};
 use crate::theme::Theme;
 
 const HEIGHT: Pixels = px(54.);
+
+/// How the bar is laid out. Video uses the standard bar. The design also has
+/// a waveform seek bar, and a music bar with 15-second skips.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Bar {
+    Standard,
+    Waveform,
+    Music,
+}
+
+impl Bar {
+    /// The next layout, used when the seek bar is right-clicked.
+    pub fn next(self) -> Self {
+        match self {
+            Bar::Standard => Bar::Waveform,
+            Bar::Waveform => Bar::Music,
+            Bar::Music => Bar::Standard,
+        }
+    }
+}
 
 // Full-colour SVGs from the design. They are drawn as exported, not tinted.
 static PLAY_BUTTON: LazyLock<Arc<Image>> =
@@ -35,13 +59,22 @@ fn svg_image(bytes: &'static [u8]) -> Arc<Image> {
 /// mouse handlers need it to turn a pointer position into a volume.
 pub type TrackBounds = Rc<Cell<Option<Bounds<Pixels>>>>;
 
+/// Everything the controls bar shows that the player can change.
+#[derive(Clone, Copy)]
+pub struct BarState {
+    pub bar: Bar,
+    pub playing: bool,
+    pub volume: f32,
+    pub muted: bool,
+    pub timeline: bool,
+    pub panel: Option<Panel>,
+}
+
 /// Transport controls, seek bar and volume at the bottom of the window.
 /// The seek position and times are placeholders until playback is wired up.
 pub fn controls(
     theme: &Theme,
-    playing: bool,
-    volume: f32,
-    muted: bool,
+    state: BarState,
     track: &TrackBounds,
     cx: &Context<PlayerView>,
 ) -> impl IntoElement {
@@ -55,74 +88,244 @@ pub fn controls(
         .px(px(20.))
         .py(px(11.))
         .bg(theme.controls_background)
-        .child(transport(theme, playing, cx))
-        .child(seek_bar(theme))
-        .child(volume_and_extras(theme, volume, muted, track, cx))
+        .child(transport(theme, state.bar, state.playing, cx))
+        .child(seek_bar(theme, state.bar, state.timeline, cx))
+        .child(volume_and_extras(theme, state, track, cx))
 }
 
-fn transport(theme: &Theme, playing: bool, cx: &Context<PlayerView>) -> impl IntoElement {
+fn transport(theme: &Theme, bar: Bar, playing: bool, cx: &Context<PlayerView>) -> impl IntoElement {
     let button = if playing {
         PAUSE_BUTTON.clone()
     } else {
         PLAY_BUTTON.clone()
     };
 
-    div()
+    let mut row = div()
         .flex()
         .items_center()
         .gap(px(8.))
         .flex_none()
-        .child(icon("prev", px(24.), theme.fg_primary))
-        .child(
-            div()
-                .id("play-pause")
-                .cursor_pointer()
-                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                    this.playing = !this.playing;
-                    cx.notify();
-                }))
-                .child(img(button).w(px(54.)).h(px(28.))),
-        )
-        .child(icon("next", px(24.), theme.fg_primary))
+        .child(icon("prev", px(24.), theme.fg_primary));
+
+    if bar == Bar::Music {
+        row = row.child(skip_button(theme, "↺"));
+    }
+    row = row.child(
+        div()
+            .id("play-pause")
+            .cursor_pointer()
+            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                this.playing = !this.playing;
+                cx.notify();
+            }))
+            .child(img(button).w(px(54.)).h(px(28.))),
+    );
+    if bar == Bar::Music {
+        row = row.child(skip_button(theme, "↻"));
+    }
+    row.child(icon("next", px(24.), theme.fg_primary))
 }
 
-fn seek_bar(theme: &Theme) -> impl IntoElement {
+/// A 15-second skip, drawn as an arrow with "15" under it.
+fn skip_button(theme: &Theme, arrow: &'static str) -> impl IntoElement {
+    div()
+        .flex()
+        .flex_col()
+        .items_center()
+        .justify_center()
+        .w(px(24.))
+        .child(
+            div()
+                .text_size(px(16.))
+                .text_color(theme.fg_primary)
+                .child(arrow),
+        )
+        .child(
+            div()
+                .text_size(px(7.))
+                .text_color(theme.fg_primary)
+                .child("15"),
+        )
+}
+
+/// The seek bar. Right-clicking it changes the bar's layout.
+fn seek_bar(theme: &Theme, bar: Bar, timeline: bool, cx: &Context<PlayerView>) -> impl IntoElement {
+    // The subtitle timeline only replaces the standard bar.
+    let subtitles = timeline && bar == Bar::Standard;
+    let (start, end) = if subtitles {
+        ("00:01:50*", "00:02:40*")
+    } else {
+        ("00:02:10", "00:25:40")
+    };
+
+    let track = if subtitles {
+        timeline_track(theme).into_any_element()
+    } else {
+        match bar {
+            Bar::Standard => standard_track(theme).into_any_element(),
+            Bar::Waveform | Bar::Music => waveform_track(theme).into_any_element(),
+        }
+    };
+
     div()
         .flex()
         .items_center()
         .gap(px(8.))
         .flex_1()
         .min_w_0()
-        .child(time_label(theme, "00:02:10"))
+        .on_mouse_down(
+            MouseButton::Right,
+            cx.listener(|this, _: &MouseDownEvent, _, cx| {
+                this.bar = this.bar.next();
+                cx.notify();
+            }),
+        )
+        .child(time_label(theme, start))
+        .child(track)
+        .child(time_label(theme, end))
+}
+
+/// The plain seek bar: a dark track with the played part filled.
+fn standard_track(theme: &Theme) -> impl IntoElement {
+    div()
+        .relative()
+        .flex_1()
+        .h(px(28.))
+        .rounded(px(6.))
+        .bg(theme.seek_track)
         .child(
             div()
-                .relative()
-                .flex_1()
-                .h(px(28.))
-                .rounded(px(6.))
-                .bg(theme.seek_track)
-                .child(
-                    div()
-                        .absolute()
-                        .top(px(2.))
-                        .left(px(2.))
-                        .h(px(24.))
-                        .w(relative(0.3))
-                        .rounded(px(4.))
-                        .bg(theme.seek_played),
-                )
-                .child(
-                    div()
-                        .absolute()
-                        .top(px(2.))
-                        .left(relative(0.3))
-                        .h(px(24.))
-                        .w(px(8.))
-                        .rounded(px(4.))
-                        .bg(theme.accent),
-                ),
+                .absolute()
+                .top(px(2.))
+                .left(px(2.))
+                .h(px(24.))
+                .w(relative(0.3))
+                .rounded(px(4.))
+                .bg(theme.seek_played),
         )
-        .child(time_label(theme, "00:25:40"))
+        .child(
+            div()
+                .absolute()
+                .top(px(2.))
+                .left(relative(0.3))
+                .h(px(24.))
+                .w(px(8.))
+                .rounded(px(4.))
+                .bg(theme.accent),
+        )
+}
+
+/// The subtitle timeline: the seek bar split into subtitle segments, with
+/// buttons at each end to adjust them. Segments are fixed until playback is
+/// wired up.
+fn timeline_track(theme: &Theme) -> impl IntoElement {
+    const SEGMENTS: usize = 24;
+    const PLAYED: usize = 11;
+
+    let mut segments = div()
+        .absolute()
+        .top(px(3.))
+        .bottom(px(3.))
+        .left(px(46.))
+        .right(px(46.))
+        .flex()
+        .items_center()
+        .gap(px(3.));
+
+    for index in 0..SEGMENTS {
+        let color = if index < PLAYED {
+            theme.seek_played
+        } else {
+            theme.settings_option
+        };
+        segments = segments.child(div().flex_1().h_full().rounded(px(2.)).bg(color));
+    }
+
+    div()
+        .relative()
+        .flex_1()
+        .h(px(28.))
+        .rounded(px(6.))
+        .bg(theme.seek_track)
+        .child(segments)
+        .child(
+            div()
+                .absolute()
+                .top(px(2.))
+                .left(relative(0.5))
+                .h(px(24.))
+                .w(px(8.))
+                .rounded(px(4.))
+                .bg(theme.accent),
+        )
+        .child(timeline_button(theme, "‹", px(4.), true))
+        .child(timeline_button(theme, "−", px(24.), true))
+        .child(timeline_button(theme, "+", px(24.), false))
+        .child(timeline_button(theme, "›", px(4.), false))
+}
+
+/// A small orange button at one end of the timeline.
+fn timeline_button(
+    theme: &Theme,
+    glyph: &'static str,
+    offset: Pixels,
+    left: bool,
+) -> impl IntoElement {
+    let mut button = div()
+        .absolute()
+        .top(px(4.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .w(px(18.))
+        .h(px(20.))
+        .rounded(px(3.))
+        .bg(theme.accent)
+        .text_size(px(12.))
+        .text_color(theme.controls_background)
+        .child(glyph);
+
+    button = if left {
+        button.left(offset)
+    } else {
+        button.right(offset)
+    };
+    button
+}
+
+/// The waveform seek bar: thin bars of varying height. The played part is
+/// orange. The heights are fixed, since there is no real audio to draw yet.
+fn waveform_track(theme: &Theme) -> impl IntoElement {
+    const BARS: usize = 150;
+    const PLAYED: usize = 30;
+
+    let mut waveform = div()
+        .flex()
+        .items_center()
+        .justify_between()
+        .flex_1()
+        .h_full()
+        .px(px(4.));
+
+    for index in 0..BARS {
+        // A fixed pattern that looks like a waveform.
+        let height = 4.0 + ((index * 7919) % 97) as f32 / 97.0 * 18.0;
+        let color = if index < PLAYED {
+            theme.accent
+        } else {
+            theme.fg_tertiary
+        };
+        waveform = waveform.child(div().w(px(2.)).h(px(height)).rounded(px(1.)).bg(color));
+    }
+
+    div()
+        .flex()
+        .items_center()
+        .flex_1()
+        .h(px(28.))
+        .rounded(px(6.))
+        .bg(theme.seek_track)
+        .child(waveform)
 }
 
 fn time_label(theme: &Theme, text: &'static str) -> impl IntoElement {
@@ -142,29 +345,74 @@ fn time_label(theme: &Theme, text: &'static str) -> impl IntoElement {
 
 fn volume_and_extras(
     theme: &Theme,
-    volume: f32,
-    muted: bool,
+    state: BarState,
     track: &TrackBounds,
     cx: &Context<PlayerView>,
 ) -> impl IntoElement {
+    let open = state.panel;
+    let mut extras = div()
+        .flex()
+        .items_center()
+        .gap(px(12.))
+        .ml(px(8.))
+        .child(panel_button(
+            theme,
+            "ctl-audio",
+            open == Some(Panel::Track(Track::Audio)),
+            Panel::Track(Track::Audio),
+            cx,
+        ));
+
+    if state.bar == Bar::Standard {
+        extras = extras.child(panel_button(
+            theme,
+            "ctl-subtitles",
+            open == Some(Panel::Track(Track::Subtitles)),
+            Panel::Track(Track::Subtitles),
+            cx,
+        ));
+    }
+    extras = extras
+        .child(settings_button(
+            matches!(open, Some(Panel::Settings(_))),
+            cx,
+        ))
+        .child(panel_button(
+            theme,
+            "ctl-queue",
+            matches!(open, Some(Panel::Queue(_))),
+            Panel::Queue(Queue::Queue),
+            cx,
+        ));
+
     div()
         .flex()
         .items_center()
         .gap(px(8.))
         .flex_none()
-        .child(mute_button(theme, muted, cx))
-        .child(volume_slider(theme, volume, muted, track, cx))
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .gap(px(12.))
-                .ml(px(8.))
-                .child(icon("ctl-audio", px(24.), theme.fg_primary))
-                .child(icon("ctl-subtitles", px(24.), theme.fg_primary))
-                .child(settings_button())
-                .child(icon("ctl-queue", px(24.), theme.fg_primary)),
-        )
+        .child(mute_button(theme, state.muted, cx))
+        .child(volume_slider(theme, state.volume, state.muted, track, cx))
+        .child(extras)
+}
+
+/// A bar icon that opens `target` in the panel area. It is orange while open.
+fn panel_button(
+    theme: &Theme,
+    name: &'static str,
+    open: bool,
+    target: Panel,
+    cx: &Context<PlayerView>,
+) -> impl IntoElement {
+    let color = if open { theme.accent } else { theme.fg_primary };
+
+    div()
+        .id(name)
+        .cursor_pointer()
+        .child(icon(name, px(24.), color))
+        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+            this.panel = panels::toggle(this.panel, target);
+            cx.notify();
+        }))
 }
 
 /// The speaker icon. Pressing it mutes or unmutes, and it is dimmed while muted.
@@ -187,8 +435,8 @@ fn mute_button(theme: &Theme, muted: bool, cx: &Context<PlayerView>) -> impl Int
         )
 }
 
-/// The volume bar. Pressing or dragging on it sets the volume from the
-/// pointer's position along the bar.
+/// The volume bar: a wedge of bars that grow from left to right. Pressing or
+/// dragging on it sets the volume from the pointer's position along the bar.
 fn volume_slider(
     theme: &Theme,
     volume: f32,
@@ -196,17 +444,32 @@ fn volume_slider(
     track: &TrackBounds,
     cx: &Context<PlayerView>,
 ) -> impl IntoElement {
+    const BARS: usize = 16;
+    const SHORTEST: f32 = 6.0;
+    const TALLEST: f32 = 26.0;
+
     let fill = if muted { 0.0 } else { volume };
     let measured = Rc::clone(track);
     let pressed = Rc::clone(track);
     let dragged = Rc::clone(track);
 
+    let mut wedge = div().flex().items_end().gap(px(1.)).size_full();
+
+    for index in 0..BARS {
+        let height = SHORTEST + (TALLEST - SHORTEST) * index as f32 / (BARS - 1) as f32;
+        let filled = (index as f32 + 0.5) / BARS as f32 <= fill;
+        let color = if filled {
+            theme.volume_fill
+        } else {
+            theme.seek_track
+        };
+        wedge = wedge.child(div().flex_1().h(px(height)).rounded(px(1.)).bg(color));
+    }
+
     div()
         .relative()
         .w(px(88.))
-        .h(px(6.))
-        .rounded(px(3.))
-        .bg(theme.seek_track)
+        .h(px(TALLEST))
         .cursor_pointer()
         // Records the bar's bounds each frame, so the handlers know where it is.
         .child(
@@ -217,16 +480,7 @@ fn volume_slider(
             .absolute()
             .size_full(),
         )
-        .child(
-            div()
-                .absolute()
-                .top_0()
-                .left_0()
-                .h_full()
-                .w(relative(fill))
-                .rounded(px(3.))
-                .bg(theme.volume_fill),
-        )
+        .child(wedge)
         .on_mouse_down(
             MouseButton::Left,
             cx.listener(move |this, event: &MouseDownEvent, _, cx| {
@@ -247,27 +501,50 @@ fn volume_slider(
 }
 
 /// The settings gear in its wrapper. The wrapper's hover state is a separate
-/// image, so the two are stacked and swapped on hover.
-fn settings_button() -> impl IntoElement {
-    div()
+/// image, so the two are stacked and swapped on hover. While the quick
+/// settings are open, the gear is drawn in the accent colour instead.
+fn settings_button(open: bool, cx: &Context<PlayerView>) -> impl IntoElement {
+    let mut gear = div()
         .id("open-settings")
         .group("settings-button")
         .relative()
         .w(px(30.))
         .h(px(32.))
         .cursor_pointer()
-        .on_click(|_, _, cx| crate::settings::open_window(cx))
-        .child(
-            img(SETTINGS_WRAPPER.clone())
-                .absolute()
+        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+            this.panel = panels::toggle(this.panel, Panel::Settings(Settings::Playback));
+            cx.notify();
+        }));
+
+    if open {
+        gear = gear.child(
+            div()
+                .flex()
+                .items_center()
+                .justify_center()
                 .size_full()
-                .group_hover("settings-button", |style| style.invisible()),
-        )
-        .child(
-            img(SETTINGS_WRAPPER_HOVER.clone())
-                .absolute()
-                .size_full()
-                .invisible()
-                .group_hover("settings-button", |style| style.visible()),
-        )
+                .child(icon("ctl-settings", px(24.), gear_accent())),
+        );
+    } else {
+        gear = gear
+            .child(
+                img(SETTINGS_WRAPPER.clone())
+                    .absolute()
+                    .size_full()
+                    .group_hover("settings-button", |style| style.invisible()),
+            )
+            .child(
+                img(SETTINGS_WRAPPER_HOVER.clone())
+                    .absolute()
+                    .size_full()
+                    .invisible()
+                    .group_hover("settings-button", |style| style.visible()),
+            );
+    }
+    gear
+}
+
+/// The accent colour, for the gear while its panel is open.
+fn gear_accent() -> Hsla {
+    rgb(0xd37918).into()
 }

@@ -13,10 +13,10 @@ mod performance;
 mod playback;
 mod privacy;
 mod recording;
-mod slider;
+pub mod slider;
 mod subtitles;
 mod video;
-mod widgets;
+pub mod widgets;
 
 use gpui::{prelude::*, *};
 

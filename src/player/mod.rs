@@ -3,6 +3,7 @@
 mod controls;
 pub mod icon;
 mod menu;
+mod panels;
 mod sidebar;
 mod top_bar;
 
@@ -20,9 +21,14 @@ pub struct PlayerView {
     sidebar: Vec<Place>,
     menu: Option<Opened>,
     /// Volume from 0.0 (silent) to 1.0 (full).
+    bar: controls::Bar,
     playing: bool,
     volume: f32,
     muted: bool,
+    /// Whether the seek bar shows the subtitle timeline.
+    subtitle_timeline: bool,
+    /// The panel open above the controls bar, if any.
+    panel: Option<panels::Panel>,
     volume_track: controls::TrackBounds,
 }
 
@@ -38,9 +44,12 @@ impl PlayerView {
         Self {
             sidebar: vec![Place::Playlists],
             menu: None,
+            bar: controls::Bar::Standard,
             playing: false,
             volume: 0.5,
             muted: false,
+            subtitle_timeline: false,
+            panel: None,
             volume_track: Rc::new(Cell::new(None)),
         }
     }
@@ -82,12 +91,21 @@ impl Render for PlayerView {
             )
             .child(controls::controls(
                 theme,
-                self.playing,
-                self.volume,
-                self.muted,
+                controls::BarState {
+                    bar: self.bar,
+                    playing: self.playing,
+                    volume: self.volume,
+                    muted: self.muted,
+                    timeline: self.subtitle_timeline,
+                    panel: self.panel,
+                },
                 &self.volume_track,
                 cx,
             ))
+            .children(
+                self.panel
+                    .map(|panel| panels::panel(theme, panel, self.subtitle_timeline, cx)),
+            )
             .children(self.menu.map(|opened| menu::overlay(theme, opened, cx)))
     }
 }

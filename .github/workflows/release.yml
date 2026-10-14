@@ -1,8 +1,8 @@
 name: Release
 
-# Builds Windows and Linux packages. A manual run only uploads them as
-# workflow artifacts. Pushing a tag such as v0.2.0 also creates a GitHub
-# release with both packages attached.
+# Builds the installers: a Windows setup program, and .deb and .rpm packages for
+# Linux. A manual run only uploads them as workflow artifacts. Pushing a tag
+# such as v0.0.1 also publishes them to the GitHub release for that tag.
 
 on:
   workflow_dispatch:
@@ -11,13 +11,13 @@ on:
 
 env:
   CARGO_TERM_COLOR: always
-  # The libVLC version the Windows package bundles. Keep it at the version the
+  # The libVLC version the Windows installer bundles. Keep it at the version the
   # app is tested against.
   VLC_VERSION: 3.0.24
 
 jobs:
   windows:
-    name: Windows package
+    name: Windows installer
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -61,32 +61,41 @@ jobs:
           # A plugin cache lets libVLC start without scanning every plugin.
           "$root/vlc-cache-gen.exe" .
 
-      - name: Package
+      - name: Stage the installed files
         shell: bash
         run: |
-          dir="dist/jlc-windows-x64"
-          mkdir -p "$dir"
-          cp target/release/jlc.exe "$dir/"
-          cp "$RUNNER_TEMP/vlc/vlc-${VLC_VERSION}/libvlc.dll" "$dir/"
-          cp "$RUNNER_TEMP/vlc/vlc-${VLC_VERSION}/libvlccore.dll" "$dir/"
-          cp -r "$RUNNER_TEMP/vlc/vlc-${VLC_VERSION}/plugins" "$dir/"
-          cp "$RUNNER_TEMP/vlc/vlc-${VLC_VERSION}/COPYING.txt" "$dir/libvlc-COPYING.txt"
-          cp LICENSE-MIT LICENSE-APACHE "$dir/"
-          cat > "$dir/THIRD-PARTY.txt" <<EOF
+          stage="dist/staging"
+          mkdir -p "$stage"
+          cp target/release/jlc.exe "$stage/"
+          cp "$RUNNER_TEMP/vlc/vlc-${VLC_VERSION}/libvlc.dll" "$stage/"
+          cp "$RUNNER_TEMP/vlc/vlc-${VLC_VERSION}/libvlccore.dll" "$stage/"
+          cp -r "$RUNNER_TEMP/vlc/vlc-${VLC_VERSION}/plugins" "$stage/"
+          cp "$RUNNER_TEMP/vlc/vlc-${VLC_VERSION}/COPYING.txt" "$stage/libvlc-COPYING.txt"
+          cp LICENSE-MIT LICENSE-APACHE "$stage/"
+          cat > "$stage/THIRD-PARTY.txt" <<EOF
           libVLC ${VLC_VERSION} (libvlc.dll, libvlccore.dll and plugins/) is
           licensed under the LGPL 2.1 or later. Its licence text is in
           libvlc-COPYING.txt. Source: https://download.videolan.org/pub/videolan/vlc/${VLC_VERSION}/
           EOF
-          cd dist
-          7z a jlc-windows-x64.zip jlc-windows-x64
+
+      - name: Install Inno Setup
+        run: choco install innosetup --no-progress -y
+
+      - name: Build the installer
+        shell: pwsh
+        run: |
+          $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.*)"' |
+            Select-Object -First 1).Matches[0].Groups[1].Value
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DAppVersion=$version" installer\jlc.iss
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed" }
 
       - uses: actions/upload-artifact@v4
         with:
-          name: jlc-windows-x64
-          path: dist/jlc-windows-x64.zip
+          name: jlc-windows
+          path: dist/jlc-setup.exe
 
   linux:
-    name: Linux package
+    name: Linux packages
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -105,23 +114,24 @@ jobs:
       - name: Build
         run: cargo build --release
 
-      - name: Package
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deb,cargo-generate-rpm
+
+      - name: Build the .deb and .rpm packages
         run: |
-          dir="dist/jlc-linux-x64"
-          mkdir -p "$dir"
-          cp target/release/jlc "$dir/"
-          cp LICENSE-MIT LICENSE-APACHE "$dir/"
-          cat > "$dir/README.txt" <<EOF
-          JLC needs libVLC ${VLC_VERSION} or newer at runtime, with its plugins.
-          Install the VLC packages from your distribution (on openSUSE: vlc-noX;
-          on Debian and Ubuntu: vlc-bin and libvlc5), then run ./jlc.
-          EOF
-          tar -C dist -czf dist/jlc-linux-x64.tar.gz jlc-linux-x64
+          cargo deb --no-build
+          cargo generate-rpm
+          mkdir -p dist
+          cp target/debian/*.deb dist/jlc_amd64.deb
+          cp target/generate-rpm/*.rpm dist/jlc-x86_64.rpm
 
       - uses: actions/upload-artifact@v4
         with:
-          name: jlc-linux-x64
-          path: dist/jlc-linux-x64.tar.gz
+          name: jlc-linux
+          path: |
+            dist/jlc_amd64.deb
+            dist/jlc-x86_64.rpm
 
   publish:
     name: Publish release
@@ -135,14 +145,21 @@ jobs:
         with:
           path: packages
 
-      - name: Create the release
+      - name: Publish the installers
         env:
           GH_TOKEN: ${{ github.token }}
           # There is no checkout in this job, so name the repository.
           GH_REPO: ${{ github.repository }}
         run: |
-          gh release create "${{ github.ref_name }}" \
-            packages/jlc-windows-x64/jlc-windows-x64.zip \
-            packages/jlc-linux-x64/jlc-linux-x64.tar.gz \
-            --title "JLC ${{ github.ref_name }}" \
-            --generate-notes
+          tag="${{ github.ref_name }}"
+          # Create the release if it does not exist yet.
+          gh release view "$tag" >/dev/null 2>&1 || \
+            gh release create "$tag" --title "JLC $tag" --generate-notes
+          # The earlier zip and tar.gz packages are replaced by the installers.
+          gh release delete-asset "$tag" jlc-windows-x64.zip --yes 2>/dev/null || true
+          gh release delete-asset "$tag" jlc-linux-x64.tar.gz --yes 2>/dev/null || true
+          gh release upload "$tag" \
+            packages/jlc-windows/jlc-setup.exe \
+            packages/jlc-linux/jlc_amd64.deb \
+            packages/jlc-linux/jlc-x86_64.rpm \
+            --clobber

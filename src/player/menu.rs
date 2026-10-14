@@ -312,7 +312,7 @@ pub fn kind_for_place(place: super::sidebar::Place) -> Kind {
     use super::sidebar::Place;
     match place {
         Place::Playlists => Kind::Playlist,
-        Place::Season1 | Place::MySongs | Place::Home => Kind::File,
+        Place::Season1 | Place::Home => Kind::File,
         _ => Kind::Folder,
     }
 }

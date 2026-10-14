@@ -75,6 +75,28 @@ impl PlayerView {
         engine::seek_to(cx, fraction);
     }
 
+    /// Asks for the music folder, and reads it once the user picks one.
+    fn choose_music_folder(&mut self, cx: &mut Context<Self>) {
+        let picked = cx.prompt_for_paths(PathPromptOptions {
+            files: false,
+            directories: true,
+            multiple: false,
+            prompt: None,
+        });
+        cx.spawn(async move |this, cx| {
+            if let Ok(Ok(Some(paths))) = picked.await {
+                if let Some(folder) = paths.into_iter().next() {
+                    this.update(cx, |_, cx| {
+                        media::set_music_folder(cx, folder);
+                        cx.notify();
+                    })
+                    .ok();
+                }
+            }
+        })
+        .detach();
+    }
+
     /// Opens a folder in the media folder. Its entries are read once, here,
     /// so redrawing the browser doesn't read the disk.
     fn open_folder(&mut self, path: std::path::PathBuf) {

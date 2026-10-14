@@ -99,7 +99,8 @@ track handling, filters and file formats. Items that need the engine are marked
       fixed list.
 - [x] **Sort and view.** The sort menu orders the media folder by title, date and watched state; the music orders were removed until music is built. The view menu switches grid and list. Not yet checked on screen.
 - [x] **Search.** The search icon opens a search line. Typing filters the current browser list by name, ignoring case, and Escape closes it. Shortcuts are paused while typing. Only names are matched.
-- [x] **Network.** Saved streams from the Open Network Stream dialog list in the Network place and play from their addresses. Stored in the app data folder, one per line. Not yet checked on screen. Shows, Music and Playlists still use mock data; Music is next, with its own folder.
+- [x] **Network.** Saved streams from the Open Network Stream dialog list in the Network place and play from their addresses. Stored in the app data folder, one per line. Not yet checked on screen.
+- [x] **Music.** The Music place lists the songs in its own music folder, which defaults to your Music folder. Choose Music Folder in the list picks another, and the choice is saved. Songs play through the engine and their positions are not saved. Not yet checked on screen. The Songs and My Songs mock places are removed. Playlists is the last mock place.
 - [ ] **Menu actions.** Map each menu item to a real action. Start with the App
       menu (quit, about, fullscreen, hide UI, grid or list, profiles), then File
       and Video. Items without a planned action are removed, not left inert.

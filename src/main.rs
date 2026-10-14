@@ -28,6 +28,7 @@ fn main() {
         .run(|cx: &mut App| {
             theme::init(cx);
             media::init(cx);
+            media::init_music(cx);
             progress::init(cx);
             streams::init(cx);
             if let Err(reason) = engine::init(cx) {

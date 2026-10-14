@@ -251,7 +251,7 @@ fn remember(cx: &mut App) {
         return;
     };
     // Streams aren't files, so there is nothing to resume.
-    if time < 0 || length <= 0 || !path.exists() {
+    if time < 0 || length <= 0 || !path.exists() || media::is_audio(&path) {
         return;
     }
     progress::set(cx, &path, time, length);

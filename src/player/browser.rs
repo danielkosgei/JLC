@@ -22,6 +22,8 @@ enum Item {
     Track(SharedString),
     /// A network stream, opened by its address.
     Stream(SharedString, String),
+    /// A song in the music folder, played from its path.
+    Song(SharedString, PathBuf),
     /// A folder inside the media folder, opened by its path.
     MediaFolder(SharedString, PathBuf),
     /// A video inside the media folder, played from its path. It has its
@@ -73,18 +75,10 @@ fn items(
             .iter()
             .map(|(name, progress, watched)| Item::Episode((*name).into(), *progress, *watched))
             .collect(),
-        Place::Music => vec![
-            Item::Folder("Songs".into(), Some(Place::Songs)),
-            Item::Folder("Albums".into(), None),
-            Item::Folder("Artists".into(), None),
-            Item::Folder("Genres".into(), None),
-        ],
-        Place::Songs => vec![Item::Folder("My Songs".into(), Some(Place::MySongs))],
-        Place::MySongs => vec![
-            Item::Track("untangle - juxtopposed".into()),
-            Item::Track("moonlight - juxtopposed".into()),
-            Item::Track("black bird - juxtopposed".into()),
-        ],
+        Place::Music => media::music(cx)
+            .iter()
+            .map(|entry| Item::Song(entry.name.clone().into(), entry.path.clone()))
+            .collect(),
         Place::Network => streams::list(cx)
             .into_iter()
             .map(|url| Item::Stream(url.clone().into(), url))
@@ -292,6 +286,12 @@ fn press(
                 }
             }
             Item::MediaFolder(_, path) => this.open_folder(path.clone()),
+            Item::Song(_, path) => {
+                if engine::open(cx, path).is_ok() {
+                    this.browse = false;
+                    this.loaded = true;
+                }
+            }
             Item::Stream(_, url) => {
                 if engine::open_location(cx, url).is_ok() {
                     this.browse = false;
@@ -311,6 +311,7 @@ fn parts(item: Item) -> (SharedString, Option<f32>, bool) {
         Item::Folder(name, _) => (name, None, false),
         Item::MediaFolder(name, _) => (name, None, false),
         Item::Stream(name, _) => (name, None, false),
+        Item::Song(name, _) => (name, None, false),
         Item::MediaFile(name, _, fraction, watched) => (name, fraction, watched),
         Item::Episode(name, progress, watched) => (name, progress, watched),
         Item::Track(name) => (name, None, false),
@@ -340,7 +341,7 @@ fn card(theme: &Theme, item: Item, cx: &Context<PlayerView>) -> impl IntoElement
         Item::Folder(..) | Item::MediaFolder(..) => {
             thumb = thumb.child(icon("folder", px(48.), theme.fg_secondary));
         }
-        Item::Track(_) => {
+        Item::Track(_) | Item::Song(..) => {
             thumb = thumb.child(icon("rail-music", px(48.), theme.fg_secondary));
         }
         Item::Stream(..) => {

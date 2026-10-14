@@ -15,6 +15,9 @@ const VIDEO_EXTENSIONS: &[&str] = &[
     "mp4", "mkv", "avi", "mov", "webm", "m4v", "wmv", "flv", "mpg", "mpeg", "ts",
 ];
 
+/// File extensions shown in the music library.
+const AUDIO_EXTENSIONS: &[&str] = &["mp3", "flac", "wav", "ogg", "m4a", "aac", "opus", "wma"];
+
 /// A folder or video file directly inside the media folder.
 #[derive(Clone)]
 pub struct Entry {
@@ -82,6 +85,11 @@ pub fn file_path(cx: &App, name: &str) -> Option<PathBuf> {
 
 /// Folders first, then video files, each sorted by name.
 pub fn scan(folder: &Path) -> Vec<Entry> {
+    scan_with(folder, VIDEO_EXTENSIONS)
+}
+
+/// Lists the folders and the files with one of `extensions` in `folder`.
+fn scan_with(folder: &Path, extensions: &[&str]) -> Vec<Entry> {
     let Ok(read) = std::fs::read_dir(folder) else {
         return Vec::new();
     };
@@ -94,7 +102,7 @@ pub fn scan(folder: &Path) -> Vec<Entry> {
             let is_video = path
                 .extension()
                 .and_then(|ext| ext.to_str())
-                .is_some_and(|ext| VIDEO_EXTENSIONS.contains(&ext.to_lowercase().as_str()));
+                .is_some_and(|ext| extensions.contains(&ext.to_lowercase().as_str()));
             let modified = entry
                 .metadata()
                 .ok()
@@ -116,4 +124,72 @@ pub fn scan(folder: &Path) -> Vec<Entry> {
             .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
     });
     entries
+}
+
+/// Whether a path is a song, which is not tracked for progress.
+pub fn is_audio(path: &Path) -> bool {
+    path.extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| AUDIO_EXTENSIONS.contains(&ext.to_lowercase().as_str()))
+}
+
+/// The music library: the songs in its folder, which the user can change.
+pub struct MusicLibrary {
+    entries: Vec<Entry>,
+}
+
+impl Global for MusicLibrary {}
+
+/// The user's Music folder, used until another one is chosen.
+fn default_music_folder() -> PathBuf {
+    let home = std::env::var_os("USERPROFILE")
+        .or_else(|| std::env::var_os("HOME"))
+        .map(PathBuf::from)
+        .unwrap_or_default();
+    home.join("Music")
+}
+
+/// The file that remembers the chosen music folder.
+fn music_file() -> Option<PathBuf> {
+    let base = std::env::var_os("APPDATA").or_else(|| std::env::var_os("HOME"))?;
+    Some(PathBuf::from(base).join(env!("CARGO_PKG_NAME")).join("music-folder"))
+}
+
+/// Loads the music library from the saved folder, or the default one.
+pub fn init_music(cx: &mut App) {
+    let folder = music_file()
+        .and_then(|path| std::fs::read_to_string(path).ok())
+        .map(|text| PathBuf::from(text.trim()))
+        .unwrap_or_else(default_music_folder);
+    let entries = scan_music(&folder);
+    cx.set_global(MusicLibrary { entries });
+}
+
+/// The songs in the music folder, in the order the library lists them.
+pub fn music(cx: &App) -> &[Entry] {
+    match cx.try_global::<MusicLibrary>() {
+        Some(library) => &library.entries,
+        None => &[],
+    }
+}
+
+/// Changes the music folder, saves the choice, and reads the new folder.
+pub fn set_music_folder(cx: &mut App, folder: PathBuf) {
+    if let Some(path) = music_file() {
+        if let Some(dir) = path.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        let _ = std::fs::write(path, folder.to_string_lossy().as_bytes());
+    }
+    let entries = scan_music(&folder);
+    cx.set_global(MusicLibrary { entries });
+    cx.refresh_windows();
+}
+
+/// The songs directly in `folder`. Folders are left out for now.
+fn scan_music(folder: &Path) -> Vec<Entry> {
+    scan_with(folder, AUDIO_EXTENSIONS)
+        .into_iter()
+        .filter(|entry| !entry.is_dir)
+        .collect()
 }

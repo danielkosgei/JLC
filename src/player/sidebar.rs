@@ -24,8 +24,6 @@ pub enum Place {
     TheWand,
     Season1,
     Music,
-    Songs,
-    MySongs,
     Network,
     Playlists,
 }
@@ -39,8 +37,6 @@ impl Place {
             Place::TheWand => "The Wand",
             Place::Season1 => "S01",
             Place::Music => "Music",
-            Place::Songs => "Songs",
-            Place::MySongs => "My Songs",
             Place::Network => "Network",
             Place::Playlists => "Playlists",
         }
@@ -52,8 +48,6 @@ impl Place {
             Place::Videos | Place::Shows | Place::TheWand => "3 items",
             Place::Season1 => "15 items",
             Place::Music => "4 items",
-            Place::Songs => "1 item",
-            Place::MySongs => "3 items",
             Place::Network | Place::Playlists => "2 items",
         }
     }
@@ -330,26 +324,13 @@ fn content(theme: &Theme, current: Place, cx: &Context<PlayerView>) -> AnyElemen
         ])
         .into_any_element(),
         Place::Season1 => episodes(theme).into_any_element(),
-        Place::Music => list(vec![
-            add_row(theme),
-            folder_row(theme, cx, "Songs", Some(Place::Songs)),
-            folder_row(theme, cx, "Albums", None),
-            leading_row(theme, "Artists", "artist"),
-            leading_row(theme, "Genres", "genre"),
-        ])
-        .into_any_element(),
-        Place::Songs => list(vec![
-            add_row(theme),
-            folder_row(theme, cx, "My Songs", Some(Place::MySongs)),
-        ])
-        .into_any_element(),
-        Place::MySongs => list(vec![
-            add_row(theme),
-            music_row(theme, "untangle - juxtopposed"),
-            music_row(theme, "moonlight - juxtopposed"),
-            music_row(theme, "black bird - juxtopposed"),
-        ])
-        .into_any_element(),
+        Place::Music => {
+            let mut rows = vec![music_folder_row(theme, cx)];
+            for entry in media::music(cx) {
+                rows.push(song_row(theme, cx, entry.name.clone(), entry.path.clone()));
+            }
+            list(rows).into_any_element()
+        }
         Place::Network => {
             let mut rows = vec![network_add_row(theme, cx)];
             for url in streams::list(cx) {
@@ -386,6 +367,38 @@ fn menu_button(glyph: impl IntoElement, kind: Kind, cx: &Context<PlayerView>) ->
             cx.notify();
         }),
     )
+}
+
+/// The Music list's first row. Pressing it asks for the music folder.
+fn music_folder_row(theme: &Theme, cx: &Context<PlayerView>) -> AnyElement {
+    list_row(
+        theme,
+        "Choose Music Folder",
+        icon("plus", px(24.), theme.fg_tertiary),
+        theme.fg_tertiary,
+    )
+    .cursor_pointer()
+    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.choose_music_folder(cx)))
+    .into_any_element()
+}
+
+/// A song in the music folder. Pressing it plays the song.
+fn song_row(theme: &Theme, cx: &Context<PlayerView>, name: String, path: PathBuf) -> AnyElement {
+    list_row(
+        theme,
+        name,
+        icon("rail-music", px(24.), theme.fg_secondary),
+        theme.fg_primary,
+    )
+    .cursor_pointer()
+    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+        if engine::open(cx, &path).is_ok() {
+            this.browse = false;
+            this.loaded = true;
+        }
+        cx.notify();
+    }))
+    .into_any_element()
 }
 
 /// A saved network stream. Pressing it plays the stream.

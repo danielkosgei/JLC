@@ -3,6 +3,7 @@
 
 mod assets;
 mod player;
+mod settings;
 mod theme;
 mod window_frame;
 mod workspace;

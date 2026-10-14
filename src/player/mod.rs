@@ -1,7 +1,7 @@
 //! The main player screen, from the `Player` frame in the VLC Redesign file.
 
 mod controls;
-mod icon;
+pub mod icon;
 mod sidebar;
 mod top_bar;
 

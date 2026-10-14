@@ -114,7 +114,13 @@ fn volume_and_extras(theme: &Theme) -> impl IntoElement {
                 .ml(px(8.))
                 .child(icon("ctl-audio", px(24.), theme.fg_primary))
                 .child(icon("ctl-subtitles", px(24.), theme.fg_primary))
-                .child(icon("ctl-settings", px(24.), theme.fg_primary))
+                .child(
+                    div()
+                        .id("open-settings")
+                        .cursor_pointer()
+                        .on_click(|_, _, cx| crate::settings::open_window(cx))
+                        .child(icon("ctl-settings", px(24.), theme.fg_primary)),
+                )
                 .child(icon("ctl-queue", px(24.), theme.fg_primary)),
         )
 }

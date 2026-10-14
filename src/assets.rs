@@ -1,4 +1,4 @@
-//! Bundled Figma icons for the player screens, served to gpui's `svg()` by path.
+//! Bundled Figma icons for the player and settings screens, served to gpui's `svg()` by path.
 
 use std::borrow::Cow;
 
@@ -117,6 +117,78 @@ const ICONS: &[(&str, &[u8])] = &[
     (
         "icons/vlc/rail-stream.svg",
         include_bytes!("../assets/icons/vlc/rail-stream.svg"),
+    ),
+    (
+        "icons/vlc/settings-audio.svg",
+        include_bytes!("../assets/icons/vlc/settings-audio.svg"),
+    ),
+    (
+        "icons/vlc/settings-chevron-down.svg",
+        include_bytes!("../assets/icons/vlc/settings-chevron-down.svg"),
+    ),
+    (
+        "icons/vlc/settings-chevron-right.svg",
+        include_bytes!("../assets/icons/vlc/settings-chevron-right.svg"),
+    ),
+    (
+        "icons/vlc/settings-close.svg",
+        include_bytes!("../assets/icons/vlc/settings-close.svg"),
+    ),
+    (
+        "icons/vlc/settings-controls.svg",
+        include_bytes!("../assets/icons/vlc/settings-controls.svg"),
+    ),
+    (
+        "icons/vlc/settings-extensions.svg",
+        include_bytes!("../assets/icons/vlc/settings-extensions.svg"),
+    ),
+    (
+        "icons/vlc/settings-general.svg",
+        include_bytes!("../assets/icons/vlc/settings-general.svg"),
+    ),
+    (
+        "icons/vlc/settings-info.svg",
+        include_bytes!("../assets/icons/vlc/settings-info.svg"),
+    ),
+    (
+        "icons/vlc/settings-interface.svg",
+        include_bytes!("../assets/icons/vlc/settings-interface.svg"),
+    ),
+    (
+        "icons/vlc/settings-library.svg",
+        include_bytes!("../assets/icons/vlc/settings-library.svg"),
+    ),
+    (
+        "icons/vlc/settings-network.svg",
+        include_bytes!("../assets/icons/vlc/settings-network.svg"),
+    ),
+    (
+        "icons/vlc/settings-performance.svg",
+        include_bytes!("../assets/icons/vlc/settings-performance.svg"),
+    ),
+    (
+        "icons/vlc/settings-playback.svg",
+        include_bytes!("../assets/icons/vlc/settings-playback.svg"),
+    ),
+    (
+        "icons/vlc/settings-privacy.svg",
+        include_bytes!("../assets/icons/vlc/settings-privacy.svg"),
+    ),
+    (
+        "icons/vlc/settings-recording.svg",
+        include_bytes!("../assets/icons/vlc/settings-recording.svg"),
+    ),
+    (
+        "icons/vlc/settings-search.svg",
+        include_bytes!("../assets/icons/vlc/settings-search.svg"),
+    ),
+    (
+        "icons/vlc/settings-subtitles.svg",
+        include_bytes!("../assets/icons/vlc/settings-subtitles.svg"),
+    ),
+    (
+        "icons/vlc/settings-video.svg",
+        include_bytes!("../assets/icons/vlc/settings-video.svg"),
     ),
     (
         "icons/vlc/sidebar-search.svg",

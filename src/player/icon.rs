@@ -20,10 +20,12 @@ const MIRRORED: &[&str] = &[
     "arrow-left",
     "arrow-right",
     "volume",
-    "ctl-audio",
-    "ctl-subtitles",
-    "ctl-settings",
-    "ctl-queue",
+    "settings-video",
+    "settings-library",
+    "settings-network",
+    "settings-chevron-down",
+    "settings-chevron-right",
+    "settings-close",
 ];
 
 /// A bundled Figma icon from `assets/icons/vlc`, tinted with `color`.

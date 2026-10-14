@@ -1,8 +1,8 @@
 //! The app's colors, stored as a gpui global and read via [`ActiveTheme`].
 //!
-//! The palette comes from the VLC Redesign Figma file (`187:328`, the main
-//! player). That design is dark-only, so there is a single theme and no
-//! switching with the system appearance.
+//! The palette comes from the VLC Redesign Figma file (the player at `187:328`
+//! and the settings at `999:5047`). That design is dark-only, so there is a
+//! single theme and no switching with the system appearance.
 
 use gpui::{App, Global, Hsla, rgb, rgba};
 
@@ -19,11 +19,24 @@ pub struct Theme {
     pub volume_fill: Hsla,
     pub hover: Hsla,
     pub accent: Hsla,
+    pub accent_dim: Hsla,
     pub accent_text: Hsla,
+    pub accent_swatches: [Hsla; 9],
+    pub fg_bright: Hsla,
+    pub fg_heading: Hsla,
     pub fg_primary: Hsla,
     pub fg_secondary: Hsla,
     pub fg_tertiary: Hsla,
+    pub fg_disabled: Hsla,
     pub divider: Hsla,
+    pub settings_header: Hsla,
+    pub settings_search: Hsla,
+    pub settings_nav_panel: Hsla,
+    pub settings_nav_selected: Hsla,
+    pub settings_field: Hsla,
+    pub settings_option: Hsla,
+    pub settings_button: Hsla,
+    pub toggle_off_knob: Hsla,
 }
 
 impl Global for Theme {}
@@ -47,11 +60,34 @@ impl Theme {
             // sidebar and rail backgrounds.
             hover: hex(0x252525),
             accent: hex(0xd37918),
+            accent_dim: hex(0xab6314),
             accent_text: hex(0x161616),
+            accent_swatches: [
+                hex(0xd37918),
+                hex(0xe15032),
+                hex(0xc49e23),
+                hex(0x19a234),
+                hex(0x18aad3),
+                hex(0x185dd3),
+                hex(0x8e42ff),
+                hex(0xf052b3),
+                hex(0xafafaf),
+            ],
+            fg_bright: hex(0xeaeaea),
+            fg_heading: hex(0xc6c6c6),
             fg_primary: hex(0x969696),
             fg_secondary: hex(0x8f8f8f),
             fg_tertiary: hex(0x6b6b6b),
+            fg_disabled: hex(0x404040),
             divider: hex(0x222222),
+            settings_header: hex(0x090909),
+            settings_search: hex(0x151515),
+            settings_nav_panel: rgba(0x191919f2).into(),
+            settings_nav_selected: hex(0x222222),
+            settings_field: hex(0x090909),
+            settings_option: hex(0x191919),
+            settings_button: rgba(0x191919f2).into(),
+            toggle_off_knob: hex(0x404040),
         }
     }
 }

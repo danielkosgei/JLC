@@ -240,3 +240,27 @@ fn search_field(theme: &Theme) -> impl IntoElement {
                 .child("Search"),
         )
 }
+
+impl SettingsWindow {
+    /// Asks for the folder snapshots are saved to, and saves the choice.
+    pub fn choose_snapshot_folder(&mut self, cx: &mut Context<Self>) {
+        let picked = cx.prompt_for_paths(PathPromptOptions {
+            files: false,
+            directories: true,
+            multiple: false,
+            prompt: None,
+        });
+        cx.spawn(async move |this, cx| {
+            if let Ok(Ok(Some(paths))) = picked.await {
+                if let Some(folder) = paths.into_iter().next() {
+                    this.update(cx, |_, cx| {
+                        crate::prefs::set_snapshot_folder(folder);
+                        cx.notify();
+                    })
+                    .ok();
+                }
+            }
+        })
+        .detach();
+    }
+}

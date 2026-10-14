@@ -405,9 +405,7 @@ pub fn take_snapshot(cx: &mut App) -> Result<PathBuf, String> {
     let Some(engine) = engine_mut(cx) else {
         return Err("playback is unavailable".into());
     };
-    let folder = std::env::var_os("USERPROFILE")
-        .map(|home| PathBuf::from(home).join("Pictures").join(env!("APP_NAME")))
-        .ok_or("no user folder to save the snapshot in")?;
+    let folder = crate::prefs::snapshot_folder();
     std::fs::create_dir_all(&folder).map_err(|err| err.to_string())?;
 
     let stamp = std::time::SystemTime::now()

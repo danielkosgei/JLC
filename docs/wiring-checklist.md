@@ -131,9 +131,7 @@ track handling, filters and file formats. Items that need the engine are marked
       applied when changed, and on startup. **(libVLC)**
 - [ ] **Dropdown option lists.** Most dropdowns have no options yet. The design
       exports don't include them, so they need exporting before wiring.
-- [ ] **Browse buttons.** General, Interface, Video and Recording open the system
-      picker. The Library page's media folder uses the same picker as onboarding,
-      then calls `media::set_folder`.
+- [x] **Browse buttons (partly).** Video, Save to, opens the folder picker and saves the snapshot folder in the prefs; Shift+S saves there. The Recording folder waits for recording, and the General log file and Interface skin file are not part of this player, so they will be removed. The Library page has no media folder field, so the media folder is changed from the App menu. Not yet checked on screen.
 - [ ] **Reset, Clear and Add buttons.** Reset restores defaults for its page,
       Clear removes the privacy history, and Add adds to the network or
       extensions list.

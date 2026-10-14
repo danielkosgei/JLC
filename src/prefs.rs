@@ -12,6 +12,8 @@ pub struct Prefs {
     pub theme: usize,
     pub accent: usize,
     pub media_folder: PathBuf,
+    /// Where snapshots are saved.
+    pub snapshot_folder: PathBuf,
 }
 
 impl Default for Prefs {
@@ -20,6 +22,7 @@ impl Default for Prefs {
             theme: 1,
             accent: 0,
             media_folder: media::default_folder(),
+            snapshot_folder: default_snapshot_folder(),
         }
     }
 }
@@ -40,9 +43,34 @@ pub fn load() -> Option<Prefs> {
             prefs.accent = value.parse().unwrap_or(prefs.accent);
         } else if let Some(value) = line.strip_prefix("media_folder=") {
             prefs.media_folder = PathBuf::from(value);
+        } else if let Some(value) = line.strip_prefix("snapshot_folder=") {
+            prefs.snapshot_folder = PathBuf::from(value);
         }
     }
     Some(prefs)
+}
+
+/// The Pictures folder's sub-folder for snapshots, used until another is chosen.
+fn default_snapshot_folder() -> PathBuf {
+    let home = std::env::var_os("USERPROFILE")
+        .or_else(|| std::env::var_os("HOME"))
+        .map(PathBuf::from)
+        .unwrap_or_default();
+    home.join("Pictures").join(env!("APP_NAME"))
+}
+
+/// The folder snapshots are saved to.
+pub fn snapshot_folder() -> PathBuf {
+    load()
+        .map(|saved| saved.snapshot_folder)
+        .unwrap_or_else(default_snapshot_folder)
+}
+
+/// Changes the snapshot folder and saves it.
+pub fn set_snapshot_folder(folder: PathBuf) {
+    let mut saved = load().unwrap_or_default();
+    saved.snapshot_folder = folder;
+    save(saved);
 }
 
 /// Saves the choices, and marks the setup as finished.
@@ -54,10 +82,11 @@ pub fn save(prefs: Prefs) {
         let _ = std::fs::write(
             path,
             format!(
-                "theme={}\naccent={}\nmedia_folder={}\n",
+                "theme={}\naccent={}\nmedia_folder={}\nsnapshot_folder={}\n",
                 prefs.theme,
                 prefs.accent,
-                prefs.media_folder.display()
+                prefs.media_folder.display(),
+                prefs.snapshot_folder.display()
             ),
         );
     }

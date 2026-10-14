@@ -185,6 +185,24 @@ fn framing(
         ))
 }
 
+/// The folder a snapshot is saved to, shown in a field.
+fn folder_field(theme: &Theme, folder: &std::path::Path) -> impl IntoElement {
+    div()
+        .w(px(210.))
+        .h(px(36.))
+        .px(px(12.))
+        .flex()
+        .items_center()
+        .overflow_hidden()
+        .rounded(px(6.))
+        .border_2()
+        .border_color(theme.rail_background)
+        .bg(theme.seek_track)
+        .text_sm()
+        .text_color(theme.fg_secondary)
+        .child(folder.display().to_string())
+}
+
 fn snapshots(
     theme: &Theme,
     settings: &VideoSettings,
@@ -200,8 +218,16 @@ fn snapshots(
                 .justify_end()
                 .gap(px(10.))
                 .w(px(320.))
-                .child(text_field(theme))
-                .child(browse_button(theme)),
+                .child(folder_field(theme, &crate::prefs::snapshot_folder()))
+                .child(
+                    div()
+                        .id("snapshot-browse")
+                        .cursor_pointer()
+                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                            this.choose_snapshot_folder(cx);
+                        }))
+                        .child(browse_button(theme)),
+                ),
         ))
         .child(row_with_info(
             theme,

@@ -115,7 +115,7 @@ track handling, filters and file formats. Items that need the engine are marked
 
 - [ ] **Track panel (partly).** Audio and subtitle lists come from the engine, and pressing one switches the track. Video tracks, the output device and external subtitle files are still mock. An added subtitle file appears as a track, but is not selected automatically yet.
 - [ ] **Queue panel (partly).** Add to Queue (File and Video menus) queues the current file. The queue lists in the panel, pressing a row plays it, and a finished file starts the first queued file before the next one in the media folder. The toolbar buttons, Bookmarks and Chapters are still mock. Not yet checked on screen.
-- [ ] **Equalizer.** Bands and preset drive the engine's equalizer. **(libVLC)**
+- [ ] **Equalizer (partly).** Each slider shows its band and gain from libVLC, and dragging sets the gain, from -20 to 20 dB. The preset menu is still mock. Not yet checked on screen.
 - [ ] **Essential (video adjustments).** Brightness, contrast, saturation and
       similar sliders map to engine video adjustments. **(libVLC)**
 - [ ] **Subtitle file rows and timing.** Swap, delay and speed controls call the

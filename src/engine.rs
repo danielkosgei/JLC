@@ -13,9 +13,9 @@ use std::{
     time::Duration,
 };
 
-use std::sync::Arc;
+use std::{cell::Cell, rc::Rc, sync::Arc};
 
-use gpui::{App, AsyncApp, Global, RenderImage};
+use gpui::{App, AsyncApp, Bounds, Global, Pixels, RenderImage};
 use libvlc::{Event, Instance, Media, Player, State, Track, VideoFrame};
 
 use crate::{media, progress};
@@ -54,6 +54,23 @@ pub struct Engine {
     last_saved: i64,
     /// Files queued to play after the current one, first to last.
     queue: Vec<PathBuf>,
+    /// The equalizer applied to the player's audio.
+    equalizer: libvlc::Equalizer,
+    /// The centre frequency of each band, in Hz.
+    band_hz: Vec<f32>,
+    /// Where each slider was last painted: the preamp, then each band.
+    band_bounds: Vec<BandBounds>,
+}
+
+/// Where an equalizer slider was last painted, for turning a pointer position
+/// into a gain.
+pub type BandBounds = Rc<Cell<Option<Bounds<Pixels>>>>;
+
+/// One slider of the equalizer: the preamp, or a band.
+pub struct Band {
+    pub label: String,
+    /// From -20 to 20 dB.
+    pub gain: f32,
 }
 
 impl Global for Engine {}
@@ -123,6 +140,14 @@ pub fn init(cx: &mut App) -> Result<(), String> {
         .map_err(|err| err.to_string())?;
     let player = Player::new(&instance).map_err(|err| err.to_string())?;
     player.set_volume(START_VOLUME).map_err(|err| err.to_string())?;
+    let equalizer = libvlc::Equalizer::flat(&lib).map_err(|err| err.to_string())?;
+    player
+        .set_equalizer(&equalizer)
+        .map_err(|err| err.to_string())?;
+    let band_hz = libvlc::band_frequencies(&lib);
+    let band_bounds = (0..=band_hz.len())
+        .map(|_| Rc::new(Cell::new(None)))
+        .collect();
 
     cx.set_global(Engine {
         instance,
@@ -133,6 +158,9 @@ pub fn init(cx: &mut App) -> Result<(), String> {
         resume_at: None,
         last_saved: 0,
         queue: Vec::new(),
+        equalizer,
+        band_hz,
+        band_bounds,
     });
     Ok(())
 }
@@ -491,6 +519,55 @@ fn advance(cx: &mut App) {
         None => {
             step(cx, 1);
         }
+    }
+}
+
+/// The equalizer's sliders: the preamp first, then each band.
+pub fn bands(cx: &App) -> Vec<Band> {
+    let Some(engine) = cx.try_global::<Engine>() else {
+        return Vec::new();
+    };
+    let mut bands = vec![Band {
+        label: "Preamp".into(),
+        gain: engine.equalizer.preamp(),
+    }];
+    for (index, hz) in engine.band_hz.iter().enumerate() {
+        bands.push(Band {
+            label: frequency_label(*hz),
+            gain: engine.equalizer.amp(index as u32),
+        });
+    }
+    bands
+}
+
+/// Where slider `index` (0 is the preamp) was last painted.
+pub fn band_bounds(cx: &App, index: usize) -> Option<BandBounds> {
+    cx.try_global::<Engine>()?.band_bounds.get(index).cloned()
+}
+
+/// Sets slider `index` (0 is the preamp) to `decibels`, and applies the equalizer.
+pub fn set_band(cx: &mut App, index: usize, decibels: f32) {
+    let decibels = decibels.clamp(-20.0, 20.0);
+    let Some(engine) = engine_mut(cx) else {
+        return;
+    };
+    let applied = if index == 0 {
+        engine.equalizer.set_preamp(decibels)
+    } else {
+        engine.equalizer.set_amp((index - 1) as u32, decibels)
+    };
+    if applied.is_ok() {
+        let _ = engine.player.set_equalizer(&engine.equalizer);
+    }
+    cx.refresh_windows();
+}
+
+/// A band's label: its frequency in Hz, or in KHz from 1000 Hz up.
+fn frequency_label(hz: f32) -> String {
+    if hz >= 1000.0 {
+        format!("{} KHz", (hz / 1000.0).round())
+    } else {
+        format!("{} Hz", hz.round())
     }
 }
 

@@ -555,6 +555,73 @@ impl Player {
     }
 }
 
+/// A libVLC equalizer: a preamp and the gain of each band, in decibels. A
+/// player applies it once it is given to `Player::set_equalizer`, and it must
+/// be given again after each change.
+pub struct Equalizer {
+    lib: Lib,
+    ptr: NonNull<sys::libvlc_equalizer_t>,
+}
+
+impl Equalizer {
+    /// A flat equalizer: the preamp and every band at 0 dB.
+    pub fn flat(lib: &Lib) -> Result<Self> {
+        // SAFETY: libvlc_audio_equalizer_new has no preconditions.
+        let ptr = unsafe { lib.libvlc_audio_equalizer_new() };
+        let ptr = NonNull::new(ptr).ok_or(Error::Call("could not create the equalizer"))?;
+        Ok(Self {
+            lib: lib.clone(),
+            ptr,
+        })
+    }
+
+    pub fn preamp(&self) -> f32 {
+        // SAFETY: the equalizer pointer is alive.
+        unsafe { self.lib.libvlc_audio_equalizer_get_preamp(self.ptr.as_ptr()) }
+    }
+
+    pub fn set_preamp(&mut self, decibels: f32) -> Result<()> {
+        // SAFETY: the equalizer pointer is alive.
+        match unsafe { self.lib.libvlc_audio_equalizer_set_preamp(self.ptr.as_ptr(), decibels) } {
+            0 => Ok(()),
+            _ => Err(Error::Call("could not set the preamp")),
+        }
+    }
+
+    /// The gain of one band, in decibels.
+    pub fn amp(&self, band: u32) -> f32 {
+        // SAFETY: the equalizer pointer is alive.
+        unsafe { self.lib.libvlc_audio_equalizer_get_amp_at_index(self.ptr.as_ptr(), band) }
+    }
+
+    pub fn set_amp(&mut self, band: u32, decibels: f32) -> Result<()> {
+        // SAFETY: the equalizer pointer is alive.
+        match unsafe {
+            self.lib
+                .libvlc_audio_equalizer_set_amp_at_index(self.ptr.as_ptr(), decibels, band)
+        } {
+            0 => Ok(()),
+            _ => Err(Error::Call("could not set the band")),
+        }
+    }
+}
+
+impl Drop for Equalizer {
+    fn drop(&mut self) {
+        // SAFETY: the pointer came from libvlc_audio_equalizer_new and is released once.
+        unsafe { self.lib.libvlc_audio_equalizer_release(self.ptr.as_ptr()) };
+    }
+}
+
+/// The centre frequency of each equalizer band, in Hz.
+pub fn band_frequencies(lib: &Lib) -> Vec<f32> {
+    // SAFETY: libVLC has no preconditions for these reads.
+    let count = unsafe { lib.libvlc_audio_equalizer_get_band_count() };
+    (0..count)
+        .map(|index| unsafe { lib.libvlc_audio_equalizer_get_band_frequency(index) })
+        .collect()
+}
+
 /// An audio or subtitle track: libVLC's id for it, and its name.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Track {
@@ -563,6 +630,18 @@ pub struct Track {
 }
 
 impl Player {
+    /// Applies an equalizer to this player's audio.
+    pub fn set_equalizer(&self, equalizer: &Equalizer) -> Result<()> {
+        // SAFETY: both pointers are alive.
+        match unsafe {
+            self.lib()
+                .libvlc_media_player_set_equalizer(self.ptr.as_ptr(), equalizer.ptr.as_ptr())
+        } {
+            0 => Ok(()),
+            _ => Err(Error::Call("could not apply the equalizer")),
+        }
+    }
+
     /// The audio tracks of the current media. libVLC lists "Disable" as id -1.
     pub fn audio_tracks(&self) -> Vec<Track> {
         // SAFETY: the player pointer is alive; the list is freed in descriptions.

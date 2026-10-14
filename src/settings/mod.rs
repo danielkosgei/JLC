@@ -4,6 +4,7 @@
 mod general;
 mod interface;
 mod nav;
+mod privacy;
 mod widgets;
 
 use gpui::{prelude::*, *};
@@ -14,6 +15,7 @@ use crate::{
 };
 use general::GeneralSettings;
 use interface::InterfaceSettings;
+use privacy::PrivacySettings;
 
 const WINDOW_SIZE: Size<Pixels> = size(px(1048.), px(865.));
 const HEADER_HEIGHT: Pixels = px(50.);
@@ -60,6 +62,7 @@ pub struct SettingsWindow {
     category: Category,
     general: GeneralSettings,
     interface: InterfaceSettings,
+    privacy: PrivacySettings,
 }
 
 impl Default for SettingsWindow {
@@ -68,6 +71,7 @@ impl Default for SettingsWindow {
             category: Category::General,
             general: GeneralSettings::default(),
             interface: InterfaceSettings::default(),
+            privacy: PrivacySettings::default(),
         }
     }
 }
@@ -79,6 +83,7 @@ impl Render for SettingsWindow {
         let page = match self.category {
             Category::General => general::page(theme, &self.general, cx).into_any_element(),
             Category::Interface => interface::page(theme, &self.interface, cx).into_any_element(),
+            Category::Privacy => privacy::page(theme, &self.privacy, cx).into_any_element(),
             // Other categories are not built yet.
             _ => div().into_any_element(),
         };
@@ -149,6 +154,7 @@ fn header(theme: &Theme, title: &'static str) -> impl IntoElement {
 fn title(category: Category) -> &'static str {
     match category {
         Category::Interface => "Interface Settings",
+        Category::Privacy => "Privacy Settings",
         _ => "Global Settings",
     }
 }

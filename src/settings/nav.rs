@@ -80,10 +80,10 @@ fn category_item(
     cx: &Context<SettingsWindow>,
 ) -> impl IntoElement {
     let (label, icon_name) = category_info(category);
-    // The Interface icon turns orange when selected, as in the design.
-    let (icon_name, color) = match (selected, category) {
-        (true, Category::Interface) => ("settings-interface-active", theme.accent),
-        (true, _) => (icon_name, theme.fg_bright),
+    // Some selected icons turn orange, as in the design.
+    let (icon_name, color) = match (selected, active_icon(category)) {
+        (true, Some(active)) => (active, theme.accent),
+        (true, None) => (icon_name, theme.fg_bright),
         (false, _) => (icon_name, theme.fg_secondary),
     };
 
@@ -119,6 +119,15 @@ fn category_item(
         item = item.bg(theme.settings_nav_selected);
     }
     item
+}
+
+/// The orange variant of a category icon, shown when it is selected.
+fn active_icon(category: Category) -> Option<&'static str> {
+    match category {
+        Category::Interface => Some("settings-interface-active"),
+        Category::Privacy => Some("settings-privacy-active"),
+        _ => None,
+    }
 }
 
 fn category_info(category: Category) -> (&'static str, &'static str) {

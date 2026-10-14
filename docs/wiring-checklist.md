@@ -137,6 +137,5 @@ track handling, filters and file formats. Items that need the engine are marked
 
 ## Phase 6: Onboarding and polish
 
-- [ ] **Onboarding shortcut list.** Keep it in step with the bound shortcuts, so
-      they stay correct.
+- [x] **Onboarding shortcut list.** Checked against the bindings: every shortcut on the list works, except Shift+R, which waits for recording.
 - [x] **Empty and error states (partly).** A file that cannot be opened or played, and an engine that cannot start, say so in the video area. An empty browser list says "Nothing here yet." Not yet checked on screen. Unreadable folders and an empty library setup are not handled separately.

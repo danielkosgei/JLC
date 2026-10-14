@@ -128,6 +128,8 @@ fn active_icon(category: Category) -> Option<&'static str> {
         Category::Privacy => Some("settings-privacy-active"),
         Category::Playback => Some("settings-playback-active"),
         Category::Video => Some("settings-video-active"),
+        // The Audio icon is the same shape in both states; only its colour changes.
+        Category::Audio => Some("settings-audio"),
         _ => None,
     }
 }

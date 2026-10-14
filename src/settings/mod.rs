@@ -1,6 +1,7 @@
 //! The Global Settings window, from the `Settings - global` frame in the VLC
 //! Redesign file. Only the General page is built so far.
 
+mod audio;
 mod general;
 mod interface;
 mod nav;
@@ -16,6 +17,7 @@ use crate::{
     player::icon::icon,
     theme::{ActiveTheme, Theme},
 };
+use audio::AudioSettings;
 use general::GeneralSettings;
 use interface::InterfaceSettings;
 use playback::PlaybackSettings;
@@ -70,6 +72,7 @@ pub struct SettingsWindow {
     privacy: PrivacySettings,
     playback: PlaybackSettings,
     video: VideoSettings,
+    audio: AudioSettings,
 }
 
 impl Default for SettingsWindow {
@@ -81,6 +84,7 @@ impl Default for SettingsWindow {
             privacy: PrivacySettings::default(),
             playback: PlaybackSettings::default(),
             video: VideoSettings::default(),
+            audio: AudioSettings::default(),
         }
     }
 }
@@ -95,6 +99,7 @@ impl Render for SettingsWindow {
             Category::Privacy => privacy::page(theme, &self.privacy, cx).into_any_element(),
             Category::Playback => playback::page(theme, &self.playback, cx).into_any_element(),
             Category::Video => video::page(theme, &self.video, cx).into_any_element(),
+            Category::Audio => audio::page(theme, &self.audio, cx).into_any_element(),
             // Other categories are not built yet.
             _ => div().into_any_element(),
         };
@@ -168,6 +173,7 @@ fn title(category: Category) -> &'static str {
         Category::Privacy => "Privacy Settings",
         Category::Playback => "Playback Preferences",
         Category::Video => "Video Defaults",
+        Category::Audio => "Audio Defaults",
         _ => "Global Settings",
     }
 }

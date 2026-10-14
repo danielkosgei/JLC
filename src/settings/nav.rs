@@ -126,6 +126,7 @@ fn active_icon(category: Category) -> Option<&'static str> {
     match category {
         Category::Interface => Some("settings-interface-active"),
         Category::Privacy => Some("settings-privacy-active"),
+        Category::Playback => Some("settings-playback-active"),
         _ => None,
     }
 }

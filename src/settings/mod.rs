@@ -4,7 +4,9 @@
 mod general;
 mod interface;
 mod nav;
+mod playback;
 mod privacy;
+mod slider;
 mod widgets;
 
 use gpui::{prelude::*, *};
@@ -15,6 +17,7 @@ use crate::{
 };
 use general::GeneralSettings;
 use interface::InterfaceSettings;
+use playback::PlaybackSettings;
 use privacy::PrivacySettings;
 
 const WINDOW_SIZE: Size<Pixels> = size(px(1048.), px(865.));
@@ -63,6 +66,7 @@ pub struct SettingsWindow {
     general: GeneralSettings,
     interface: InterfaceSettings,
     privacy: PrivacySettings,
+    playback: PlaybackSettings,
 }
 
 impl Default for SettingsWindow {
@@ -72,6 +76,7 @@ impl Default for SettingsWindow {
             general: GeneralSettings::default(),
             interface: InterfaceSettings::default(),
             privacy: PrivacySettings::default(),
+            playback: PlaybackSettings::default(),
         }
     }
 }
@@ -84,6 +89,7 @@ impl Render for SettingsWindow {
             Category::General => general::page(theme, &self.general, cx).into_any_element(),
             Category::Interface => interface::page(theme, &self.interface, cx).into_any_element(),
             Category::Privacy => privacy::page(theme, &self.privacy, cx).into_any_element(),
+            Category::Playback => playback::page(theme, &self.playback, cx).into_any_element(),
             // Other categories are not built yet.
             _ => div().into_any_element(),
         };
@@ -155,6 +161,7 @@ fn title(category: Category) -> &'static str {
     match category {
         Category::Interface => "Interface Settings",
         Category::Privacy => "Privacy Settings",
+        Category::Playback => "Playback Preferences",
         _ => "Global Settings",
     }
 }

@@ -2,7 +2,7 @@
 
 use gpui::{prelude::*, *};
 
-use super::{SettingsWindow, general::advanced_options, widgets::*};
+use super::{SettingsWindow, general::advanced_options, slider::slider, widgets::*};
 use crate::theme::Theme;
 
 /// The ON/OFF switches on this page. The discriminant is the index into
@@ -214,7 +214,11 @@ fn playback_controls(
             "Auto-hide the controls",
             dropdown(theme, "In fullscreen only"),
         ))
-        .child(row(theme, "Hide after", slider(theme, 0.0)))
+        .child(row(
+            theme,
+            "Hide after",
+            slider(theme, 0.0, &["0 s", "5 s", "10s"]),
+        ))
         .child(row_with_info(
             theme,
             "Show controls in fullscreen",
@@ -261,7 +265,11 @@ fn notifications(
             "Show a popup when the track changes",
             dropdown(theme, "When minimized"),
         ))
-        .child(row(theme, "Popup duration", slider(theme, 0.4)))
+        .child(row(
+            theme,
+            "Popup duration",
+            slider(theme, 0.4, &["0 s", "5 s", "10s"]),
+        ))
 }
 
 fn playlist(
@@ -280,65 +288,4 @@ fn playlist(
             Switch::PlaylistTree,
         ),
     ))
-}
-
-/// A read-only slider. `fraction` places the thumb along the track. The
-/// labels mark 0 s, 5 s and 10 s.
-fn slider(theme: &Theme, fraction: f32) -> impl IntoElement {
-    let tick = theme.fg_disabled;
-
-    let track = div()
-        .relative()
-        .w_full()
-        .h(px(28.))
-        .p(px(2.))
-        .rounded(px(6.))
-        .bg(theme.seek_track)
-        .child(
-            div()
-                .absolute()
-                .top(px(8.))
-                .left(px(2.))
-                .h(px(12.))
-                .w(relative(fraction))
-                .rounded(px(4.))
-                .bg(theme.seek_played),
-        )
-        .child(
-            div()
-                .absolute()
-                .top(px(2.))
-                .left(relative(fraction))
-                .w(px(8.))
-                .h(px(24.))
-                .rounded(px(4.))
-                .bg(theme.accent_dim),
-        )
-        .child(
-            div()
-                .absolute()
-                .top(px(11.))
-                .left(px(10.))
-                .right(px(10.))
-                .flex()
-                .justify_between()
-                .children((0..21).map(move |_| div().w(px(1.)).h(px(6.)).bg(tick))),
-        );
-
-    let labels = div()
-        .flex()
-        .justify_between()
-        .text_size(px(12.))
-        .text_color(theme.fg_tertiary)
-        .child("0 s")
-        .child("5 s")
-        .child("10s");
-
-    div()
-        .flex()
-        .flex_col()
-        .gap(px(4.))
-        .w(px(320.))
-        .child(track)
-        .child(labels)
 }

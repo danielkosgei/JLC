@@ -467,7 +467,7 @@ fn volume_and_extras(
             theme,
             "ctl-queue",
             matches!(open, Some(Panel::Queue(_))),
-            Panel::Queue(Queue::Queue),
+            Panel::Queue(Queue::Items),
             cx,
         ));
 

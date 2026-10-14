@@ -9,18 +9,10 @@ use gpui::{prelude::*, *};
 use super::{SettingsWindow, widgets::*};
 use crate::theme::Theme;
 
+#[derive(Default)]
 pub struct ControlsSettings {
     pub reverse_scroll: bool,
     pub web_remote: bool,
-}
-
-impl Default for ControlsSettings {
-    fn default() -> Self {
-        Self {
-            reverse_scroll: false,
-            web_remote: false,
-        }
-    }
 }
 
 pub fn page(

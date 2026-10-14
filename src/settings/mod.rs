@@ -251,14 +251,14 @@ impl SettingsWindow {
             prompt: None,
         });
         cx.spawn(async move |this, cx| {
-            if let Ok(Ok(Some(paths))) = picked.await {
-                if let Some(folder) = paths.into_iter().next() {
-                    this.update(cx, |_, cx| {
-                        crate::prefs::set_snapshot_folder(folder);
-                        cx.notify();
-                    })
-                    .ok();
-                }
+            if let Ok(Ok(Some(paths))) = picked.await
+                && let Some(folder) = paths.into_iter().next()
+            {
+                this.update(cx, |_, cx| {
+                    crate::prefs::set_snapshot_folder(folder);
+                    cx.notify();
+                })
+                .ok();
             }
         })
         .detach();

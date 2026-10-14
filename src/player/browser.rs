@@ -481,6 +481,7 @@ fn list_item(theme: &Theme, item: Item, cx: &Context<PlayerView>) -> impl IntoEl
 /// browser is open. It sits on the left in list view and the right in grid
 /// view, as in the exports. `queue` adds the queue above the video. `audio`
 /// shows the audio-only layout, with its controls always visible.
+#[allow(clippy::too_many_arguments)]
 pub fn mini(
     theme: &Theme,
     queue: bool,

@@ -73,6 +73,11 @@ struct InstanceInner {
     ptr: NonNull<sys::libvlc_instance_t>,
 }
 
+// SAFETY: libVLC instances accept calls from any thread. The callbacks run on
+// libVLC's threads, but they only send events, never touch the instance.
+unsafe impl Send for InstanceInner {}
+unsafe impl Sync for InstanceInner {}
+
 impl Drop for InstanceInner {
     fn drop(&mut self) {
         // SAFETY: the pointer came from libvlc_new and is released exactly once.

@@ -111,17 +111,17 @@ impl PlayerView {
             prompt: None,
         });
         cx.spawn(async move |this, cx| {
-            if let Ok(Ok(Some(paths))) = picked.await {
-                if let Some(folder) = paths.into_iter().next() {
-                    this.update(cx, |view, cx| {
-                        media::choose_folder(cx, folder);
-                        view.folder_listings.clear();
-                        view.sidebar = vec![Place::Videos];
-                        view.browse = true;
-                        cx.notify();
-                    })
-                    .ok();
-                }
+            if let Ok(Ok(Some(paths))) = picked.await
+                && let Some(folder) = paths.into_iter().next()
+            {
+                this.update(cx, |view, cx| {
+                    media::choose_folder(cx, folder);
+                    view.folder_listings.clear();
+                    view.sidebar = vec![Place::Videos];
+                    view.browse = true;
+                    cx.notify();
+                })
+                .ok();
             }
         })
         .detach();
@@ -136,14 +136,14 @@ impl PlayerView {
             prompt: None,
         });
         cx.spawn(async move |this, cx| {
-            if let Ok(Ok(Some(paths))) = picked.await {
-                if let Some(folder) = paths.into_iter().next() {
-                    this.update(cx, |_, cx| {
-                        media::set_music_folder(cx, folder);
-                        cx.notify();
-                    })
-                    .ok();
-                }
+            if let Ok(Ok(Some(paths))) = picked.await
+                && let Some(folder) = paths.into_iter().next()
+            {
+                this.update(cx, |_, cx| {
+                    media::set_music_folder(cx, folder);
+                    cx.notify();
+                })
+                .ok();
             }
         })
         .detach();
@@ -225,7 +225,7 @@ impl PlayerView {
             "f" => window.toggle_fullscreen(),
             "l" => self.browse = !self.browse,
             "q" => {
-                self.panel = panels::toggle(self.panel, panels::Panel::Queue(panels::Queue::Queue))
+                self.panel = panels::toggle(self.panel, panels::Panel::Queue(panels::Queue::Items))
             }
             "v" => engine::cycle_subtitles(cx),
             "b" => engine::cycle_audio(cx),

@@ -7,6 +7,9 @@
 
 #![allow(non_camel_case_types, non_snake_case, non_upper_case_globals)]
 
+// The bindings are generated: they carry no hand-written safety notes, and mirror
+// libVLC's signatures, which some take many arguments.
+#[allow(clippy::missing_safety_doc, clippy::too_many_arguments)]
 mod bindings;
 
 pub use bindings::*;

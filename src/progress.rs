@@ -95,7 +95,7 @@ pub fn recent(cx: &App) -> Vec<(PathBuf, Mark)> {
         .iter()
         .map(|(path, mark)| (path.clone(), *mark))
         .collect();
-    marks.sort_by(|a, b| b.1.updated.cmp(&a.1.updated));
+    marks.sort_by_key(|entry| std::cmp::Reverse(entry.1.updated));
     marks
 }
 

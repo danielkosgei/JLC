@@ -75,14 +75,14 @@ impl OnboardingView {
             prompt: None,
         });
         cx.spawn(async move |this, cx| {
-            if let Ok(Ok(Some(paths))) = picked.await {
-                if let Some(folder) = paths.into_iter().next() {
-                    this.update(cx, |view, cx| {
-                        view.media_folder = folder;
-                        cx.notify();
-                    })
-                    .ok();
-                }
+            if let Ok(Ok(Some(paths))) = picked.await
+                && let Some(folder) = paths.into_iter().next()
+            {
+                this.update(cx, |view, cx| {
+                    view.media_folder = folder;
+                    cx.notify();
+                })
+                .ok();
             }
         })
         .detach();

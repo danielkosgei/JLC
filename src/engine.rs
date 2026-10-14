@@ -62,6 +62,8 @@ pub struct Engine {
     band_bounds: Vec<BandBounds>,
     /// Where each Essential slider was last painted, in the order of `ADJUSTMENTS`.
     adjust_bounds: Vec<BandBounds>,
+    /// Where the audio and subtitle delay sliders were last painted: audio, then subtitles.
+    delay_bounds: Vec<BandBounds>,
 }
 
 /// Where an equalizer slider was last painted, for turning a pointer position
@@ -151,6 +153,7 @@ pub fn init(cx: &mut App) -> Result<(), String> {
         .map(|_| Rc::new(Cell::new(None)))
         .collect();
     player.enable_adjust();
+    let delay_bounds = (0..2).map(|_| Rc::new(Cell::new(None))).collect();
     let adjust_bounds = (0..libvlc::ADJUSTMENTS.len())
         .map(|_| Rc::new(Cell::new(None)))
         .collect();
@@ -168,6 +171,7 @@ pub fn init(cx: &mut App) -> Result<(), String> {
         band_hz,
         band_bounds,
         adjust_bounds,
+        delay_bounds,
     });
     Ok(())
 }
@@ -604,6 +608,41 @@ pub fn set_adjustment(cx: &mut App, index: usize, fraction: f32) {
         .player
         .set_adjust(adjust, low + (high - low) * fraction.clamp(0.0, 1.0));
     cx.refresh_windows();
+}
+
+/// The audio delay (`subtitles` false) or subtitle delay, in seconds.
+pub fn delay_seconds(cx: &App, subtitles: bool) -> f32 {
+    let Some(engine) = cx.try_global::<Engine>() else {
+        return 0.0;
+    };
+    let micros = if subtitles {
+        engine.player.subtitle_delay()
+    } else {
+        engine.player.audio_delay()
+    };
+    micros as f32 / 1_000_000.0
+}
+
+/// Sets the audio or subtitle delay, in seconds, from -10 to 10.
+pub fn set_delay_seconds(cx: &mut App, subtitles: bool, seconds: f32) {
+    let Some(engine) = engine_mut(cx) else {
+        return;
+    };
+    let micros = (seconds.clamp(-10.0, 10.0) * 1_000_000.0).round() as i64;
+    if subtitles {
+        engine.player.set_subtitle_delay(micros);
+    } else {
+        engine.player.set_audio_delay(micros);
+    }
+    cx.refresh_windows();
+}
+
+/// Where a delay slider was last painted: audio, then subtitles.
+pub fn delay_bounds(cx: &App, subtitles: bool) -> Option<BandBounds> {
+    cx.try_global::<Engine>()?
+        .delay_bounds
+        .get(subtitles as usize)
+        .cloned()
 }
 
 /// Loads a subtitle file for the current file and shows it.

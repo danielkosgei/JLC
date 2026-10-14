@@ -19,7 +19,7 @@ pub enum Effect {
 
 /// A slider drawn with the design's track, fill and thumb. `fraction` places
 /// the thumb from 0.0 (left) to 1.0 (right).
-fn bar(theme: &Theme, fraction: f32) -> impl IntoElement {
+pub(super) fn bar(theme: &Theme, fraction: f32) -> impl IntoElement {
     div()
         .relative()
         .w_full()

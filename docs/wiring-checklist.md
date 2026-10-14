@@ -117,8 +117,7 @@ track handling, filters and file formats. Items that need the engine are marked
 - [ ] **Queue panel (partly).** Add to Queue (File and Video menus) queues the current file. The queue lists in the panel, pressing a row plays it, and a finished file starts the first queued file before the next one in the media folder. The toolbar buttons, Bookmarks and Chapters are still mock. Not yet checked on screen.
 - [ ] **Equalizer (partly).** Each slider shows its band and gain from libVLC, and dragging sets the gain, from -20 to 20 dB. The preset menu is still mock. Not yet checked on screen.
 - [ ] **Essential (partly).** Hue, Brightness, Contrast, Saturation and Gamma set libVLC video adjustments, by pressing or dragging. Sharpen, Banding Removal and Film Grain are still mock, since their libVLC filters are not wired. Not yet checked on screen.
-- [ ] **Subtitle file rows and timing.** Swap, delay and speed controls call the
-      engine. **(libVLC)**
+- [ ] **Subtitle file rows and timing (partly).** The audio and subtitle delay sliders set libVLC's delay, from -10 to 10 seconds, and show the value. Subtitle speed, duration factor and the external subtitle file rows are still mock. Not yet checked on screen.
 - [ ] **Compressor, spatializer, stereo widener.** Map to VLC's audio filters
       once the designs are confirmed. **(libVLC)**
 - [ ] **Colour and crop.** Map to VLC's video filters once the designs are

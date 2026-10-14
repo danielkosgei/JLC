@@ -555,6 +555,30 @@ impl Player {
     }
 }
 
+impl Player {
+    /// The audio delay in microseconds. A positive delay plays the sound later.
+    pub fn audio_delay(&self) -> i64 {
+        // SAFETY: the player pointer is alive.
+        unsafe { self.lib().libvlc_audio_get_delay(self.ptr.as_ptr()) }
+    }
+
+    pub fn set_audio_delay(&self, micros: i64) {
+        // SAFETY: the player pointer is alive.
+        let _ = unsafe { self.lib().libvlc_audio_set_delay(self.ptr.as_ptr(), micros) };
+    }
+
+    /// The subtitle delay in microseconds. A positive delay shows subtitles later.
+    pub fn subtitle_delay(&self) -> i64 {
+        // SAFETY: the player pointer is alive.
+        unsafe { self.lib().libvlc_video_get_spu_delay(self.ptr.as_ptr()) }
+    }
+
+    pub fn set_subtitle_delay(&self, micros: i64) {
+        // SAFETY: the player pointer is alive.
+        let _ = unsafe { self.lib().libvlc_video_set_spu_delay(self.ptr.as_ptr(), micros) };
+    }
+}
+
 /// A picture adjustment libVLC applies to the video.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Adjust {

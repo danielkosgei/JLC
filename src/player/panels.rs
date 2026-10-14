@@ -6,6 +6,8 @@
 
 use gpui::{prelude::*, *};
 
+use std::rc::Rc;
+
 use super::{
     PlayerView,
     effects::{self, Effect},
@@ -716,7 +718,7 @@ fn settings_body(
         }
         Settings::Video => video_settings(theme, effect, open_select, cx).into_any_element(),
         Settings::Audio => audio_settings(theme, effect, open_select, cx).into_any_element(),
-        Settings::Subtitles => subtitle_settings(theme).into_any_element(),
+        Settings::Subtitles => subtitle_settings(theme, cx).into_any_element(),
     }
 }
 
@@ -778,6 +780,80 @@ fn playback_settings(
 }
 
 /// A small value box, like the number fields in the design.
+/// A delay slider: its label and current value, then a slider from -10 to 10
+/// seconds. Pressing or dragging sets the delay.
+fn delay_slider(
+    theme: &Theme,
+    label: &'static str,
+    cx: &Context<PlayerView>,
+    subtitles: bool,
+) -> impl IntoElement {
+    let seconds = crate::engine::delay_seconds(cx, subtitles);
+    let fraction = (seconds + 10.0) / 20.0;
+    let bounds = crate::engine::delay_bounds(cx, subtitles).unwrap_or_default();
+    let measured = Rc::clone(&bounds);
+    let pressed = Rc::clone(&bounds);
+    let dragged = Rc::clone(&bounds);
+
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(6.))
+        .px(px(24.))
+        .pb(px(8.))
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .child(div().text_sm().text_color(theme.fg_secondary).child(label))
+                .child(
+                    div()
+                        .text_sm()
+                        .text_color(theme.fg_secondary)
+                        .child(format!("{seconds:+.3} s")),
+                ),
+        )
+        .child(
+            div()
+                .relative()
+                .w_full()
+                .cursor_pointer()
+                // Records the slider's bounds each frame, for the handlers.
+                .child(
+                    canvas(
+                        move |bounds, _, _| measured.set(Some(bounds)),
+                        |_, _, _, _| {},
+                    )
+                    .absolute()
+                    .size_full(),
+                )
+                .child(effects::bar(theme, fraction))
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |_, event: &MouseDownEvent, _, cx| {
+                        if let Some(bounds) = pressed.get() {
+                            crate::engine::set_delay_seconds(cx, subtitles, seconds_at(event.position.x, bounds));
+                            cx.notify();
+                        }
+                    }),
+                )
+                .on_mouse_move(cx.listener(move |_, event: &MouseMoveEvent, _, cx| {
+                    if event.pressed_button == Some(MouseButton::Left)
+                        && let Some(bounds) = dragged.get()
+                    {
+                        crate::engine::set_delay_seconds(cx, subtitles, seconds_at(event.position.x, bounds));
+                        cx.notify();
+                    }
+                })),
+        )
+}
+
+/// The delay in seconds for a pointer x over a delay slider, from -10 to 10.
+fn seconds_at(x: Pixels, bounds: Bounds<Pixels>) -> f32 {
+    -10.0 + 20.0 * ((x - bounds.left()) / bounds.size.width).clamp(0.0, 1.0)
+}
+
 fn value_text(theme: &Theme, value: &'static str) -> impl IntoElement {
     div()
         .flex()
@@ -896,17 +972,7 @@ fn audio_settings(
         ))
         .child(stacked_select(theme, "Speaker setup", "Mono"))
         .child(subheading(theme, "Synchronization"))
-        .child(field(
-            theme,
-            "Audio Track Delay",
-            value_text(theme, "0.000 s"),
-        ))
-        .child(
-            div()
-                .px(px(24.))
-                .pb(px(8.))
-                .child(slider(theme, 0.5, &["-10 s", "0 s", "+10 s"])),
-        )
+        .child(delay_slider(theme, "Audio Track Delay", cx, false))
         .child(subheading(theme, "Filters"))
         .child(
             div()
@@ -943,7 +1009,7 @@ fn audio_settings(
         ))
 }
 
-fn subtitle_settings(theme: &Theme) -> impl IntoElement {
+fn subtitle_settings(theme: &Theme, cx: &Context<PlayerView>) -> impl IntoElement {
     div()
         .flex()
         .flex_col()
@@ -955,17 +1021,7 @@ fn subtitle_settings(theme: &Theme) -> impl IntoElement {
             select(theme, "English", px(176.)),
         ))
         .child(subheading(theme, "Synchronization"))
-        .child(field(
-            theme,
-            "Subtitle Track Delay",
-            value_text(theme, "-4.000 s"),
-        ))
-        .child(
-            div()
-                .px(px(24.))
-                .pb(px(8.))
-                .child(slider(theme, 0.3, &["-10 s", "0 s", "+10 s"])),
-        )
+        .child(delay_slider(theme, "Subtitle Track Delay", cx, true))
         .child(field(
             theme,
             "Subtitle Speed",

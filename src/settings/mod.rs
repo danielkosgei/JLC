@@ -2,6 +2,7 @@
 //! Redesign file. Only the General page is built so far.
 
 mod audio;
+mod controls;
 mod general;
 mod interface;
 mod nav;
@@ -18,6 +19,7 @@ use crate::{
     theme::{ActiveTheme, Theme},
 };
 use audio::AudioSettings;
+use controls::ControlsSettings;
 use general::GeneralSettings;
 use interface::InterfaceSettings;
 use playback::PlaybackSettings;
@@ -73,6 +75,7 @@ pub struct SettingsWindow {
     playback: PlaybackSettings,
     video: VideoSettings,
     audio: AudioSettings,
+    controls: ControlsSettings,
 }
 
 impl Default for SettingsWindow {
@@ -85,6 +88,7 @@ impl Default for SettingsWindow {
             playback: PlaybackSettings::default(),
             video: VideoSettings::default(),
             audio: AudioSettings::default(),
+            controls: ControlsSettings::default(),
         }
     }
 }
@@ -100,6 +104,7 @@ impl Render for SettingsWindow {
             Category::Playback => playback::page(theme, &self.playback, cx).into_any_element(),
             Category::Video => video::page(theme, &self.video, cx).into_any_element(),
             Category::Audio => audio::page(theme, &self.audio, cx).into_any_element(),
+            Category::Controls => controls::page(theme, &self.controls, cx).into_any_element(),
             // Other categories are not built yet.
             _ => div().into_any_element(),
         };
@@ -174,6 +179,7 @@ fn title(category: Category) -> &'static str {
         Category::Playback => "Playback Preferences",
         Category::Video => "Video Defaults",
         Category::Audio => "Audio Defaults",
+        Category::Controls => "Mouse, Keyboard & Remote Controls",
         _ => "Global Settings",
     }
 }

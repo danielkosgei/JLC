@@ -80,9 +80,9 @@ track handling, filters and file formats. Items that need the engine are marked
       changes made elsewhere. **(libVLC)**
 - [x] **Skip ±15 seconds, previous and next.** The buttons in the bottom bar.
       Skip uses relative seek; previous and next use the queue. **(libVLC)**
-- [ ] **Miniplayer (partly).** Title, play state and the close button follow the engine. The miniplayer's progress bar is still fixed. Title, progress and play state follow the current item.
+- [x] **Miniplayer.** Title, play state, progress and the close button follow the engine. Title, progress and play state follow the current item.
       Previous and next work here too.
-- [ ] **Keyboard shortcuts (partly).** Space, F, arrows, M, < and >, and L work. Still to do: Q, V, B, `,` and `.`, and snapshot and record. Bind the keys listed in the onboarding page
+- [ ] **Keyboard shortcuts (partly).** Space, F, arrows, M, < and >, L, Q, `,`, `.` and Shift+S work. Still to do: V and B (track cycling, which needs the track list from phase 4), and Shift+R (recording, not yet wired). `,` steps back a fixed 40 ms, not an exact frame. Bind the keys listed in the onboarding page
       (Space, F, arrows, `<` `>`, Q, L, `,` `.`, V, B, Shift+S, Shift+R). Snapshot
       and record need the engine. **(libVLC for snapshot and record)**
 

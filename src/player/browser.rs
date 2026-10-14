@@ -317,6 +317,7 @@ pub fn mini(
     queue: bool,
     audio: bool,
     playing: bool,
+    position: f32,
     title: &str,
     left: bool,
     cx: &Context<PlayerView>,
@@ -351,7 +352,7 @@ pub fn mini(
                 .child(
                     div()
                         .h_full()
-                        .w(relative(0.3))
+                        .w(relative(position))
                         .rounded(px(3.))
                         .bg(theme.seek_played),
                 ),

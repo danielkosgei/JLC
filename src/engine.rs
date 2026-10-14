@@ -272,6 +272,42 @@ pub fn seek_by(cx: &mut App, millis: i64) {
     cx.refresh_windows();
 }
 
+/// Pauses and moves one frame forward.
+pub fn next_frame(cx: &mut App) {
+    let Some(engine) = engine_mut(cx) else {
+        return;
+    };
+    if engine.now.current.is_none() {
+        return;
+    }
+    engine.player.set_paused(true);
+    engine.player.next_frame();
+    cx.refresh_windows();
+}
+
+/// Saves the current picture as a PNG in the user's Pictures folder, and
+/// returns where it went.
+pub fn take_snapshot(cx: &mut App) -> Result<PathBuf, String> {
+    let Some(engine) = engine_mut(cx) else {
+        return Err("playback is unavailable".into());
+    };
+    let folder = std::env::var_os("USERPROFILE")
+        .map(|home| PathBuf::from(home).join("Pictures").join(env!("APP_NAME")))
+        .ok_or("no user folder to save the snapshot in")?;
+    std::fs::create_dir_all(&folder).map_err(|err| err.to_string())?;
+
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_secs())
+        .unwrap_or_default();
+    let path = folder.join(format!("snapshot-{stamp}.png"));
+    engine
+        .player
+        .take_snapshot(&path)
+        .map_err(|err| err.to_string())?;
+    Ok(path)
+}
+
 /// Moves to a point through the file, from 0.0 to 1.0.
 pub fn seek_to(cx: &mut App, position: f32) {
     let Some(engine) = engine_mut(cx) else {

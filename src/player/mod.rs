@@ -20,6 +20,9 @@ use crate::{
 use menu::{Kind, Opened};
 use sidebar::Place;
 
+/// How far `,` steps back, in milliseconds: one frame at 25 fps.
+const FRAME_MILLIS: i64 = 40;
+
 /// The whole player window: top bar, sidebar beside the video, and controls.
 /// It holds the sidebar's current view, so the rail icons can switch it.
 pub struct PlayerView {
@@ -110,6 +113,16 @@ impl PlayerView {
             "m" => engine::set_muted(cx, !playback.muted),
             "f" => window.toggle_fullscreen(),
             "l" => self.browse = !self.browse,
+            "q" => {
+                self.panel = panels::toggle(
+                    self.panel,
+                    panels::Panel::Queue(panels::Queue::Queue),
+                )
+            }
+            "s" if modifiers.shift => match engine::take_snapshot(cx) {
+                Ok(path) => eprintln!("snapshot saved to {}", path.display()),
+                Err(reason) => eprintln!("snapshot failed: {reason}"),
+            },
             _ => match event.keystroke.key_char.as_deref() {
                 Some("<") => {
                     engine::step(cx, -1);
@@ -117,6 +130,9 @@ impl PlayerView {
                 Some(">") => {
                     engine::step(cx, 1);
                 }
+                Some(".") => engine::next_frame(cx),
+                // A frame at 25 fps. The exact frame rate isn't read from the file yet.
+                Some(",") => engine::seek_by(cx, -FRAME_MILLIS),
                 _ => return,
             },
         }
@@ -209,6 +225,7 @@ impl Render for PlayerView {
                     self.mini_queue,
                     self.bar == controls::Bar::Music,
                     playback.playing(),
+                    playback.position,
                     &playback.title(),
                     self.list_mode,
                     cx,

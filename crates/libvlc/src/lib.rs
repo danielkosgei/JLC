@@ -405,6 +405,28 @@ impl Player {
         unsafe { self.lib().libvlc_media_player_stop(self.ptr.as_ptr()) };
     }
 
+    /// Moves forward one frame. libVLC only does this while paused.
+    pub fn next_frame(&self) {
+        // SAFETY: the player pointer is alive.
+        unsafe { self.lib().libvlc_media_player_next_frame(self.ptr.as_ptr()) };
+    }
+
+    /// Saves the current picture to `path`, in the format its extension names.
+    pub fn take_snapshot(&self, path: &Path) -> Result<()> {
+        let text = path
+            .to_str()
+            .ok_or_else(|| Error::Path(path.to_owned()))?;
+        let text = CString::new(text).map_err(|_| Error::Path(path.to_owned()))?;
+        // SAFETY: the player pointer is alive and the path is a valid C string.
+        match unsafe {
+            self.lib()
+                .libvlc_video_take_snapshot(self.ptr.as_ptr(), 0, text.as_ptr(), 0, 0)
+        } {
+            0 => Ok(()),
+            _ => Err(Error::Call("snapshot failed")),
+        }
+    }
+
     pub fn is_playing(&self) -> bool {
         // SAFETY: the player pointer is alive.
         unsafe { self.lib().libvlc_media_player_is_playing(self.ptr.as_ptr()) != 0 }

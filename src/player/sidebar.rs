@@ -1,33 +1,82 @@
 use gpui::{prelude::*, *};
 
-use super::icon::icon;
+use super::{PlayerView, icon::icon};
 use crate::theme::Theme;
 
 const RAIL_WIDTH: Pixels = px(50.);
 const PANEL_WIDTH: Pixels = px(377.);
+const THUMB_SIZE: Pixels = px(32.);
 
-/// Icon rail on the left, plus the Playlists panel next to it.
-pub fn sidebar(theme: &Theme) -> impl IntoElement {
+/// A screen in the sidebar. The panel shows a path of these, starting at a
+/// root from the icon rail and going one level deeper for each folder opened.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Place {
+    Home,
+    Videos,
+    Shows,
+    TheWand,
+    Season1,
+    Music,
+    Songs,
+    MySongs,
+    Network,
+    Playlists,
+}
+
+impl Place {
+    fn label(self) -> &'static str {
+        match self {
+            Place::Home => "Home",
+            Place::Videos => "Videos",
+            Place::Shows => "Shows",
+            Place::TheWand => "The Wand",
+            Place::Season1 => "S01",
+            Place::Music => "Music",
+            Place::Songs => "Songs",
+            Place::MySongs => "My Songs",
+            Place::Network => "Network",
+            Place::Playlists => "Playlists",
+        }
+    }
+
+    fn count(self) -> &'static str {
+        match self {
+            Place::Home => "110 items",
+            Place::Videos | Place::Shows | Place::TheWand => "3 items",
+            Place::Season1 => "15 items",
+            Place::Music => "4 items",
+            Place::Songs => "1 item",
+            Place::MySongs => "3 items",
+            Place::Network | Place::Playlists => "2 items",
+        }
+    }
+}
+
+/// Icon rail on the left, plus the panel for the current place.
+/// `path` is never empty: its first entry is a root from the rail.
+pub fn sidebar(theme: &Theme, path: &[Place], cx: &Context<PlayerView>) -> impl IntoElement {
     div()
         .flex()
         .flex_none()
         .h_full()
-        .child(rail(theme))
-        .child(panel(theme))
+        .child(rail(theme, path, cx))
+        .child(panel(theme, path, cx))
 }
 
-fn rail(theme: &Theme) -> impl IntoElement {
-    // The playlist entry is the active one in the design.
-    let items = [
-        ("rail-home", false),
-        ("rail-media", false),
-        ("rail-music", false),
-        ("rail-stream", false),
-        ("rail-playlist", true),
-        ("rail-history", false),
-        ("rail-add", false),
+fn rail(theme: &Theme, path: &[Place], cx: &Context<PlayerView>) -> impl IntoElement {
+    // Each icon opens a root place. The last two do nothing yet.
+    let items: [(&'static str, Option<Place>); 7] = [
+        ("rail-home", Some(Place::Home)),
+        ("rail-media", Some(Place::Videos)),
+        ("rail-music", Some(Place::Music)),
+        ("rail-stream", Some(Place::Network)),
+        ("rail-playlist", Some(Place::Playlists)),
+        ("rail-history", None),
+        ("rail-add", None),
     ];
 
+    // The rail only lights up at a root. Deeper screens show no active icon.
+    let at_root = path.len() == 1;
     let hover = theme.hover;
     let accent = theme.accent;
     let inactive = theme.fg_secondary;
@@ -41,20 +90,34 @@ fn rail(theme: &Theme) -> impl IntoElement {
         .h_full()
         .py(px(8.))
         .bg(theme.rail_background)
-        .children(items.into_iter().map(move |(name, active)| {
+        .children(items.into_iter().map(|(name, target)| {
+            let active = at_root && target == Some(path[0]);
             let color = if active { accent } else { inactive };
-            div()
+            let mut item = div()
+                .id(name)
                 .flex()
                 .items_center()
                 .justify_center()
                 .p(px(4.))
                 .rounded(px(4.))
                 .hover(move |style| style.bg(hover))
-                .child(icon(name, px(24.), color))
+                .child(icon(name, px(24.), color));
+
+            if let Some(target) = target {
+                item = item
+                    .cursor_pointer()
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.sidebar = vec![target];
+                        cx.notify();
+                    }));
+            }
+            item
         }))
 }
 
-fn panel(theme: &Theme) -> impl IntoElement {
+fn panel(theme: &Theme, path: &[Place], cx: &Context<PlayerView>) -> impl IntoElement {
+    let current = path[path.len() - 1];
+
     div()
         .flex()
         .flex_col()
@@ -64,13 +127,35 @@ fn panel(theme: &Theme) -> impl IntoElement {
         .gap(px(17.))
         .p(px(20.))
         .bg(theme.sidebar_background)
-        .child(header(theme))
-        .child(sub_header(theme))
+        .child(header(theme, path, cx))
+        .child(sub_header(theme, current))
         .child(div().h(px(1.)).w_full().bg(theme.divider))
-        .child(playlist_list(theme))
+        .child(
+            div()
+                .id("sidebar-content")
+                .flex_1()
+                .min_h_0()
+                .overflow_y_scroll()
+                .child(content(theme, current, cx)),
+        )
 }
 
-fn header(theme: &Theme) -> impl IntoElement {
+fn header(theme: &Theme, path: &[Place], cx: &Context<PlayerView>) -> impl IntoElement {
+    // Back goes up one level. At a root there is nowhere to go.
+    let mut back = div().id("sidebar-back").flex().items_center().child(icon(
+        "arrow-left",
+        px(24.),
+        theme.fg_secondary,
+    ));
+    if path.len() > 1 {
+        back = back
+            .cursor_pointer()
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.sidebar.pop();
+                cx.notify();
+            }));
+    }
+
     div()
         .flex()
         .items_center()
@@ -81,16 +166,10 @@ fn header(theme: &Theme) -> impl IntoElement {
                 .flex()
                 .items_center()
                 .gap(px(12.))
-                .child(icon("arrow-left", px(24.), theme.fg_secondary))
+                .child(back)
                 .child(icon("arrow-right", px(24.), theme.fg_secondary).opacity(0.3)),
         )
-        .child(
-            div()
-                .flex_1()
-                .text_size(px(16.))
-                .text_color(theme.fg_secondary)
-                .child("Playlists"),
-        )
+        .child(title(theme, path))
         .child(
             div()
                 .flex()
@@ -101,7 +180,40 @@ fn header(theme: &Theme) -> impl IntoElement {
         )
 }
 
-fn sub_header(theme: &Theme) -> impl IntoElement {
+/// The path as a breadcrumb. Only the last two places are shown, with "..."
+/// in front when there are more.
+fn title(theme: &Theme, path: &[Place]) -> impl IntoElement {
+    let shown = &path[path.len().saturating_sub(2)..];
+
+    let mut crumbs = div()
+        .flex_1()
+        .min_w_0()
+        .flex()
+        .items_center()
+        .gap(px(6.))
+        .text_size(px(16.))
+        .text_color(theme.fg_secondary);
+
+    if path.len() > 2 {
+        crumbs = crumbs.child("...").child(separator(theme));
+    }
+    for (index, place) in shown.iter().enumerate() {
+        if index > 0 {
+            crumbs = crumbs.child(separator(theme));
+        }
+        crumbs = crumbs.child(place.label());
+    }
+    crumbs
+}
+
+fn separator(theme: &Theme) -> impl IntoElement {
+    div()
+        .text_size(px(8.))
+        .text_color(theme.fg_disabled)
+        .child("▸")
+}
+
+fn sub_header(theme: &Theme, current: Place) -> impl IntoElement {
     div()
         .flex()
         .items_center()
@@ -112,7 +224,7 @@ fn sub_header(theme: &Theme) -> impl IntoElement {
             div()
                 .text_sm()
                 .text_color(theme.fg_tertiary)
-                .child("2 items"),
+                .child(current.count()),
         )
         .child(
             div()
@@ -125,39 +237,272 @@ fn sub_header(theme: &Theme) -> impl IntoElement {
         )
 }
 
-fn playlist_list(theme: &Theme) -> impl IntoElement {
+fn content(theme: &Theme, current: Place, cx: &Context<PlayerView>) -> AnyElement {
+    match current {
+        Place::Home => home(theme, cx).into_any_element(),
+        Place::Videos => list(vec![
+            add_row(theme),
+            folder_row(theme, cx, "Shows", Some(Place::Shows)),
+            folder_row(theme, cx, "Films", None),
+            folder_row(theme, cx, "Anime", None),
+        ])
+        .into_any_element(),
+        Place::Shows => list(vec![
+            add_row(theme),
+            folder_row(theme, cx, "The Wand", Some(Place::TheWand)),
+        ])
+        .into_any_element(),
+        Place::TheWand => list(vec![
+            add_row(theme),
+            folder_row(theme, cx, "S01", Some(Place::Season1)),
+            folder_row(theme, cx, "S02", None),
+        ])
+        .into_any_element(),
+        Place::Season1 => episodes(theme).into_any_element(),
+        Place::Music => list(vec![
+            add_row(theme),
+            folder_row(theme, cx, "Songs", Some(Place::Songs)),
+            folder_row(theme, cx, "Albums", None),
+            leading_row(theme, "Artists", "artist"),
+            leading_row(theme, "Genres", "genre"),
+        ])
+        .into_any_element(),
+        Place::Songs => list(vec![
+            add_row(theme),
+            folder_row(theme, cx, "My Songs", Some(Place::MySongs)),
+        ])
+        .into_any_element(),
+        Place::MySongs => list(vec![
+            add_row(theme),
+            music_row(theme, "untangle - juxtopposed"),
+            music_row(theme, "moonlight - juxtopposed"),
+            music_row(theme, "black bird - juxtopposed"),
+        ])
+        .into_any_element(),
+        Place::Network => list(vec![
+            add_row_labelled(theme, "Add Network Stream"),
+            leading_row(theme, "Podcasts", "rail-stream"),
+            leading_row(theme, "Radio", "rail-stream"),
+        ])
+        .into_any_element(),
+        Place::Playlists => list(vec![
+            list_row(
+                theme,
+                "Create playlist",
+                icon("plus", px(24.), theme.fg_tertiary),
+                theme.fg_tertiary,
+            )
+            .into_any_element(),
+            leading_row(theme, "Cool Songs", "rail-playlist"),
+            leading_row(theme, "Anime to Watch", "rail-playlist"),
+        ])
+        .into_any_element(),
+    }
+}
+
+/// A vertical list of rows with even spacing.
+fn list(rows: Vec<AnyElement>) -> impl IntoElement {
+    div().flex().flex_col().gap(px(10.)).w_full().children(rows)
+}
+
+fn add_row(theme: &Theme) -> AnyElement {
+    add_row_labelled(theme, "Add")
+}
+
+fn add_row_labelled(theme: &Theme, label: &'static str) -> AnyElement {
+    list_row(
+        theme,
+        label,
+        icon("plus", px(24.), theme.fg_tertiary),
+        theme.fg_tertiary,
+    )
+    .into_any_element()
+}
+
+/// A row that opens `place` when pressed, or does nothing if there is no place.
+fn folder_row(
+    theme: &Theme,
+    cx: &Context<PlayerView>,
+    label: &'static str,
+    place: Option<Place>,
+) -> AnyElement {
+    let mut row = list_row(
+        theme,
+        label,
+        icon("folder", px(24.), theme.fg_secondary),
+        theme.fg_primary,
+    );
+    if let Some(place) = place {
+        row = row
+            .cursor_pointer()
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.sidebar.push(place);
+                cx.notify();
+            }));
+    }
+    row.into_any_element()
+}
+
+/// A row with a fixed icon from `assets/icons/vlc` and no action.
+fn leading_row(theme: &Theme, label: &'static str, icon_name: &'static str) -> AnyElement {
+    list_row(
+        theme,
+        label,
+        icon(icon_name, px(24.), theme.fg_secondary),
+        theme.fg_primary,
+    )
+    .into_any_element()
+}
+
+/// The Home screen: five sections, each with a chevron to open it.
+fn home(theme: &Theme, cx: &Context<PlayerView>) -> impl IntoElement {
     div()
         .flex()
         .flex_col()
-        .gap(px(10.))
+        .gap(px(14.))
         .w_full()
-        .child(list_row(
-            theme,
-            icon("plus", px(24.), theme.fg_tertiary),
-            "Create playlist",
-            theme.fg_tertiary,
-        ))
-        .child(list_row(
-            theme,
-            icon("rail-playlist", px(24.), theme.fg_primary),
-            "Cool Songs",
-            theme.fg_primary,
-        ))
-        .child(list_row(
-            theme,
-            icon("rail-playlist", px(24.), theme.fg_primary),
-            "Anime to Watch",
-            theme.fg_primary,
-        ))
+        .child(section_title(theme, "Continue Watching"))
+        .child(media_row(theme, "The_Wand_S01E05.mp4", Some(0.3), false))
+        .child(media_row(theme, "The_Wand_S01E06.mp4", Some(0.3), false))
+        .child(media_row(theme, "The_Wand_S01E07.mp4", Some(0.3), false))
+        .child(section_title(theme, "Listen Again"))
+        .child(music_row(theme, "untangle - juxtopposed"))
+        .child(music_row(theme, "moonlight - juxtopposed"))
+        .child(music_row(theme, "black bird - juxtopposed"))
+        .child(section_title(theme, "Frequently Visited Folders"))
+        .child(folder_row(theme, cx, "Shows", Some(Place::Shows)))
+        .child(folder_row(theme, cx, "Films", None))
+        .child(folder_row(theme, cx, "Anime", None))
+        .child(section_title(theme, "Frequently Visited Playlists"))
+        .child(leading_row(theme, "Fav Episodes", "rail-playlist"))
+        .child(leading_row(theme, "Coolest Songs", "rail-playlist"))
+        .child(leading_row(theme, "Anime Playlist", "rail-playlist"))
+        .child(section_title(theme, "Frequently Listened Artists"))
+        .child(leading_row(theme, "juxtopposed", "artist"))
 }
 
+/// The episode list of season 1. Watched episodes are dimmed and show a full
+/// progress bar.
+fn episodes(theme: &Theme) -> impl IntoElement {
+    let episodes: [(&'static str, Option<f32>, bool); 15] = [
+        ("The_Wand_S01E05.mp4", Some(0.3), false),
+        ("The_Wand_S01E06.mp4", None, false),
+        ("The_Wand_S01E07.mp4", None, false),
+        ("The_Wand_S01E08.mp4", None, false),
+        ("The_Wand_S01E09.mp4", None, false),
+        ("The_Wand_S01E10.mp4", None, false),
+        ("The_Wand_S01E11.mp4", None, false),
+        ("The_Wand_S01E12.mp4", None, false),
+        ("The_Wand_S01E13.mp4", None, false),
+        ("The_Wand_S01E14.mp4", None, false),
+        ("The_Wand_S01E15.mp4", None, false),
+        ("The_Wand_S01E01.mp4", Some(1.0), true),
+        ("The_Wand_S01E02.mp4", Some(1.0), true),
+        ("The_Wand_S01E03.mp4", Some(1.0), true),
+        ("The_Wand_S01E04.mp4", Some(1.0), true),
+    ];
+
+    div().flex().flex_col().gap(px(10.)).w_full().children(
+        episodes
+            .into_iter()
+            .map(|(name, progress, watched)| media_row(theme, name, progress, watched)),
+    )
+}
+
+fn section_title(theme: &Theme, label: &'static str) -> impl IntoElement {
+    div()
+        .flex()
+        .items_center()
+        .justify_between()
+        .w_full()
+        .child(
+            div()
+                .text_size(px(16.))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(theme.fg_heading)
+                .child(label),
+        )
+        .child(icon("settings-chevron-right", px(24.), theme.fg_secondary))
+}
+
+/// A video row: a thumbnail, then its file name. `progress` draws a bar along
+/// the thumbnail. Thumbnails are placeholders until images are wired up.
+fn media_row(
+    theme: &Theme,
+    name: &'static str,
+    progress: Option<f32>,
+    watched: bool,
+) -> impl IntoElement {
+    let text = if watched {
+        theme.fg_tertiary
+    } else {
+        theme.fg_primary
+    };
+
+    div()
+        .flex()
+        .items_center()
+        .gap(px(10.))
+        .w_full()
+        .child(thumbnail(theme, None, progress))
+        .child(div().text_sm().text_color(text).child(name))
+}
+
+/// A music row: a square cover with a note, then the track name.
+fn music_row(theme: &Theme, name: &'static str) -> AnyElement {
+    div()
+        .flex()
+        .items_center()
+        .gap(px(10.))
+        .w_full()
+        .child(thumbnail(theme, Some("rail-music"), None))
+        .child(div().text_sm().text_color(theme.fg_primary).child(name))
+        .into_any_element()
+}
+
+/// A square placeholder for a thumbnail, with an optional icon and an optional
+/// progress bar along its bottom edge.
+fn thumbnail(
+    theme: &Theme,
+    glyph: Option<&'static str>,
+    progress: Option<f32>,
+) -> impl IntoElement {
+    let mut thumb = div()
+        .relative()
+        .flex()
+        .items_center()
+        .justify_center()
+        .flex_none()
+        .size(THUMB_SIZE)
+        .rounded(px(2.))
+        .bg(theme.settings_option);
+
+    if let Some(glyph) = glyph {
+        thumb = thumb.child(icon(glyph, px(18.), theme.fg_secondary));
+    }
+    if let Some(progress) = progress {
+        thumb = thumb.child(
+            div()
+                .absolute()
+                .bottom_0()
+                .left_0()
+                .h(px(3.))
+                .w(relative(progress))
+                .bg(theme.accent),
+        );
+    }
+    thumb
+}
+
+/// A row with a leading icon and a label, used for lists and folders.
 fn list_row(
     theme: &Theme,
-    leading: impl IntoElement,
     label: &'static str,
+    leading: impl IntoElement,
     color: Hsla,
-) -> impl IntoElement {
+) -> Stateful<Div> {
     div()
+        .id(label)
         .flex()
         .items_center()
         .gap(px(10.))

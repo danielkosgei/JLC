@@ -4,7 +4,7 @@ use gpui::{prelude::*, *};
 
 use crate::{
     APP_NAME,
-    player::Player,
+    player::PlayerView,
     theme::ActiveTheme,
     window_frame::{client_side_decorations, set_native_border_color},
 };
@@ -13,13 +13,17 @@ const DEFAULT_WINDOW_SIZE: Size<Pixels> = size(px(1280.), px(800.));
 /// Same minimum as Zed, so the titlebar controls never overlap.
 const MIN_WINDOW_SIZE: Size<Pixels> = size(px(360.), px(240.));
 
-pub struct Workspace;
+pub struct Workspace {
+    player: Entity<PlayerView>,
+}
 
 impl Workspace {
     pub fn open_window(cx: &mut App) -> Result<WindowHandle<Self>> {
         cx.open_window(window_options(cx), |window, cx| {
             set_native_border_color(window, cx);
-            cx.new(|_| Self)
+            cx.new(|cx| Self {
+                player: cx.new(|_| PlayerView::new()),
+            })
         })
     }
 }
@@ -67,7 +71,7 @@ impl Render for Workspace {
             .size_full()
             .bg(theme.background)
             .text_color(theme.fg_primary)
-            .child(Player);
+            .child(self.player.clone());
 
         client_side_decorations(content, window, cx)
     }

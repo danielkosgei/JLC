@@ -1,20 +1,20 @@
 <p align="center">
-  <img src="assets/icons/app-icon.svg" alt="gpui-template icon" width="128" height="128">
+  <img src="assets/icons/app-icon.svg" alt="JLC icon" width="128" height="128">
 </p>
 
-<h1 align="center">gpui-template</h1>
+<h1 align="center">JLC</h1>
 
 <p align="center">
   A desktop app template built on <a href="https://www.gpui.rs">GPUI</a>, the UI framework behind Zed.
 </p>
 
 <p align="center">
-  <a href="https://github.com/danielkosgei/gpui-template/actions/workflows/ci.yml"><img src="https://github.com/danielkosgei/gpui-template/actions/workflows/ci.yml/badge.svg?branch=master" alt="CI"></a>
+  <a href="https://github.com/danielkosgei/JLC/actions/workflows/ci.yml"><img src="https://github.com/danielkosgei/JLC/actions/workflows/ci.yml/badge.svg?branch=master" alt="CI"></a>
   <a href="https://crates.io/crates/gpui"><img src="https://img.shields.io/badge/gpui-0.2.2-fe8019" alt="GPUI 0.2.2"></a>
   <img src="https://img.shields.io/badge/rust-2024_edition-fabd2f?logo=rust" alt="Rust 2024 edition">
   <img src="https://img.shields.io/badge/platforms-Windows_%7C_Linux-b8bb26" alt="Platforms: Windows | Linux">
   <a href="#license"><img src="https://img.shields.io/badge/license-MIT_OR_Apache--2.0-d3869b" alt="License: MIT OR Apache-2.0"></a>
-  <a href="https://github.com/danielkosgei/gpui-template/commits/master"><img src="https://img.shields.io/github/last-commit/danielkosgei/gpui-template?color=83a598" alt="Last commit"></a>
+  <a href="https://github.com/danielkosgei/JLC/commits/master"><img src="https://img.shields.io/github/last-commit/danielkosgei/JLC?color=83a598" alt="Last commit"></a>
 </p>
 
 ---
@@ -49,24 +49,24 @@ for the package list for your distribution.
 To force client-side decorations (for example on a compositor that would otherwise draw its own):
 
 ```sh
-GPUI_TEMPLATE_WINDOW_DECORATIONS=client cargo run
+JLC_WINDOW_DECORATIONS=client cargo run
 ```
 
 To show the icon in your launcher and taskbar, install the desktop entry and icon:
 
 ```sh
-install -Dm644 assets/gpui-template.desktop ~/.local/share/applications/gpui-template.desktop
-install -Dm644 assets/icons/app-icon.svg ~/.local/share/icons/hicolor/scalable/apps/gpui-template.svg
+install -Dm644 assets/jlc.desktop ~/.local/share/applications/jlc.desktop
+install -Dm644 assets/icons/app-icon.svg ~/.local/share/icons/hicolor/scalable/apps/jlc.svg
 ```
 
-The desktop entry runs `gpui-template`, so put `target/release/gpui-template` on your `PATH`.
+The desktop entry runs `jlc`, so put `target/release/jlc` on your `PATH`.
 
 ## Project layout
 
 ```
 assets/
   icons/                 App icon: app-icon.svg (source), PNG sizes and app-icon.ico
-  gpui-template.desktop  Linux desktop entry
+  jlc.desktop  Linux desktop entry
 scripts/
   generate_icons.py      Regenerates the PNGs and .ico from app-icon.svg
 src/
@@ -98,7 +98,7 @@ picks which one to use for light and dark mode. `Theme::one_dark()` is included 
 ### Renaming the app
 
 The name appears in `APP_NAME` (`src/main.rs`), the resource strings in `build.rs`, and
-`assets/gpui-template.desktop`. The Linux app ID is derived from `APP_NAME` in lowercase and must
+`assets/jlc.desktop`. The Linux app ID is derived from `APP_NAME` in lowercase and must
 match the desktop entry's file name.
 
 ## License

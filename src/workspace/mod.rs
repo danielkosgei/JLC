@@ -4,8 +4,8 @@ use gpui::{prelude::*, *};
 
 use crate::{
     APP_NAME,
-    theme::{self, ActiveTheme},
-    title_bar::TitleBar,
+    player::PlayerView,
+    theme::ActiveTheme,
     window_frame::{client_side_decorations, set_native_border_color},
 };
 
@@ -14,28 +14,18 @@ const DEFAULT_WINDOW_SIZE: Size<Pixels> = size(px(1280.), px(800.));
 const MIN_WINDOW_SIZE: Size<Pixels> = size(px(360.), px(240.));
 
 pub struct Workspace {
-    _appearance_subscription: Subscription,
+    player: Entity<PlayerView>,
 }
 
 impl Workspace {
     pub fn open_window(cx: &mut App) -> Result<WindowHandle<Self>> {
         cx.open_window(window_options(cx), |window, cx| {
             set_native_border_color(window, cx);
-            cx.new(|cx| Self::new(window, cx))
+            let player = cx.new(PlayerView::new);
+            // The keyboard shortcuts need the player to have focus from the start.
+            window.focus(&player.read(cx).focus_handle());
+            cx.new(|_| Self { player })
         })
-    }
-
-    fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
-        // Follow the system's light/dark setting while the app is running.
-        let _appearance_subscription = cx.observe_window_appearance(window, |_, window, cx| {
-            theme::sync_with_appearance(window.appearance(), cx);
-            set_native_border_color(window, cx);
-            cx.notify();
-        });
-
-        Self {
-            _appearance_subscription,
-        }
     }
 }
 
@@ -48,13 +38,13 @@ fn window_options(cx: &App) -> WindowOptions {
         ))),
         titlebar: Some(TitlebarOptions {
             title: Some(APP_NAME.into()),
-            // Hides the native caption; `TitleBar` draws our own.
+            // Hides the native caption; the player draws its own top bar.
             appears_transparent: true,
             traffic_light_position: None,
         }),
         // Linux only; Windows and macOS ignore this.
         window_decorations: Some(window_decorations()),
-        app_id: Some(APP_NAME.to_lowercase()),
+        app_id: Some(env!("CARGO_PKG_NAME").to_string()),
         window_min_size: Some(MIN_WINDOW_SIZE),
         ..Default::default()
     }
@@ -62,11 +52,11 @@ fn window_options(cx: &App) -> WindowOptions {
 
 /// Prefer the desktop's own frame (KDE, wlroots, X11 window managers).
 /// Compositors without xdg-decoration support, like GNOME, fall back to
-/// client-side, which `client_side_decorations` and `TitleBar` handle.
-/// Set `GPUI_TEMPLATE_WINDOW_DECORATIONS=client` to force our own frame, the
+/// client-side, which `client_side_decorations` handles.
+/// Set `JLC_WINDOW_DECORATIONS=client` to force our own frame, the
 /// counterpart of Zed's `ZED_WINDOW_DECORATIONS`.
 fn window_decorations() -> WindowDecorations {
-    match std::env::var("GPUI_TEMPLATE_WINDOW_DECORATIONS").as_deref() {
+    match std::env::var(concat!(env!("APP_NAME"), "_WINDOW_DECORATIONS")).as_deref() {
         Ok("client") => WindowDecorations::Client,
         _ => WindowDecorations::Server,
     }
@@ -80,20 +70,9 @@ impl Render for Workspace {
             .flex()
             .flex_col()
             .size_full()
-            .bg(theme.editor_background)
-            .text_color(theme.text)
-            .when(TitleBar::is_visible(window), |d| {
-                d.child(TitleBar::new(APP_NAME))
-            })
-            .child(
-                div()
-                    .flex()
-                    .flex_1()
-                    .justify_center()
-                    .items_center()
-                    .text_xl()
-                    .child("Hello, World!"),
-            );
+            .bg(theme.background)
+            .text_color(theme.fg_primary)
+            .child(self.player.clone());
 
         client_side_decorations(content, window, cx)
     }

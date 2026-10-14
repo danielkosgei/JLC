@@ -1,8 +1,18 @@
 // Release builds are GUI-only; debug builds keep a console for logs (same as Zed).
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod assets;
+mod dialog;
+mod engine;
+mod media;
+mod onboarding;
+mod player;
+mod playlists;
+mod prefs;
+mod progress;
+mod settings;
+mod streams;
 mod theme;
-mod title_bar;
 mod window_frame;
 mod workspace;
 
@@ -10,16 +20,35 @@ use gpui::{App, Application};
 
 use workspace::Workspace;
 
-pub const APP_NAME: &str = "gpui-template";
+/// The display name, set by `build.rs` from the package name.
+pub const APP_NAME: &str = env!("APP_NAME");
 
 fn main() {
-    Application::new().run(|cx: &mut App| {
-        theme::init(cx);
-        quit_when_last_window_closes(cx);
+    Application::new()
+        .with_assets(assets::Assets)
+        .run(|cx: &mut App| {
+            theme::init(cx);
+            media::init(cx);
+            media::init_music(cx);
+            progress::init(cx);
+            streams::init(cx);
+            playlists::init(cx);
+            if let Err(reason) = engine::init(cx) {
+                eprintln!("{APP_NAME}: playback is unavailable: {reason}");
+                engine::set_unavailable(cx, reason);
+            } else {
+                engine::start_pump(cx);
+            }
+            quit_when_last_window_closes(cx);
 
-        Workspace::open_window(cx).expect("failed to open main window");
-        cx.activate(true);
-    });
+            // The first run shows only the setup. After it, the main window opens.
+            if prefs::load().is_some() {
+                Workspace::open_window(cx).expect("failed to open main window");
+            } else {
+                onboarding::open(cx);
+            }
+            cx.activate(true);
+        });
 }
 
 /// Windows already exits when the last window closes; macOS and Linux don't.

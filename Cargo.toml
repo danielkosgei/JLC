@@ -1,12 +1,20 @@
+[workspace]
+members = ["crates/libvlc-sys", "crates/libvlc"]
+
 [package]
-name = "gpui-template"
+name = "jlc"
 version = "0.1.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
-repository = "https://github.com/danielkosgei/gpui-template"
+repository = "https://github.com/danielkosgei/JLC"
 
 [dependencies]
 gpui = "0.2.2"
+# The same version gpui uses, so video frames can be drawn as gpui images.
+image = "0.25"
+serde = { version = "1", features = ["derive"] }
+toml = "0.8"
+libvlc = { path = "crates/libvlc" }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 raw-window-handle = "0.6"

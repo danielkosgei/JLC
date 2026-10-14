@@ -1,0 +1,9 @@
+[package]
+name = "libvlc"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+description = "Safe wrapper over libVLC 3.0 for playing media and reading its events"
+
+[dependencies]
+libvlc-sys = { path = "../libvlc-sys" }

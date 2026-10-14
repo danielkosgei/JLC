@@ -1,0 +1,266 @@
+//! The Global Settings window, from the `Settings - global` frame in the VLC
+//! Redesign file. Only the General page is built so far.
+
+mod audio;
+mod controls;
+mod extensions;
+mod general;
+mod interface;
+mod library;
+mod nav;
+mod network;
+mod performance;
+mod playback;
+mod privacy;
+mod recording;
+pub mod slider;
+mod subtitles;
+mod video;
+pub mod widgets;
+
+use gpui::{prelude::*, *};
+
+use crate::{
+    player::icon::icon,
+    theme::{ActiveTheme, Theme},
+};
+use audio::AudioSettings;
+use controls::ControlsSettings;
+use extensions::ExtensionSettings;
+use general::GeneralSettings;
+use interface::InterfaceSettings;
+use library::LibrarySettings;
+use network::NetworkSettings;
+use performance::PerformanceSettings;
+use playback::PlaybackSettings;
+use privacy::PrivacySettings;
+use recording::RecordingSettings;
+use subtitles::SubtitleSettings;
+use video::VideoSettings;
+
+const WINDOW_SIZE: Size<Pixels> = size(px(1048.), px(865.));
+const HEADER_HEIGHT: Pixels = px(50.);
+
+/// Opens the settings window. Each call opens a new window.
+pub fn open_window(cx: &mut App) {
+    let options = WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
+            None,
+            WINDOW_SIZE,
+            cx,
+        ))),
+        titlebar: Some(TitlebarOptions {
+            title: Some("Settings".into()),
+            // Hides the native caption; the header draws its own.
+            appears_transparent: true,
+            traffic_light_position: None,
+        }),
+        ..Default::default()
+    };
+
+    cx.open_window(options, |_, cx| cx.new(|_| SettingsWindow::default()))
+        .expect("failed to open settings window");
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum Category {
+    General,
+    Interface,
+    Privacy,
+    Controls,
+    Playback,
+    Video,
+    Audio,
+    Subtitles,
+    Library,
+    Network,
+    Performance,
+    Recording,
+    Extensions,
+}
+
+pub struct SettingsWindow {
+    category: Category,
+    general: GeneralSettings,
+    interface: InterfaceSettings,
+    privacy: PrivacySettings,
+    playback: PlaybackSettings,
+    video: VideoSettings,
+    audio: AudioSettings,
+    controls: ControlsSettings,
+    subtitles: SubtitleSettings,
+    library: LibrarySettings,
+    network: NetworkSettings,
+    performance: PerformanceSettings,
+    recording: RecordingSettings,
+    extensions: ExtensionSettings,
+}
+
+impl Default for SettingsWindow {
+    fn default() -> Self {
+        Self {
+            category: Category::General,
+            general: GeneralSettings::default(),
+            interface: InterfaceSettings::default(),
+            privacy: PrivacySettings::default(),
+            playback: PlaybackSettings::default(),
+            video: VideoSettings::default(),
+            audio: AudioSettings::default(),
+            controls: ControlsSettings::default(),
+            subtitles: SubtitleSettings::default(),
+            library: LibrarySettings::default(),
+            network: NetworkSettings::default(),
+            performance: PerformanceSettings::default(),
+            recording: RecordingSettings::default(),
+            extensions: ExtensionSettings::default(),
+        }
+    }
+}
+
+impl Render for SettingsWindow {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = cx.theme();
+
+        let page = match self.category {
+            Category::General => general::page(theme, &self.general, cx).into_any_element(),
+            Category::Interface => interface::page(theme, &self.interface, cx).into_any_element(),
+            Category::Privacy => privacy::page(theme, &self.privacy, cx).into_any_element(),
+            Category::Playback => playback::page(theme, &self.playback, cx).into_any_element(),
+            Category::Video => video::page(theme, &self.video, cx).into_any_element(),
+            Category::Audio => audio::page(theme, &self.audio, cx).into_any_element(),
+            Category::Controls => controls::page(theme, &self.controls, cx).into_any_element(),
+            Category::Subtitles => subtitles::page(theme, &self.subtitles, cx).into_any_element(),
+            Category::Library => library::page(theme, &self.library, cx).into_any_element(),
+            Category::Network => network::page(theme, &self.network, cx).into_any_element(),
+            Category::Performance => {
+                performance::page(theme, &self.performance, cx).into_any_element()
+            }
+            Category::Recording => recording::page(theme, &self.recording, cx).into_any_element(),
+            Category::Extensions => {
+                extensions::page(theme, &self.extensions, cx).into_any_element()
+            }
+        };
+
+        div()
+            .flex()
+            .flex_col()
+            .size_full()
+            .bg(theme.sidebar_background)
+            .text_color(theme.fg_primary)
+            .child(header(theme, title(self.category)))
+            .child(
+                div()
+                    .flex()
+                    .flex_1()
+                    .min_h_0()
+                    .child(nav::nav(theme, self.category, cx))
+                    .child(
+                        div()
+                            .id("settings-page")
+                            .flex_1()
+                            .min_w_0()
+                            .h_full()
+                            .overflow_y_scroll()
+                            .px(px(24.))
+                            .pt(px(20.))
+                            .pb(px(100.))
+                            .child(page),
+                    ),
+            )
+    }
+}
+
+fn header(theme: &Theme, title: &'static str) -> impl IntoElement {
+    div()
+        .flex()
+        .items_center()
+        .justify_between()
+        .w_full()
+        .h(HEADER_HEIGHT)
+        .pl(px(8.))
+        .pr(px(14.))
+        .bg(theme.settings_header)
+        .window_control_area(WindowControlArea::Drag)
+        .child(search_field(theme))
+        .child(
+            div()
+                .flex_1()
+                .px(px(32.))
+                .text_size(px(16.))
+                .text_color(theme.fg_primary)
+                .child(title),
+        )
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .justify_center()
+                .w(px(32.))
+                .h(px(32.))
+                .rounded(px(4.))
+                .window_control_area(WindowControlArea::Close)
+                .hover(|style| style.bg(theme.hover))
+                .child(icon("settings-close", px(24.), theme.fg_secondary)),
+        )
+}
+
+fn title(category: Category) -> &'static str {
+    match category {
+        Category::Interface => "Interface Settings",
+        Category::Privacy => "Privacy Settings",
+        Category::Playback => "Playback Preferences",
+        Category::Video => "Video Defaults",
+        Category::Audio => "Audio Defaults",
+        Category::Controls => "Mouse, Keyboard & Remote Controls",
+        Category::Subtitles => "Subtitle Defaults",
+        Category::Library => "Playlists, Folders & Files",
+        Category::Network => "Network Connections & Security",
+        Category::Performance => "Performance Settings",
+        Category::Recording => "Recording, Casting & Streaming Out",
+        Category::Extensions => "Add-ons & Scripts",
+        _ => "Global Settings",
+    }
+}
+
+fn search_field(theme: &Theme) -> impl IntoElement {
+    div()
+        .flex()
+        .items_center()
+        .gap(px(10.))
+        .w(px(200.))
+        .px(px(8.))
+        .py(px(5.))
+        .rounded(px(6.))
+        .bg(theme.settings_search)
+        .child(icon("settings-search", px(24.), theme.fg_tertiary))
+        .child(
+            div()
+                .text_sm()
+                .text_color(theme.fg_disabled)
+                .child("Search"),
+        )
+}
+
+impl SettingsWindow {
+    /// Asks for the folder snapshots are saved to, and saves the choice.
+    pub fn choose_snapshot_folder(&mut self, cx: &mut Context<Self>) {
+        let picked = cx.prompt_for_paths(PathPromptOptions {
+            files: false,
+            directories: true,
+            multiple: false,
+            prompt: None,
+        });
+        cx.spawn(async move |this, cx| {
+            if let Ok(Ok(Some(paths))) = picked.await
+                && let Some(folder) = paths.into_iter().next()
+            {
+                this.update(cx, |_, cx| {
+                    crate::prefs::set_snapshot_folder(folder);
+                    cx.notify();
+                })
+                .ok();
+            }
+        })
+        .detach();
+    }
+}

@@ -1,0 +1,439 @@
+//! The main player screen, from the `Player` frame in the VLC Redesign file.
+
+mod browser;
+mod controls;
+pub(crate) mod effects;
+pub mod icon;
+mod menu;
+mod panels;
+mod sidebar;
+mod top_bar;
+
+use gpui::{prelude::*, *};
+
+use std::{cell::Cell, rc::Rc, sync::Arc};
+
+use crate::{
+    engine, media, playlists,
+    theme::{ActiveTheme, Theme},
+};
+use menu::{Kind, Opened};
+use sidebar::Place;
+
+/// How far `,` steps back, in milliseconds: one frame at 25 fps.
+const FRAME_MILLIS: i64 = 40;
+
+/// The whole player window: top bar, sidebar beside the video, and controls.
+/// It holds the sidebar's current view, so the rail icons can switch it.
+pub struct PlayerView {
+    sidebar: Vec<Place>,
+    menu: Option<Opened>,
+    bar: controls::Bar,
+    /// Whether the seek bar shows the subtitle timeline.
+    subtitle_timeline: bool,
+    /// The panel open above the controls bar, if any.
+    panel: Option<panels::Panel>,
+    /// The expanded effect section in the quick-settings panel, if any.
+    effect: Option<effects::Effect>,
+    /// The dropdown whose option list is open in the quick-settings panel.
+    open_select: Option<panels::Select>,
+    /// Whether the sidebar is shown.
+    sidebar_open: bool,
+    /// Whether the top bar, sidebar and controls are hidden.
+    hide_ui: bool,
+    /// Whether the library browser fills the main area instead of the video.
+    browse: bool,
+    /// Whether a video has been started, so the miniplayer has something to show.
+    loaded: bool,
+    /// Whether the miniplayer shows its queue.
+    mini_queue: bool,
+    /// Whether the browser lists rows instead of cards.
+    list_mode: bool,
+    volume_track: controls::TrackBounds,
+    /// The entries of each folder opened in the media folder, outermost first.
+    folder_listings: Vec<Vec<media::Entry>>,
+    /// How the media folder's videos are ordered.
+    order: media::Order,
+    /// The search text, while search is open.
+    search: Option<String>,
+    /// The playlist open in the browser, by name, if one is.
+    open_playlist: Option<String>,
+    /// Where the seek bar was last painted, for turning clicks into positions.
+    seek_track: controls::TrackBounds,
+    /// Takes the keyboard shortcuts while the player is shown.
+    focus: FocusHandle,
+}
+
+impl PlayerView {
+    /// Sets the volume from a pointer position along the volume bar.
+    fn set_volume_from(&mut self, x: Pixels, bounds: Bounds<Pixels>, cx: &mut Context<Self>) {
+        let fraction = ((x - bounds.left()) / bounds.size.width).clamp(0.0, 1.0);
+        engine::set_volume(cx, (fraction * 100.0).round() as i32);
+    }
+
+    /// Sets the position from a pointer position along the seek bar.
+    fn seek_to_from(&mut self, x: Pixels, bounds: Bounds<Pixels>, cx: &mut Context<Self>) {
+        let fraction = ((x - bounds.left()) / bounds.size.width).clamp(0.0, 1.0);
+        engine::seek_to(cx, fraction);
+    }
+
+    /// Asks for media files, and plays the first one picked.
+    fn open_files(&mut self, cx: &mut Context<Self>) {
+        let picked = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: true,
+            prompt: None,
+        });
+        cx.spawn(async move |this, cx| {
+            if let Ok(Ok(Some(paths))) = picked.await {
+                this.update(cx, |view, cx| {
+                    if let Some(first) = paths.first()
+                        && engine::open(cx, first).is_ok()
+                    {
+                        view.browse = false;
+                        view.loaded = true;
+                    }
+                    cx.notify();
+                })
+                .ok();
+            }
+        })
+        .detach();
+    }
+
+    /// Asks for a folder, and makes it the media folder shown in Videos.
+    fn open_folder_picker(&mut self, cx: &mut Context<Self>) {
+        let picked = cx.prompt_for_paths(PathPromptOptions {
+            files: false,
+            directories: true,
+            multiple: false,
+            prompt: None,
+        });
+        cx.spawn(async move |this, cx| {
+            if let Ok(Ok(Some(paths))) = picked.await
+                && let Some(folder) = paths.into_iter().next()
+            {
+                this.update(cx, |view, cx| {
+                    media::choose_folder(cx, folder);
+                    view.folder_listings.clear();
+                    view.sidebar = vec![Place::Videos];
+                    view.browse = true;
+                    cx.notify();
+                })
+                .ok();
+            }
+        })
+        .detach();
+    }
+
+    /// Asks for the music folder, and reads it once the user picks one.
+    fn choose_music_folder(&mut self, cx: &mut Context<Self>) {
+        let picked = cx.prompt_for_paths(PathPromptOptions {
+            files: false,
+            directories: true,
+            multiple: false,
+            prompt: None,
+        });
+        cx.spawn(async move |this, cx| {
+            if let Ok(Ok(Some(paths))) = picked.await
+                && let Some(folder) = paths.into_iter().next()
+            {
+                this.update(cx, |_, cx| {
+                    media::set_music_folder(cx, folder);
+                    cx.notify();
+                })
+                .ok();
+            }
+        })
+        .detach();
+    }
+
+    /// Opens a folder in the media folder. Its entries are read once, here,
+    /// so redrawing the browser doesn't read the disk.
+    fn open_folder(&mut self, path: std::path::PathBuf) {
+        self.folder_listings.push(media::scan(&path));
+    }
+
+    /// The handle that takes keyboard focus for the shortcuts.
+    pub fn focus_handle(&self) -> FocusHandle {
+        self.focus.clone()
+    }
+
+    /// Opens on the Playlists view, as in the main design.
+    pub fn new(cx: &mut Context<Self>) -> Self {
+        Self {
+            sidebar: vec![Place::Playlists],
+            menu: None,
+            bar: controls::Bar::Standard,
+            subtitle_timeline: false,
+            panel: None,
+            effect: None,
+            open_select: None,
+            sidebar_open: true,
+            hide_ui: false,
+            browse: false,
+            loaded: false,
+            mini_queue: false,
+            list_mode: false,
+            volume_track: Rc::new(Cell::new(None)),
+            folder_listings: Vec::new(),
+            order: media::Order::default(),
+            search: None,
+            open_playlist: None,
+            seek_track: Rc::new(Cell::new(None)),
+            focus: cx.focus_handle(),
+        }
+    }
+
+    /// The keyboard shortcuts from the onboarding page, plus mute.
+    fn on_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let modifiers = event.keystroke.modifiers;
+        if modifiers.control || modifiers.alt || modifiers.platform {
+            return;
+        }
+
+        // While search is open, typing goes to the search text, not the shortcuts.
+        if self.search.is_some() {
+            match event.keystroke.key.as_str() {
+                "escape" => self.search = None,
+                "backspace" => {
+                    if let Some(query) = self.search.as_mut() {
+                        query.pop();
+                    }
+                }
+                _ => {
+                    if let (Some(query), Some(text)) =
+                        (self.search.as_mut(), event.keystroke.key_char.as_deref())
+                    {
+                        query.push_str(text);
+                    }
+                }
+            }
+            cx.notify();
+            return;
+        }
+
+        let playback = engine::snapshot(cx);
+        match event.keystroke.key.as_str() {
+            "space" => engine::toggle_play(cx),
+            "left" => engine::seek_by(cx, -engine::SHORT_SEEK),
+            "right" => engine::seek_by(cx, engine::SHORT_SEEK),
+            "up" => engine::set_volume(cx, playback.volume + 5),
+            "down" => engine::set_volume(cx, playback.volume - 5),
+            "m" => engine::set_muted(cx, !playback.muted),
+            "f" => window.toggle_fullscreen(),
+            "l" => self.browse = !self.browse,
+            "q" => {
+                self.panel = panels::toggle(self.panel, panels::Panel::Queue(panels::Queue::Items))
+            }
+            "v" => engine::cycle_subtitles(cx),
+            "b" => engine::cycle_audio(cx),
+            "s" if modifiers.shift => match engine::take_snapshot(cx) {
+                Ok(path) => eprintln!("snapshot saved to {}", path.display()),
+                Err(reason) => eprintln!("snapshot failed: {reason}"),
+            },
+            _ => match event.keystroke.key_char.as_deref() {
+                Some("<") => {
+                    engine::step(cx, -1);
+                }
+                Some(">") => {
+                    engine::step(cx, 1);
+                }
+                Some(".") => engine::next_frame(cx),
+                // A frame at 25 fps. The exact frame rate isn't read from the file yet.
+                Some(",") => engine::seek_by(cx, -FRAME_MILLIS),
+                _ => return,
+            },
+        }
+        cx.notify();
+    }
+}
+
+impl Render for PlayerView {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // Frames the engine replaced are freed here, since only a window can free them.
+        for old in engine::take_retired(cx) {
+            let _ = window.drop_image(old);
+        }
+        let frame = engine::frame(cx);
+        let notice = engine::notice(cx);
+        // The track lists are read from the engine only while a panel shows them.
+        let tracks = if self.panel.is_some() {
+            engine::tracks(cx)
+        } else {
+            engine::Tracks::default()
+        };
+        let queue_items = if self.panel.is_some() {
+            engine::queue(cx)
+        } else {
+            Vec::new()
+        };
+        let playlist_addresses = self
+            .open_playlist
+            .as_ref()
+            .map(|name| playlists::items(cx, name));
+        let theme = cx.theme();
+
+        // With the interface hidden, only the video fills the window. A click
+        // brings the interface back.
+        if self.hide_ui {
+            return div()
+                .relative()
+                .size_full()
+                .bg(theme.video_background)
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|this, _: &MouseDownEvent, _, cx| {
+                        this.hide_ui = false;
+                        cx.notify();
+                    }),
+                );
+        }
+
+        let playback = engine::snapshot(cx);
+
+        div()
+            .relative()
+            .flex()
+            .flex_col()
+            .size_full()
+            .track_focus(&self.focus)
+            .on_key_down(cx.listener(Self::on_key))
+            .child(top_bar::top_bar(theme, cx))
+            .child(
+                div()
+                    .flex()
+                    .flex_1()
+                    .min_h_0()
+                    .when(self.sidebar_open, |row| {
+                        row.child(sidebar::sidebar(
+                            theme,
+                            &self.sidebar,
+                            self.sidebar.len() > 1
+                                || !self.folder_listings.is_empty()
+                                || self.open_playlist.is_some(),
+                            cx,
+                        ))
+                    })
+                    .child(if self.browse {
+                        let place = self.sidebar[self.sidebar.len() - 1];
+                        browser::browser(
+                            theme,
+                            place,
+                            browser::View {
+                                folder: self.folder_listings.last().map(Vec::as_slice),
+                                list: self.list_mode,
+                                order: self.order,
+                                query: self.search.as_deref(),
+                                playlist: playlist_addresses.as_deref(),
+                            },
+                            cx,
+                        )
+                        .into_any_element()
+                    } else {
+                        video_area(theme, self.bar, frame, notice, cx).into_any_element()
+                    }),
+            )
+            .when(!self.browse, |root| {
+                root.child(controls::controls(
+                    theme,
+                    controls::BarState {
+                        bar: self.bar,
+                        playing: playback.playing(),
+                        volume: playback.volume as f32 / 100.0,
+                        muted: playback.muted,
+                        timeline: self.subtitle_timeline,
+                        panel: self.panel,
+                        position: playback.position,
+                        time: playback.time,
+                        length: playback.length,
+                    },
+                    &self.volume_track,
+                    &self.seek_track,
+                    cx,
+                ))
+            })
+            .children(self.panel.map(|panel| {
+                panels::panel(
+                    theme,
+                    panel,
+                    self.subtitle_timeline,
+                    self.effect,
+                    self.open_select,
+                    &tracks,
+                    &queue_items,
+                    cx,
+                )
+            }))
+            .when(self.browse && self.loaded, |root| {
+                root.child(browser::mini(
+                    theme,
+                    self.mini_queue,
+                    self.bar == controls::Bar::Music,
+                    playback.playing(),
+                    playback.position,
+                    &playback.title(),
+                    self.list_mode,
+                    cx,
+                ))
+            })
+            .children(
+                self.menu
+                    .map(|opened| menu::overlay(theme, opened, self.list_mode, self.order, cx)),
+            )
+    }
+}
+
+/// The area beside the sidebar. In music mode it shows the album art and the
+/// track name. Right-clicking it opens the video menu.
+fn video_area(
+    theme: &Theme,
+    bar: controls::Bar,
+    frame: Option<Arc<RenderImage>>,
+    notice: Option<String>,
+    cx: &Context<PlayerView>,
+) -> impl IntoElement {
+    let mut area = div()
+        .flex_1()
+        .min_w_0()
+        .h_full()
+        .flex()
+        .flex_col()
+        .items_center()
+        .justify_center()
+        .bg(theme.video_background)
+        .on_mouse_down(
+            MouseButton::Right,
+            cx.listener(|this, event: &MouseDownEvent, _, cx| {
+                this.menu = Some(Opened {
+                    kind: Kind::Video,
+                    position: event.position,
+                });
+                cx.notify();
+            }),
+        );
+
+    if bar == controls::Bar::Music {
+        area = area
+            .child(div().size(px(360.)).rounded(px(8.)).bg(gpui::rgb(0x000000)))
+            .child(
+                div()
+                    .pt(px(24.))
+                    .text_size(px(18.))
+                    .text_color(theme.fg_primary)
+                    .child("untangle - juxtopposed"),
+            );
+    } else if let Some(frame) = frame {
+        area = area.child(img(frame).size_full().object_fit(ObjectFit::Contain));
+    } else if let Some(message) = notice {
+        area = area.child(
+            div()
+                .px(px(24.))
+                .text_center()
+                .text_color(theme.fg_secondary)
+                .child(message),
+        );
+    }
+    area
+}

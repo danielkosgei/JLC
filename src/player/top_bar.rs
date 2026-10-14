@@ -1,0 +1,91 @@
+use gpui::{prelude::*, *};
+
+use super::icon::icon;
+use crate::theme::Theme;
+
+const HEIGHT: Pixels = px(40.);
+
+/// The player's title strip. It doubles as the window's drag handle, so the
+/// native caption is hidden and the window controls live here.
+pub fn top_bar(theme: &Theme) -> impl IntoElement {
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_between()
+        .w_full()
+        .h(HEIGHT)
+        .px(px(6.))
+        .bg(theme.top_bar_background)
+        .window_control_area(WindowControlArea::Drag)
+        .child(left_group(theme))
+        .child(
+            div()
+                .text_sm()
+                .text_color(theme.fg_secondary)
+                .child("VLC Media Player"),
+        )
+        .child(window_controls(theme))
+}
+
+fn left_group(theme: &Theme) -> impl IntoElement {
+    div()
+        .flex()
+        .items_center()
+        .gap(px(7.))
+        .w(px(300.))
+        .child(div().px(px(7.)).child(icon("logo", px(24.), theme.accent)))
+        .child(icon("nav-menu", px(24.), theme.fg_secondary))
+        .child(icon("nav-back", px(24.), theme.fg_secondary))
+        .child(icon("nav-forward", px(24.), theme.fg_secondary))
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(4.))
+                .pr(px(4.))
+                .child(icon("folder", px(24.), theme.fg_secondary))
+                .child(
+                    div()
+                        .text_sm()
+                        .text_color(theme.fg_secondary)
+                        .child("Videos"),
+                ),
+        )
+}
+
+fn window_controls(theme: &Theme) -> impl IntoElement {
+    div()
+        .flex()
+        .items_center()
+        .justify_end()
+        .w(px(300.))
+        .child(window_button(theme, "win-minimize", WindowControlArea::Min))
+        .child(window_button(theme, "win-maximize", WindowControlArea::Max))
+        .child(
+            div()
+                .id("fullscreen")
+                .flex()
+                .items_center()
+                .justify_center()
+                .w(px(40.))
+                .h_full()
+                .hover(|style| style.bg(theme.hover))
+                .on_click(|_, window, _| window.toggle_fullscreen())
+                .child(icon("win-fullscreen", px(24.), theme.fg_secondary)),
+        )
+        .child(window_button(theme, "win-close", WindowControlArea::Close))
+}
+
+/// Hit-tested by the OS through `window_control_area`, so Windows handles the click.
+fn window_button(theme: &Theme, name: &'static str, area: WindowControlArea) -> impl IntoElement {
+    div()
+        .flex()
+        .items_center()
+        .justify_center()
+        .w(px(40.))
+        .h_full()
+        .window_control_area(area)
+        .hover(|style| style.bg(theme.hover))
+        .child(icon(name, px(24.), theme.fg_secondary))
+}

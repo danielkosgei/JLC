@@ -2954,6 +2954,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "libvlc-sys"
+version = "0.1.0"
+dependencies = [
+ "libloading",
+]
+
+[[package]]
 name = "linux-raw-sys"
 version = "0.4.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"

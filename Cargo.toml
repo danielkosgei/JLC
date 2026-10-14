@@ -1,3 +1,6 @@
+[workspace]
+members = ["crates/libvlc-sys"]
+
 [package]
 name = "jlc"
 version = "0.1.0"

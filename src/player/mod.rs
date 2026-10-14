@@ -230,6 +230,8 @@ impl PlayerView {
                     panels::Panel::Queue(panels::Queue::Queue),
                 )
             }
+            "v" => engine::cycle_subtitles(cx),
+            "b" => engine::cycle_audio(cx),
             "s" if modifiers.shift => match engine::take_snapshot(cx) {
                 Ok(path) => eprintln!("snapshot saved to {}", path.display()),
                 Err(reason) => eprintln!("snapshot failed: {reason}"),
@@ -258,6 +260,12 @@ impl Render for PlayerView {
             let _ = window.drop_image(old);
         }
         let frame = engine::frame(cx);
+        // The track lists are read from the engine only while a panel shows them.
+        let tracks = if self.panel.is_some() {
+            engine::tracks(cx)
+        } else {
+            engine::Tracks::default()
+        };
         let playlist_addresses = self
             .open_playlist
             .as_ref()
@@ -348,6 +356,7 @@ impl Render for PlayerView {
                     self.subtitle_timeline,
                     self.effect,
                     self.open_select,
+                    &tracks,
                     cx,
                 )
             }))

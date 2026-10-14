@@ -82,7 +82,7 @@ track handling, filters and file formats. Items that need the engine are marked
       Skip uses relative seek; previous and next use the queue. **(libVLC)**
 - [x] **Miniplayer.** Title, play state, progress and the close button follow the engine. Title, progress and play state follow the current item.
       Previous and next work here too.
-- [ ] **Keyboard shortcuts (partly).** Space, F, arrows, M, < and >, L, Q, `,`, `.` and Shift+S work. Still to do: V and B (track cycling, which needs the track list from phase 4), and Shift+R (recording, not yet wired). `,` steps back a fixed 40 ms, not an exact frame. Bind the keys listed in the onboarding page
+- [ ] **Keyboard shortcuts (partly).** Space, F, arrows, M, < and >, L, Q, `,`, `.` and Shift+S work. Still to do: Shift+R (recording, not yet wired). V and B cycle the subtitle and audio tracks. `,` steps back a fixed 40 ms, not an exact frame. Bind the keys listed in the onboarding page
       (Space, F, arrows, `<` `>`, Q, L, `,` `.`, V, B, Shift+S, Shift+R). Snapshot
       and record need the engine. **(libVLC for snapshot and record)**
 
@@ -104,8 +104,7 @@ track handling, filters and file formats. Items that need the engine are marked
 - [x] **Playlists.** Create playlist saves a named playlist to the app data folder. The Playlists place lists them, and pressing one opens its items in the browser. Items are added from the menus, which is still to do in phase 3. Not yet checked on screen. No mock places are left in phase 2.
 - [ ] **Menu actions (partly).** Wired: the Video menu (play, stop, previous, next, quit), the App menu (open files, open folder, settings, keyboard shortcuts, open network stream, hide UI, grid and list), and the sort and view menus. Still inert: the File, Folder and Playlist menus, Open Recent, Open Disc, Open Capture Device, Convert, Profiles, Customize Player, Record, the Video menu submenus, and About. Each needs a decision: wire it, or remove it.
 - [x] **Open file and open folder.** From the App menu, through the system picker. Open File(s) plays the first file picked. Open Folder makes it the media folder and saves it.
-- [ ] **Add subtitles dialog.** Choose a subtitle file and load it onto the
-      current item. **(libVLC)**
+- [x] **Add subtitles dialog (partly).** Save asks for a subtitle file on this computer, loads it onto the current video, and closes. The origin and target choices are not used yet, and the OpenSubtitles and link origins are not built.
 - [x] **Network stream dialog.** Open a URL or stream in the engine. **(libVLC)**
 - [ ] **Playlist dialog (partly).** Creating and saving a named playlist works. Adding the current item is still to do. Create a playlist, add the current item, and save the
       list. The Save button must work for every dialog, not only subtitles.
@@ -114,8 +113,7 @@ track handling, filters and file formats. Items that need the engine are marked
 
 ## Phase 4: Side panels
 
-- [ ] **Track panel.** Audio and subtitle track lists come from the engine, and
-      selecting one switches it. **(libVLC)**
+- [ ] **Track panel (partly).** Audio and subtitle lists come from the engine, and pressing one switches the track. Video tracks, the output device and external subtitle files are still mock. An added subtitle file appears as a track, but is not selected automatically yet.
 - [ ] **Queue panel.** Lists the queue, and items can be removed or reordered.
 - [ ] **Equalizer.** Bands and preset drive the engine's equalizer. **(libVLC)**
 - [ ] **Essential (video adjustments).** Brightness, contrast, saturation and

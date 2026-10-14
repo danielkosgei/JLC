@@ -16,7 +16,7 @@ use std::{
 use std::sync::Arc;
 
 use gpui::{App, AsyncApp, Global, RenderImage};
-use libvlc::{Event, Instance, Media, Player, State, VideoFrame};
+use libvlc::{Event, Instance, Media, Player, State, Track, VideoFrame};
 
 use crate::{media, progress};
 
@@ -378,6 +378,83 @@ pub fn take_snapshot(cx: &mut App) -> Result<PathBuf, String> {
         .take_snapshot(&path)
         .map_err(|err| err.to_string())?;
     Ok(path)
+}
+
+/// The audio and subtitle tracks of the current file, and which are playing.
+#[derive(Default)]
+pub struct Tracks {
+    pub audio: Vec<Track>,
+    pub audio_current: i32,
+    pub subtitles: Vec<Track>,
+    pub subtitle_current: i32,
+}
+
+/// The current file's tracks. Empty when nothing is loaded.
+pub fn tracks(cx: &App) -> Tracks {
+    let Some(engine) = cx.try_global::<Engine>() else {
+        return Tracks::default();
+    };
+    Tracks {
+        audio: engine.player.audio_tracks(),
+        audio_current: engine.player.audio_track(),
+        subtitles: engine.player.subtitle_tracks(),
+        subtitle_current: engine.player.subtitle_track(),
+    }
+}
+
+pub fn set_audio_track(cx: &mut App, id: i32) {
+    if let Some(engine) = engine_mut(cx) {
+        let _ = engine.player.set_audio_track(id);
+    }
+    cx.refresh_windows();
+}
+
+pub fn set_subtitle_track(cx: &mut App, id: i32) {
+    if let Some(engine) = engine_mut(cx) {
+        let _ = engine.player.set_subtitle_track(id);
+    }
+    cx.refresh_windows();
+}
+
+/// Moves to the next audio track, wrapping round to "Disable" after the last.
+pub fn cycle_audio(cx: &mut App) {
+    let tracks = tracks(cx);
+    if let Some(next) = next_track(&tracks.audio, tracks.audio_current) {
+        set_audio_track(cx, next);
+    }
+}
+
+/// Moves to the next subtitle track, wrapping round to "Disable" after the last.
+pub fn cycle_subtitles(cx: &mut App) {
+    let tracks = tracks(cx);
+    if let Some(next) = next_track(&tracks.subtitles, tracks.subtitle_current) {
+        set_subtitle_track(cx, next);
+    }
+}
+
+/// The id after `current` in `tracks`, wrapping round to the first.
+fn next_track(tracks: &[Track], current: i32) -> Option<i32> {
+    if tracks.is_empty() {
+        return None;
+    }
+    let index = tracks.iter().position(|track| track.id == current).unwrap_or(0);
+    Some(tracks[(index + 1) % tracks.len()].id)
+}
+
+/// Loads a subtitle file for the current file and shows it.
+pub fn add_subtitle(cx: &mut App, path: &Path) -> Result<(), String> {
+    let Some(engine) = engine_mut(cx) else {
+        return Err("playback is unavailable".into());
+    };
+    if engine.now.current.is_none() {
+        return Err("open a video before adding subtitles".into());
+    }
+    engine
+        .player
+        .add_subtitle(path)
+        .map_err(|err| err.to_string())?;
+    cx.refresh_windows();
+    Ok(())
 }
 
 /// Moves to a point through the file, from 0.0 to 1.0.

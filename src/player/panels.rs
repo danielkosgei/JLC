@@ -187,6 +187,7 @@ pub fn panel(
     timeline: bool,
     effect: Option<Effect>,
     open_select: Option<Select>,
+    tracks: &crate::engine::Tracks,
     cx: &Context<PlayerView>,
 ) -> impl IntoElement {
     let mut root = div()
@@ -209,7 +210,7 @@ pub fn panel(
     let (tabs, body, footer) = match panel {
         Panel::Track(track) => (
             track_tabs(theme, track),
-            track_body(theme, track).into_any_element(),
+            track_body(theme, track, tracks, cx).into_any_element(),
             None,
         ),
         Panel::Queue(queue) => (
@@ -373,7 +374,7 @@ fn subheading(theme: &Theme, label: &'static str) -> impl IntoElement {
 }
 
 /// One choice in a list. A check marks the selected one.
-fn choice(theme: &Theme, label: &'static str, selected: bool) -> impl IntoElement {
+fn choice(theme: &Theme, label: impl Into<SharedString>, selected: bool) -> impl IntoElement {
     div()
         .flex()
         .items_center()
@@ -391,7 +392,31 @@ fn choice(theme: &Theme, label: &'static str, selected: bool) -> impl IntoElemen
                     div().into_any_element()
                 }),
         )
-        .child(div().text_sm().text_color(theme.fg_secondary).child(label))
+        .child(div().text_sm().text_color(theme.fg_secondary).child(label.into()))
+}
+
+/// A track row. Pressing it switches the player to that track.
+fn track_choice(
+    theme: &Theme,
+    kind: Track,
+    id: i32,
+    label: &str,
+    selected: bool,
+    cx: &Context<PlayerView>,
+) -> impl IntoElement {
+    div()
+        .id(SharedString::from(format!("track-{}-{id}", kind as u8)))
+        .cursor_pointer()
+        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+            match kind {
+                Track::Audio => crate::engine::set_audio_track(cx, id),
+                Track::Subtitles => crate::engine::set_subtitle_track(cx, id),
+                Track::Video => {}
+            }
+            this.menu = None;
+            cx.notify();
+        }))
+        .child(choice(theme, label.to_string(), selected))
 }
 
 /// An external subtitle file: a document icon and its name. A check marks
@@ -428,7 +453,12 @@ fn file_row(theme: &Theme, name: &'static str, selected: bool) -> impl IntoEleme
     row
 }
 
-fn track_body(theme: &Theme, track: Track) -> impl IntoElement {
+fn track_body(
+    theme: &Theme,
+    track: Track,
+    tracks: &crate::engine::Tracks,
+    cx: &Context<PlayerView>,
+) -> impl IntoElement {
     match track {
         Track::Video => div()
             .flex()
@@ -437,29 +467,47 @@ fn track_body(theme: &Theme, track: Track) -> impl IntoElement {
             .child(choice(theme, "None", false))
             .child(choice(theme, "Track 1", true))
             .into_any_element(),
-        Track::Audio => div()
-            .flex()
-            .flex_col()
-            .child(subheading(theme, "Embedded Tracks"))
-            .child(choice(theme, "None", false))
-            .child(choice(theme, "English", false))
-            .child(choice(theme, "Japanese", true))
-            .child(div().h(px(12.)))
+        Track::Audio => {
+            let mut list = div()
+                .flex()
+                .flex_col()
+                .child(subheading(theme, "Embedded Tracks"));
+            for entry in &tracks.audio {
+                list = list.child(track_choice(
+                    theme,
+                    Track::Audio,
+                    entry.id,
+                    &entry.name,
+                    entry.id == tracks.audio_current,
+                    cx,
+                ));
+            }
+            list.child(div().h(px(12.)))
             .child(subheading(theme, "Output Device"))
             .child(choice(theme, "Speakers", false))
             .child(choice(theme, "Headphones", true))
-            .into_any_element(),
-        Track::Subtitles => div()
-            .flex()
-            .flex_col()
-            .child(subheading(theme, "Embedded Tracks"))
-            .child(choice(theme, "None", false))
-            .child(choice(theme, "English", true))
-            .child(choice(theme, "Japanese", false))
-            .child(div().h(px(12.)))
-            .child(subheading(theme, "External Tracks"))
-            .child(file_row(theme, "The_Wand_S01_EN.srt", false))
-            .into_any_element(),
+            .into_any_element()
+        }
+        Track::Subtitles => {
+            let mut list = div()
+                .flex()
+                .flex_col()
+                .child(subheading(theme, "Embedded Tracks"));
+            for entry in &tracks.subtitles {
+                list = list.child(track_choice(
+                    theme,
+                    Track::Subtitles,
+                    entry.id,
+                    &entry.name,
+                    entry.id == tracks.subtitle_current,
+                    cx,
+                ));
+            }
+            list.child(div().h(px(12.)))
+                .child(subheading(theme, "External Tracks"))
+                .child(file_row(theme, "The_Wand_S01_EN.srt", false))
+                .into_any_element()
+        }
     }
 }
 

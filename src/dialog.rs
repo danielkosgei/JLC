@@ -128,9 +128,37 @@ impl DialogView {
         }
     }
 
+    /// Asks for a subtitle file, loads it onto the current video, and closes the
+    /// dialog. The origin and target choices are not used yet.
+    fn add_subtitles(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let picked = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: None,
+        });
+        let handle = window.window_handle();
+        cx.spawn(async move |_, cx| {
+            if let Ok(Ok(Some(paths))) = picked.await {
+                if let Some(path) = paths.first() {
+                    let loaded = cx.update(|cx| crate::engine::add_subtitle(cx, path));
+                    if let Ok(Err(reason)) = loaded {
+                        eprintln!("could not add subtitles: {reason}");
+                    }
+                }
+                let _ = cx.update(|cx| handle.update(cx, |_, window, _| window.remove_window()));
+            }
+        })
+        .detach();
+    }
+
     /// Saves what was typed and closes the dialog. Only the network and playlist
     /// dialogs save, and only once something is typed.
     fn save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if matches!(self.dialog, Dialog::AddSubtitles) {
+            self.add_subtitles(window, cx);
+            return;
+        }
         let text = self.text.trim().to_owned();
         if text.is_empty() {
             return;

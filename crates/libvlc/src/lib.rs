@@ -10,7 +10,7 @@
 //! stop and release from inside a callback can deadlock.
 
 use std::{
-    ffi::{CString, c_char, c_int, c_uint, c_void},
+    ffi::{CStr, CString, c_char, c_int, c_uint, c_void},
     fmt,
     panic::{AssertUnwindSafe, catch_unwind},
     path::{Path, PathBuf},
@@ -300,6 +300,23 @@ unsafe extern "C" fn video_display(opaque: *mut c_void, picture: *mut c_void) {
     }));
 }
 
+/// A `file:///` address for a local path. Spaces and a few other characters
+/// are percent-encoded, so libVLC reads the whole path.
+fn file_uri(path: &Path) -> Result<String> {
+    let text = path.to_str().ok_or_else(|| Error::Path(path.to_owned()))?;
+    let mut uri = String::from("file:///");
+    for character in text.replace('\\', "/").trim_start_matches('/').chars() {
+        match character {
+            ' ' => uri.push_str("%20"),
+            '%' => uri.push_str("%25"),
+            '#' => uri.push_str("%23"),
+            '?' => uri.push_str("%3F"),
+            other => uri.push(other),
+        }
+    }
+    Ok(uri)
+}
+
 /// The events a player forwards. Each one has a libVLC event type.
 const EVENT_TYPES: &[c_int] = &[
     sys::libvlc_MediaPlayerOpening,
@@ -425,6 +442,24 @@ impl Player {
         unsafe { self.lib().libvlc_media_player_stop(self.ptr.as_ptr()) };
     }
 
+    /// Loads a subtitle file for the current media and selects it.
+    pub fn add_subtitle(&self, path: &Path) -> Result<()> {
+        let uri = file_uri(path)?;
+        let text = CString::new(uri).map_err(|_| Error::Path(path.to_owned()))?;
+        // SAFETY: the player pointer is alive and the URI is a valid C string.
+        match unsafe {
+            self.lib().libvlc_media_player_add_slave(
+                self.ptr.as_ptr(),
+                sys::libvlc_media_slave_type_subtitle,
+                text.as_ptr(),
+                true,
+            )
+        } {
+            0 => Ok(()),
+            _ => Err(Error::Call("could not add the subtitle file")),
+        }
+    }
+
     /// Moves forward one frame. libVLC only does this while paused.
     pub fn next_frame(&self) {
         // SAFETY: the player pointer is alive.
@@ -517,6 +552,85 @@ impl Player {
     pub fn set_muted(&self, muted: bool) {
         // SAFETY: the player pointer is alive.
         unsafe { self.lib().libvlc_audio_set_mute(self.ptr.as_ptr(), muted as c_int) };
+    }
+}
+
+/// An audio or subtitle track: libVLC's id for it, and its name.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Track {
+    pub id: i32,
+    pub name: String,
+}
+
+impl Player {
+    /// The audio tracks of the current media. libVLC lists "Disable" as id -1.
+    pub fn audio_tracks(&self) -> Vec<Track> {
+        // SAFETY: the player pointer is alive; the list is freed in descriptions.
+        let list = unsafe { self.lib().libvlc_audio_get_track_description(self.ptr.as_ptr()) };
+        self.descriptions(list)
+    }
+
+    /// The subtitle tracks of the current media. libVLC lists "Disable" as id -1.
+    pub fn subtitle_tracks(&self) -> Vec<Track> {
+        // SAFETY: the player pointer is alive; the list is freed in descriptions.
+        let list = unsafe { self.lib().libvlc_video_get_spu_description(self.ptr.as_ptr()) };
+        self.descriptions(list)
+    }
+
+    /// The id of the audio track playing, or -1 for none.
+    pub fn audio_track(&self) -> i32 {
+        // SAFETY: the player pointer is alive.
+        unsafe { self.lib().libvlc_audio_get_track(self.ptr.as_ptr()) }
+    }
+
+    /// The id of the subtitle track showing, or -1 for none.
+    pub fn subtitle_track(&self) -> i32 {
+        // SAFETY: the player pointer is alive.
+        unsafe { self.lib().libvlc_video_get_spu(self.ptr.as_ptr()) }
+    }
+
+    pub fn set_audio_track(&self, id: i32) -> Result<()> {
+        // SAFETY: the player pointer is alive.
+        match unsafe { self.lib().libvlc_audio_set_track(self.ptr.as_ptr(), id) } {
+            0 => Ok(()),
+            _ => Err(Error::Call("could not switch the audio track")),
+        }
+    }
+
+    pub fn set_subtitle_track(&self, id: i32) -> Result<()> {
+        // SAFETY: the player pointer is alive.
+        match unsafe { self.lib().libvlc_video_set_spu(self.ptr.as_ptr(), id) } {
+            0 => Ok(()),
+            _ => Err(Error::Call("could not switch the subtitle track")),
+        }
+    }
+
+    /// Copies a libVLC track list into `Track`s, then frees the list.
+    fn descriptions(&self, list: *mut sys::libvlc_track_description_t) -> Vec<Track> {
+        let mut tracks = Vec::new();
+        let mut node = list;
+        while !node.is_null() {
+            // SAFETY: the list is valid until it is released below.
+            let description = unsafe { &*node };
+            let name = if description.psz_name.is_null() {
+                String::new()
+            } else {
+                // SAFETY: libVLC gives a valid C string for each track name.
+                unsafe { CStr::from_ptr(description.psz_name) }
+                    .to_string_lossy()
+                    .into_owned()
+            };
+            tracks.push(Track {
+                id: description.i_id,
+                name,
+            });
+            node = description.p_next;
+        }
+        if !list.is_null() {
+            // SAFETY: the list came from libVLC and is released once.
+            unsafe { self.lib().libvlc_track_description_list_release(list) };
+        }
+        tracks
     }
 }
 

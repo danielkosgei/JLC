@@ -16,7 +16,8 @@ use gpui::{App, Application};
 
 use workspace::Workspace;
 
-pub const APP_NAME: &str = "JLC";
+/// The display name, set by `build.rs` from the package name.
+pub const APP_NAME: &str = env!("APP_NAME");
 
 fn main() {
     Application::new()

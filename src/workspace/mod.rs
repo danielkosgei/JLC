@@ -43,7 +43,7 @@ fn window_options(cx: &App) -> WindowOptions {
         }),
         // Linux only; Windows and macOS ignore this.
         window_decorations: Some(window_decorations()),
-        app_id: Some(APP_NAME.to_lowercase()),
+        app_id: Some(env!("CARGO_PKG_NAME").to_string()),
         window_min_size: Some(MIN_WINDOW_SIZE),
         ..Default::default()
     }
@@ -55,7 +55,7 @@ fn window_options(cx: &App) -> WindowOptions {
 /// Set `JLC_WINDOW_DECORATIONS=client` to force our own frame, the
 /// counterpart of Zed's `ZED_WINDOW_DECORATIONS`.
 fn window_decorations() -> WindowDecorations {
-    match std::env::var("JLC_WINDOW_DECORATIONS").as_deref() {
+    match std::env::var(concat!(env!("APP_NAME"), "_WINDOW_DECORATIONS")).as_deref() {
         Ok("client") => WindowDecorations::Client,
         _ => WindowDecorations::Server,
     }

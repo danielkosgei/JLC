@@ -252,7 +252,7 @@ impl Kind {
                     Item::new("Open Media").svg("folder").submenu(),
                 ]
                 .to_vec(),
-                [Item::new("Quit VLC")
+                [Item::new(concat!("Quit ", env!("APP_NAME")))
                     .svg("arrow-right")
                     .muted()
                     .shortcut("Ctrl + Q")]
@@ -291,7 +291,7 @@ impl Kind {
                         .shortcut("Ctrl + P"),
                 ]
                 .to_vec(),
-                [Item::new("About VLC")
+                [Item::new(concat!("About ", env!("APP_NAME")))
                     .svg("settings-info")
                     .shortcut("Shift + F1")]
                 .to_vec(),

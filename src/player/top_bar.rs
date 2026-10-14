@@ -36,7 +36,7 @@ pub fn top_bar(theme: &Theme, cx: &Context<PlayerView>) -> impl IntoElement {
             div()
                 .text_sm()
                 .text_color(theme.fg_secondary)
-                .child("VLC Media Player"),
+                .child(concat!(env!("APP_NAME"), " Media Player")),
         )
         .child(window_controls(theme))
 }

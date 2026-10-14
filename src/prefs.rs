@@ -26,7 +26,7 @@ impl Default for Prefs {
 
 fn path() -> Option<PathBuf> {
     let base = std::env::var_os("APPDATA").or_else(|| std::env::var_os("HOME"))?;
-    Some(PathBuf::from(base).join("jlc").join("prefs"))
+    Some(PathBuf::from(base).join(env!("CARGO_PKG_NAME")).join("prefs"))
 }
 
 /// The saved choices, or `None` if the setup has not been finished.

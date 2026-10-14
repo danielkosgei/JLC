@@ -49,7 +49,7 @@ fn opening_files(
     section(theme, "Opening Files")
         .child(row_with_info(
             theme,
-            "Only allow one VLC window",
+            concat!("Only allow one ", env!("APP_NAME"), " window"),
             toggle(
                 theme,
                 "toggle-one-window",

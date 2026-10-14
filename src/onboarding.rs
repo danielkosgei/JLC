@@ -36,7 +36,7 @@ pub fn open(cx: &mut App) {
             cx,
         ))),
         titlebar: Some(TitlebarOptions {
-            title: Some("Welcome to VLC".into()),
+            title: Some(concat!("Welcome to ", env!("APP_NAME")).into()),
             appears_transparent: true,
             traffic_light_position: None,
         }),
@@ -235,7 +235,7 @@ fn welcome(
         .gap(px(20.))
         .pt(px(48.))
         .child(img(APP_ICON.clone()).w(px(96.)).h(px(96.)))
-        .child(heading(theme, "Welcome to VLC!"))
+        .child(heading(theme, concat!("Welcome to ", env!("APP_NAME"), "!")))
         .child(
             div()
                 .max_w(px(600.))
@@ -244,9 +244,9 @@ fn welcome(
                 .line_height(px(22.))
                 .text_color(theme.fg_tertiary)
                 .child(
-                    "VLC is a free and open source cross-platform multimedia player and \
+                    concat!(env!("APP_NAME"), " is a free and open source cross-platform multimedia player and \
                      framework that plays most multimedia files as well as DVDs, Audio CDs, \
-                     VCDs, and various streaming protocols.",
+                     VCDs, and various streaming protocols."),
                 ),
         )
         .child(

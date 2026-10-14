@@ -85,7 +85,7 @@ fn smooth_playback(
         ))
         .child(row(
             theme,
-            "Give VLC real-time priority",
+            concat!("Give ", env!("APP_NAME"), " real-time priority"),
             toggle(
                 theme,
                 "toggle-realtime-priority",

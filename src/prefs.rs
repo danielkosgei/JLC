@@ -1,17 +1,25 @@
-//! The saved choices from the first-run setup. The file's presence marks the
-//! setup as finished, so it only opens once.
+//! The app's settings, saved as TOML in the app data folder. The file's presence
+//! marks the first-run setup as finished, so it only opens once. Any setting
+//! missing from the file takes its default.
 
 use std::path::PathBuf;
 
+use serde::{Deserialize, Serialize};
+
 use crate::media;
 
-/// The theme (0 Light, 1 Dark, 2 System), the accent colour (an index into the
-/// swatches), and the media folder that fills the Videos place.
-#[derive(Clone)]
+/// The saved settings.
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Prefs {
+    /// 0 Light, 1 Dark, 2 System.
     pub theme: usize,
+    /// An index into the accent swatches.
     pub accent: usize,
+    /// The folder whose videos fill the Videos place.
     pub media_folder: PathBuf,
+    /// The folder whose songs fill the Music place.
+    pub music_folder: PathBuf,
     /// Where snapshots are saved.
     pub snapshot_folder: PathBuf,
 }
@@ -22,32 +30,36 @@ impl Default for Prefs {
             theme: 1,
             accent: 0,
             media_folder: media::default_folder(),
+            music_folder: media::default_music_folder(),
             snapshot_folder: default_snapshot_folder(),
         }
     }
 }
 
-fn path() -> Option<PathBuf> {
-    let base = std::env::var_os("APPDATA").or_else(|| std::env::var_os("HOME"))?;
-    Some(PathBuf::from(base).join(env!("CARGO_PKG_NAME")).join("prefs"))
+/// The app's folder for its settings and saved data. Windows keeps it in
+/// %APPDATA%. Elsewhere it follows the XDG config folder, which is ~/.config
+/// unless XDG_CONFIG_HOME is set.
+pub fn app_dir() -> Option<PathBuf> {
+    if cfg!(windows) {
+        let appdata = std::env::var_os("APPDATA")?;
+        return Some(PathBuf::from(appdata).join(env!("CARGO_PKG_NAME")));
+    }
+    let config = std::env::var_os("XDG_CONFIG_HOME")
+        .filter(|path| !path.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")))?;
+    Some(config.join(env!("CARGO_PKG_NAME")))
 }
 
-/// The saved choices, or `None` if the setup has not been finished.
+/// The file the settings are saved in.
+fn path() -> Option<PathBuf> {
+    Some(app_dir()?.join("settings.toml"))
+}
+
+/// The saved settings, or `None` if the setup has not been finished.
 pub fn load() -> Option<Prefs> {
     let text = std::fs::read_to_string(path()?).ok()?;
-    let mut prefs = Prefs::default();
-    for line in text.lines() {
-        if let Some(value) = line.strip_prefix("theme=") {
-            prefs.theme = value.parse().unwrap_or(prefs.theme);
-        } else if let Some(value) = line.strip_prefix("accent=") {
-            prefs.accent = value.parse().unwrap_or(prefs.accent);
-        } else if let Some(value) = line.strip_prefix("media_folder=") {
-            prefs.media_folder = PathBuf::from(value);
-        } else if let Some(value) = line.strip_prefix("snapshot_folder=") {
-            prefs.snapshot_folder = PathBuf::from(value);
-        }
-    }
-    Some(prefs)
+    toml::from_str(&text).ok()
 }
 
 /// The Pictures folder's sub-folder for snapshots, used until another is chosen.
@@ -73,21 +85,22 @@ pub fn set_snapshot_folder(folder: PathBuf) {
     save(saved);
 }
 
-/// Saves the choices, and marks the setup as finished.
+/// Changes the music folder and saves it.
+pub fn set_music_folder(folder: PathBuf) {
+    let mut saved = load().unwrap_or_default();
+    saved.music_folder = folder;
+    save(saved);
+}
+
+/// Saves the settings, and marks the setup as finished.
 pub fn save(prefs: Prefs) {
-    if let Some(path) = path() {
-        if let Some(dir) = path.parent() {
-            let _ = std::fs::create_dir_all(dir);
-        }
-        let _ = std::fs::write(
-            path,
-            format!(
-                "theme={}\naccent={}\nmedia_folder={}\nsnapshot_folder={}\n",
-                prefs.theme,
-                prefs.accent,
-                prefs.media_folder.display(),
-                prefs.snapshot_folder.display()
-            ),
-        );
+    let Some(path) = path() else {
+        return;
+    };
+    if let Some(dir) = path.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    if let Ok(text) = toml::to_string_pretty(&prefs) {
+        let _ = std::fs::write(path, text);
     }
 }

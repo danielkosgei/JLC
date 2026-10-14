@@ -49,8 +49,7 @@ pub struct Progress {
 impl Global for Progress {}
 
 fn file() -> Option<PathBuf> {
-    let base = std::env::var_os("APPDATA").or_else(|| std::env::var_os("HOME"))?;
-    Some(PathBuf::from(base).join(env!("CARGO_PKG_NAME")).join("progress"))
+    Some(crate::prefs::app_dir()?.join("progress"))
 }
 
 /// Loads the saved progress. Lines that don't parse are skipped.

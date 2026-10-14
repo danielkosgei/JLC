@@ -13,8 +13,7 @@ pub struct Streams {
 impl Global for Streams {}
 
 fn file() -> Option<PathBuf> {
-    let base = std::env::var_os("APPDATA").or_else(|| std::env::var_os("HOME"))?;
-    Some(PathBuf::from(base).join(env!("CARGO_PKG_NAME")).join("streams"))
+    Some(crate::prefs::app_dir()?.join("streams"))
 }
 
 /// Loads the saved streams.

@@ -39,9 +39,7 @@ track handling, filters and file formats. Items that need the engine are marked
       an instance.
 - [x] **DLL search path.** `libvlc::load` puts the DLL's folder first on `PATH`
       before loading, so `libvlccore.dll` is found.
-- [ ] **Settings format.** Settings currently live in a plain-text prefs file
-      with three keys. Decide whether to move to a structured format (TOML or
-      JSON) before adding more settings.
+- [x] **Settings format.** TOML, in settings.toml in the app data folder, read and written with serde. The theme, accent, media, music and snapshot folders are saved there. The old prefs file and music-folder file are no longer read, so the first run after this change shows the setup again. On Linux the same files go in $XDG_CONFIG_HOME/jlc, or ~/.config/jlc. The Linux build is not run yet: the libVLC library name and search path are still Windows-only.
 - [ ] **Compressor, spatializer, stereo widener, colour and crop.** The designs
       exist but the placement is not confirmed. Build them after confirmation.
 

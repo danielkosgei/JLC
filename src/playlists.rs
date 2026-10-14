@@ -20,8 +20,7 @@ pub struct Playlists {
 impl Global for Playlists {}
 
 fn file() -> Option<PathBuf> {
-    let base = std::env::var_os("APPDATA").or_else(|| std::env::var_os("HOME"))?;
-    Some(PathBuf::from(base).join(env!("CARGO_PKG_NAME")).join("playlists"))
+    Some(crate::prefs::app_dir()?.join("playlists"))
 }
 
 /// Loads the saved playlists. Lines that don't parse are skipped.

@@ -149,7 +149,7 @@ pub struct MusicLibrary {
 impl Global for MusicLibrary {}
 
 /// The user's Music folder, used until another one is chosen.
-fn default_music_folder() -> PathBuf {
+pub fn default_music_folder() -> PathBuf {
     let home = std::env::var_os("USERPROFILE")
         .or_else(|| std::env::var_os("HOME"))
         .map(PathBuf::from)
@@ -157,17 +157,10 @@ fn default_music_folder() -> PathBuf {
     home.join("Music")
 }
 
-/// The file that remembers the chosen music folder.
-fn music_file() -> Option<PathBuf> {
-    let base = std::env::var_os("APPDATA").or_else(|| std::env::var_os("HOME"))?;
-    Some(PathBuf::from(base).join(env!("CARGO_PKG_NAME")).join("music-folder"))
-}
-
 /// Loads the music library from the saved folder, or the default one.
 pub fn init_music(cx: &mut App) {
-    let folder = music_file()
-        .and_then(|path| std::fs::read_to_string(path).ok())
-        .map(|text| PathBuf::from(text.trim()))
+    let folder = crate::prefs::load()
+        .map(|saved| saved.music_folder)
         .unwrap_or_else(default_music_folder);
     let entries = scan_music(&folder);
     cx.set_global(MusicLibrary { entries });
@@ -183,12 +176,7 @@ pub fn music(cx: &App) -> &[Entry] {
 
 /// Changes the music folder, saves the choice, and reads the new folder.
 pub fn set_music_folder(cx: &mut App, folder: PathBuf) {
-    if let Some(path) = music_file() {
-        if let Some(dir) = path.parent() {
-            let _ = std::fs::create_dir_all(dir);
-        }
-        let _ = std::fs::write(path, folder.to_string_lossy().as_bytes());
-    }
+    crate::prefs::set_music_folder(folder.clone());
     let entries = scan_music(&folder);
     cx.set_global(MusicLibrary { entries });
     cx.refresh_windows();

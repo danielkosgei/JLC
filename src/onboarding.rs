@@ -187,6 +187,7 @@ fn next_button(theme: &Theme, last: bool, cx: &Context<OnboardingView>) -> impl 
                     accent: this.accent,
                     media_folder: this.media_folder.clone(),
                     snapshot_folder: Prefs::default().snapshot_folder,
+                    music_folder: Prefs::default().music_folder,
                 });
                 media::set_folder(cx, this.media_folder.clone());
                 // Open the main window before closing this one, so the app

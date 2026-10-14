@@ -164,7 +164,9 @@ pub fn init(cx: &mut App) -> Result<(), String> {
     let instance = Instance::new(&lib, &["--no-video-title-show", "--avcodec-hw=none"])
         .map_err(|err| err.to_string())?;
     let player = Player::new(&instance).map_err(|err| err.to_string())?;
-    player.set_volume(START_VOLUME).map_err(|err| err.to_string())?;
+    player
+        .set_volume(START_VOLUME)
+        .map_err(|err| err.to_string())?;
     let equalizer = libvlc::Equalizer::flat(&lib).map_err(|err| err.to_string())?;
     player
         .set_equalizer(&equalizer)
@@ -212,10 +214,7 @@ pub fn start_pump(cx: &mut App) {
 
 /// The bundled `libvlc.dll` if it exists, else the installed VLC.
 fn find_libvlc() -> Option<PathBuf> {
-    let bundled = std::env::current_exe()
-        .ok()?
-        .parent()?
-        .join("libvlc.dll");
+    let bundled = std::env::current_exe().ok()?.parent()?.join("libvlc.dll");
     if bundled.exists() {
         return Some(bundled);
     }
@@ -258,7 +257,9 @@ pub fn pump(cx: &mut App) {
 
     let mut ended = false;
     let started = events.iter().any(|event| matches!(event, Event::Playing));
-    let timed = events.iter().any(|event| matches!(event, Event::TimeChanged(_)));
+    let timed = events
+        .iter()
+        .any(|event| matches!(event, Event::TimeChanged(_)));
     {
         let engine = cx.global_mut::<Engine>();
         if let Some(frame) = video.and_then(render_image) {
@@ -293,7 +294,9 @@ pub fn pump(cx: &mut App) {
         }
     }
 
-    let last_saved = cx.try_global::<Engine>().map_or(0, |engine| engine.last_saved);
+    let last_saved = cx
+        .try_global::<Engine>()
+        .map_or(0, |engine| engine.last_saved);
     if timed && snapshot(cx).time - last_saved >= SAVE_INTERVAL_MS {
         remember(cx);
     }
@@ -510,7 +513,10 @@ fn next_track(tracks: &[Track], current: i32) -> Option<i32> {
     if tracks.is_empty() {
         return None;
     }
-    let index = tracks.iter().position(|track| track.id == current).unwrap_or(0);
+    let index = tracks
+        .iter()
+        .position(|track| track.id == current)
+        .unwrap_or(0);
     Some(tracks[(index + 1) % tracks.len()].id)
 }
 

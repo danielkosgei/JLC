@@ -395,7 +395,12 @@ fn choice(theme: &Theme, label: impl Into<SharedString>, selected: bool) -> impl
                     div().into_any_element()
                 }),
         )
-        .child(div().text_sm().text_color(theme.fg_secondary).child(label.into()))
+        .child(
+            div()
+                .text_sm()
+                .text_color(theme.fg_secondary)
+                .child(label.into()),
+        )
 }
 
 /// A track row. Pressing it switches the player to that track.
@@ -486,10 +491,10 @@ fn track_body(
                 ));
             }
             list.child(div().h(px(12.)))
-            .child(subheading(theme, "Output Device"))
-            .child(choice(theme, "Speakers", false))
-            .child(choice(theme, "Headphones", true))
-            .into_any_element()
+                .child(subheading(theme, "Output Device"))
+                .child(choice(theme, "Speakers", false))
+                .child(choice(theme, "Headphones", true))
+                .into_any_element()
         }
         Track::Subtitles => {
             let mut list = div()
@@ -531,7 +536,12 @@ fn list_toolbar(
         .justify_between()
         .h(px(40.))
         .px(px(24.))
-        .child(div().text_sm().text_color(theme.fg_tertiary).child(summary.into()))
+        .child(
+            div()
+                .text_sm()
+                .text_color(theme.fg_tertiary)
+                .child(summary.into()),
+        )
         .child(right)
 }
 
@@ -833,7 +843,11 @@ fn delay_slider(
                     MouseButton::Left,
                     cx.listener(move |_, event: &MouseDownEvent, _, cx| {
                         if let Some(bounds) = pressed.get() {
-                            crate::engine::set_delay_seconds(cx, subtitles, seconds_at(event.position.x, bounds));
+                            crate::engine::set_delay_seconds(
+                                cx,
+                                subtitles,
+                                seconds_at(event.position.x, bounds),
+                            );
                             cx.notify();
                         }
                     }),
@@ -842,7 +856,11 @@ fn delay_slider(
                     if event.pressed_button == Some(MouseButton::Left)
                         && let Some(bounds) = dragged.get()
                     {
-                        crate::engine::set_delay_seconds(cx, subtitles, seconds_at(event.position.x, bounds));
+                        crate::engine::set_delay_seconds(
+                            cx,
+                            subtitles,
+                            seconds_at(event.position.x, bounds),
+                        );
                         cx.notify();
                     }
                 })),

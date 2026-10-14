@@ -137,9 +137,19 @@ fn output(
 fn picture(theme: &Theme, cx: &Context<SettingsWindow>) -> impl IntoElement {
     section(theme, "Picture")
         .child(crate::player::effects::adjust_row(theme, cx, 0, "Hue"))
-        .child(crate::player::effects::adjust_row(theme, cx, 1, "Brightness"))
+        .child(crate::player::effects::adjust_row(
+            theme,
+            cx,
+            1,
+            "Brightness",
+        ))
         .child(crate::player::effects::adjust_row(theme, cx, 2, "Contrast"))
-        .child(crate::player::effects::adjust_row(theme, cx, 3, "Saturation"))
+        .child(crate::player::effects::adjust_row(
+            theme,
+            cx,
+            3,
+            "Saturation",
+        ))
         .child(crate::player::effects::adjust_row(theme, cx, 4, "Gamma"))
         .child(row(
             theme,

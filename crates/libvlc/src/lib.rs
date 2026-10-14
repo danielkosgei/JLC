@@ -114,9 +114,7 @@ pub struct Media {
 impl Media {
     /// Creates media for a local file. The path must be UTF-8.
     pub fn from_path(instance: &Instance, path: &Path) -> Result<Self> {
-        let text = path
-            .to_str()
-            .ok_or_else(|| Error::Path(path.to_owned()))?;
+        let text = path.to_str().ok_or_else(|| Error::Path(path.to_owned()))?;
         let text = CString::new(text).map_err(|_| Error::Path(path.to_owned()))?;
 
         // SAFETY: both pointers are valid for the call.
@@ -421,7 +419,10 @@ impl Player {
 
     pub fn set_media(&self, media: &Media) {
         // SAFETY: both pointers are alive. libVLC keeps its own reference.
-        unsafe { self.lib().libvlc_media_player_set_media(self.ptr.as_ptr(), media.ptr.as_ptr()) };
+        unsafe {
+            self.lib()
+                .libvlc_media_player_set_media(self.ptr.as_ptr(), media.ptr.as_ptr())
+        };
     }
 
     pub fn play(&self) -> Result<()> {
@@ -434,7 +435,10 @@ impl Player {
 
     pub fn set_paused(&self, paused: bool) {
         // SAFETY: the player pointer is alive.
-        unsafe { self.lib().libvlc_media_player_set_pause(self.ptr.as_ptr(), paused as c_int) };
+        unsafe {
+            self.lib()
+                .libvlc_media_player_set_pause(self.ptr.as_ptr(), paused as c_int)
+        };
     }
 
     pub fn stop(&self) {
@@ -468,9 +472,7 @@ impl Player {
 
     /// Saves the current picture to `path`, in the format its extension names.
     pub fn take_snapshot(&self, path: &Path) -> Result<()> {
-        let text = path
-            .to_str()
-            .ok_or_else(|| Error::Path(path.to_owned()))?;
+        let text = path.to_str().ok_or_else(|| Error::Path(path.to_owned()))?;
         let text = CString::new(text).map_err(|_| Error::Path(path.to_owned()))?;
         // SAFETY: the player pointer is alive and the path is a valid C string.
         match unsafe {
@@ -509,7 +511,10 @@ impl Player {
 
     pub fn set_time(&self, millis: i64) {
         // SAFETY: the player pointer is alive.
-        unsafe { self.lib().libvlc_media_player_set_time(self.ptr.as_ptr(), millis) };
+        unsafe {
+            self.lib()
+                .libvlc_media_player_set_time(self.ptr.as_ptr(), millis)
+        };
     }
 
     /// The length in milliseconds. Negative when it isn't known yet.
@@ -521,12 +526,18 @@ impl Player {
     /// The position through the media, from 0.0 to 1.0.
     pub fn position(&self) -> f32 {
         // SAFETY: the player pointer is alive.
-        unsafe { self.lib().libvlc_media_player_get_position(self.ptr.as_ptr()) }
+        unsafe {
+            self.lib()
+                .libvlc_media_player_get_position(self.ptr.as_ptr())
+        }
     }
 
     pub fn set_position(&self, position: f32) {
         // SAFETY: the player pointer is alive.
-        unsafe { self.lib().libvlc_media_player_set_position(self.ptr.as_ptr(), position) };
+        unsafe {
+            self.lib()
+                .libvlc_media_player_set_position(self.ptr.as_ptr(), position)
+        };
     }
 
     /// The volume as a percentage, where 100 is normal. Negative when there is
@@ -538,7 +549,10 @@ impl Player {
 
     pub fn set_volume(&self, percent: i32) -> Result<()> {
         // SAFETY: the player pointer is alive.
-        match unsafe { self.lib().libvlc_audio_set_volume(self.ptr.as_ptr(), percent) } {
+        match unsafe {
+            self.lib()
+                .libvlc_audio_set_volume(self.ptr.as_ptr(), percent)
+        } {
             0 => Ok(()),
             _ => Err(Error::Call("set volume failed")),
         }
@@ -551,7 +565,10 @@ impl Player {
 
     pub fn set_muted(&self, muted: bool) {
         // SAFETY: the player pointer is alive.
-        unsafe { self.lib().libvlc_audio_set_mute(self.ptr.as_ptr(), muted as c_int) };
+        unsafe {
+            self.lib()
+                .libvlc_audio_set_mute(self.ptr.as_ptr(), muted as c_int)
+        };
     }
 }
 
@@ -575,7 +592,10 @@ impl Player {
 
     pub fn set_subtitle_delay(&self, micros: i64) {
         // SAFETY: the player pointer is alive.
-        let _ = unsafe { self.lib().libvlc_video_set_spu_delay(self.ptr.as_ptr(), micros) };
+        let _ = unsafe {
+            self.lib()
+                .libvlc_video_set_spu_delay(self.ptr.as_ptr(), micros)
+        };
     }
 }
 
@@ -645,7 +665,10 @@ impl Player {
     /// The current value of an adjustment.
     pub fn adjust(&self, adjust: Adjust) -> f32 {
         // SAFETY: the player pointer is alive.
-        unsafe { self.lib().libvlc_video_get_adjust_float(self.ptr.as_ptr(), adjust.option()) }
+        unsafe {
+            self.lib()
+                .libvlc_video_get_adjust_float(self.ptr.as_ptr(), adjust.option())
+        }
     }
 
     pub fn set_adjust(&self, adjust: Adjust, value: f32) {
@@ -679,12 +702,18 @@ impl Equalizer {
 
     pub fn preamp(&self) -> f32 {
         // SAFETY: the equalizer pointer is alive.
-        unsafe { self.lib.libvlc_audio_equalizer_get_preamp(self.ptr.as_ptr()) }
+        unsafe {
+            self.lib
+                .libvlc_audio_equalizer_get_preamp(self.ptr.as_ptr())
+        }
     }
 
     pub fn set_preamp(&mut self, decibels: f32) -> Result<()> {
         // SAFETY: the equalizer pointer is alive.
-        match unsafe { self.lib.libvlc_audio_equalizer_set_preamp(self.ptr.as_ptr(), decibels) } {
+        match unsafe {
+            self.lib
+                .libvlc_audio_equalizer_set_preamp(self.ptr.as_ptr(), decibels)
+        } {
             0 => Ok(()),
             _ => Err(Error::Call("could not set the preamp")),
         }
@@ -693,7 +722,10 @@ impl Equalizer {
     /// The gain of one band, in decibels.
     pub fn amp(&self, band: u32) -> f32 {
         // SAFETY: the equalizer pointer is alive.
-        unsafe { self.lib.libvlc_audio_equalizer_get_amp_at_index(self.ptr.as_ptr(), band) }
+        unsafe {
+            self.lib
+                .libvlc_audio_equalizer_get_amp_at_index(self.ptr.as_ptr(), band)
+        }
     }
 
     pub fn set_amp(&mut self, band: u32, decibels: f32) -> Result<()> {
@@ -747,14 +779,20 @@ impl Player {
     /// The audio tracks of the current media. libVLC lists "Disable" as id -1.
     pub fn audio_tracks(&self) -> Vec<Track> {
         // SAFETY: the player pointer is alive; the list is freed in descriptions.
-        let list = unsafe { self.lib().libvlc_audio_get_track_description(self.ptr.as_ptr()) };
+        let list = unsafe {
+            self.lib()
+                .libvlc_audio_get_track_description(self.ptr.as_ptr())
+        };
         self.descriptions(list)
     }
 
     /// The subtitle tracks of the current media. libVLC lists "Disable" as id -1.
     pub fn subtitle_tracks(&self) -> Vec<Track> {
         // SAFETY: the player pointer is alive; the list is freed in descriptions.
-        let list = unsafe { self.lib().libvlc_video_get_spu_description(self.ptr.as_ptr()) };
+        let list = unsafe {
+            self.lib()
+                .libvlc_video_get_spu_description(self.ptr.as_ptr())
+        };
         self.descriptions(list)
     }
 

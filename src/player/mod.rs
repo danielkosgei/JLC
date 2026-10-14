@@ -225,10 +225,7 @@ impl PlayerView {
             "f" => window.toggle_fullscreen(),
             "l" => self.browse = !self.browse,
             "q" => {
-                self.panel = panels::toggle(
-                    self.panel,
-                    panels::Panel::Queue(panels::Queue::Queue),
-                )
+                self.panel = panels::toggle(self.panel, panels::Panel::Queue(panels::Queue::Queue))
             }
             "v" => engine::cycle_subtitles(cx),
             "b" => engine::cycle_audio(cx),
@@ -313,7 +310,9 @@ impl Render for PlayerView {
                         row.child(sidebar::sidebar(
                             theme,
                             &self.sidebar,
-                            self.sidebar.len() > 1 || !self.folder_listings.is_empty() || self.open_playlist.is_some(),
+                            self.sidebar.len() > 1
+                                || !self.folder_listings.is_empty()
+                                || self.open_playlist.is_some(),
                             cx,
                         ))
                     })

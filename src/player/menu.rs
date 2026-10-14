@@ -163,7 +163,11 @@ impl Kind {
                 // Each order is a row that sets it. The current one is marked.
                 let row = |label: &'static str, value: crate::media::Order| {
                     let item = Item::new(label).acts(Action::Sort(value));
-                    if order == value { item.selected() } else { item }
+                    if order == value {
+                        item.selected()
+                    } else {
+                        item
+                    }
                 };
                 vec![vec![
                     row("Unwatched First", crate::media::Order::UnwatchedFirst),
@@ -241,10 +245,22 @@ impl Kind {
             ],
             Kind::Video => vec![
                 [
-                    Item::new("Play").svg("play").shortcut("Space").acts(Action::TogglePlay),
-                    Item::new("Stop").svg("stop").shortcut("S").acts(Action::Stop),
-                    Item::new("Previous Item").svg("prev").shortcut("P").acts(Action::Previous),
-                    Item::new("Next Item").svg("next").shortcut("N").acts(Action::Next),
+                    Item::new("Play")
+                        .svg("play")
+                        .shortcut("Space")
+                        .acts(Action::TogglePlay),
+                    Item::new("Stop")
+                        .svg("stop")
+                        .shortcut("S")
+                        .acts(Action::Stop),
+                    Item::new("Previous Item")
+                        .svg("prev")
+                        .shortcut("P")
+                        .acts(Action::Previous),
+                    Item::new("Next Item")
+                        .svg("next")
+                        .shortcut("N")
+                        .acts(Action::Next),
                     Item::new("Record").svg("settings-recording").shortcut("R"),
                     Item::new("Hide UI")
                         .svg("win-fullscreen")

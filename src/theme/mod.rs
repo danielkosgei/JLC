@@ -70,10 +70,7 @@ impl Theme {
                 video_background: hex(0x000000),
                 seek_track: hex(0xd4d4d4),
                 // A pale tint of the accent for the played part of the bar.
-                seek_played: Hsla {
-                    l: 0.85,
-                    ..accent
-                },
+                seek_played: Hsla { l: 0.85, ..accent },
                 volume_fill: hex(0x7a9a2a),
                 hover: hex(0xd6d6d6),
                 accent,
@@ -109,10 +106,7 @@ impl Theme {
                 video_background: hex(0x000000),
                 seek_track: hex(0x090909),
                 // A deep tint of the accent for the played part of the bar.
-                seek_played: Hsla {
-                    l: 0.12,
-                    ..accent
-                },
+                seek_played: Hsla { l: 0.12, ..accent },
                 // The design uses a green-to-yellow gradient here; a flat colour
                 // until the gradient stops are read from Figma.
                 volume_fill: hex(0x9bb84a),

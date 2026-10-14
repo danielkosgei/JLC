@@ -139,11 +139,7 @@ fn play_button(theme: &Theme, playing: bool) -> impl IntoElement {
         .h(px(28.))
         .rounded(px(6.))
         .bg(background)
-        .child(icon(
-            if playing { "pause" } else { "play" },
-            px(24.),
-            glyph,
-        ))
+        .child(icon(if playing { "pause" } else { "play" }, px(24.), glyph))
 }
 
 /// A 15-second skip button.
@@ -187,7 +183,12 @@ fn clock(millis: i64) -> String {
         return "--:--:--".into();
     }
     let seconds = millis / 1000;
-    format!("{:02}:{:02}:{:02}", seconds / 3600, seconds / 60 % 60, seconds % 60)
+    format!(
+        "{:02}:{:02}:{:02}",
+        seconds / 3600,
+        seconds / 60 % 60,
+        seconds % 60
+    )
 }
 
 /// The seek bar. Right-clicking it changes the bar's layout.

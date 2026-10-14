@@ -8,7 +8,7 @@ use super::{
 use crate::dialog::{self, Dialog};
 use std::path::PathBuf;
 
-use crate::{engine, media, streams, theme::Theme};
+use crate::{engine, media, playlists, streams, theme::Theme};
 
 const RAIL_WIDTH: Pixels = px(50.);
 const PANEL_WIDTH: Pixels = px(377.);
@@ -116,6 +116,7 @@ fn rail(theme: &Theme, path: &[Place], cx: &Context<PlayerView>) -> impl IntoEle
                         this.browse = true;
                         this.sidebar = vec![target];
                         this.folder_listings.clear();
+                        this.open_playlist = None;
                         cx.notify();
                     }));
             }
@@ -183,7 +184,7 @@ fn header(
             .on_click(cx.listener(|this, _, _, cx| {
                 this.browse = true;
                 // Leave an opened folder first, then go up a sidebar level.
-                if this.folder_listings.pop().is_none() {
+                if this.open_playlist.take().is_none() && this.folder_listings.pop().is_none() {
                     this.sidebar.pop();
                 }
                 cx.notify();
@@ -338,8 +339,8 @@ fn content(theme: &Theme, current: Place, cx: &Context<PlayerView>) -> AnyElemen
             }
             list(rows).into_any_element()
         }
-        Place::Playlists => list(vec![
-            list_row(
+        Place::Playlists => {
+            let create = list_row(
                 theme,
                 "Create playlist",
                 icon("plus", px(24.), theme.fg_tertiary),
@@ -347,11 +348,13 @@ fn content(theme: &Theme, current: Place, cx: &Context<PlayerView>) -> AnyElemen
             )
             .cursor_pointer()
             .on_click(cx.listener(|_, _: &ClickEvent, _, cx| dialog::open(cx, Dialog::Playlist)))
-            .into_any_element(),
-            playlist_row(theme, "Cool Songs"),
-            playlist_row(theme, "Anime to Watch"),
-        ])
-        .into_any_element(),
+            .into_any_element();
+            let mut rows = vec![create];
+            for playlist in playlists::list(cx) {
+                rows.push(saved_playlist_row(theme, cx, playlist.name));
+            }
+            list(rows).into_any_element()
+        }
     }
 }
 
@@ -622,27 +625,22 @@ fn more_button(theme: &Theme, group: &'static str) -> impl IntoElement {
 }
 
 /// A playlist row, with "..." on hover.
-fn playlist_row(theme: &Theme, label: &'static str) -> AnyElement {
-    div()
-        .group(label)
-        .flex()
-        .items_center()
-        .gap(px(10.))
-        .w_full()
-        .h(px(32.))
-        .px(px(8.))
-        .rounded(px(4.))
-        .hover(|style| style.bg(theme.hover))
-        .child(icon("rail-playlist", px(24.), theme.fg_primary))
-        .child(
-            div()
-                .flex_1()
-                .text_sm()
-                .text_color(theme.fg_primary)
-                .child(label),
-        )
-        .child(more_button(theme, label))
-        .into_any_element()
+/// A saved playlist. Pressing it opens the playlist in the browser.
+fn saved_playlist_row(theme: &Theme, cx: &Context<PlayerView>, name: String) -> AnyElement {
+    let open = name.clone();
+    list_row(
+        theme,
+        name,
+        icon("rail-playlist", px(24.), theme.fg_primary),
+        theme.fg_primary,
+    )
+    .cursor_pointer()
+    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+        this.open_playlist = Some(open.clone());
+        this.browse = true;
+        cx.notify();
+    }))
+    .into_any_element()
 }
 
 /// A music row: a square cover with a note, then the track name.

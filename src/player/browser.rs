@@ -9,7 +9,7 @@ use gpui::{prelude::*, *};
 use std::{cmp::Ordering, path::PathBuf};
 
 use super::{PlayerView, icon::icon, sidebar::Place};
-use crate::{engine, media, progress, streams, theme::Theme};
+use crate::{engine, media, playlists, progress, streams, theme::Theme};
 
 /// One thing in a browser list.
 #[derive(Clone)]
@@ -24,6 +24,8 @@ enum Item {
     Stream(SharedString, String),
     /// A song in the music folder, played from its path.
     Song(SharedString, PathBuf),
+    /// A saved playlist, opened by its name.
+    Playlist(SharedString, String),
     /// A folder inside the media folder, opened by its path.
     MediaFolder(SharedString, PathBuf),
     /// A video inside the media folder, played from its path. It has its
@@ -83,11 +85,34 @@ fn items(
             .into_iter()
             .map(|url| Item::Stream(url.clone().into(), url))
             .collect(),
-        Place::Playlists => vec![
-            Item::Folder("Cool Songs".into(), None),
-            Item::Folder("Anime to Watch".into(), None),
-        ],
+        Place::Playlists => playlists::list(cx)
+            .into_iter()
+            .map(|playlist| Item::Playlist(playlist.name.clone().into(), playlist.name))
+            .collect(),
     }
+}
+
+/// The browser items for the addresses in a playlist: streams, songs and videos.
+fn playlist_items(addresses: &[String]) -> Vec<Item> {
+    addresses
+        .iter()
+        .map(|address| {
+            if address.contains("://") {
+                return Item::Stream(address.clone().into(), address.clone());
+            }
+            let path = PathBuf::from(address);
+            let name: SharedString = path
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+                .unwrap_or_default()
+                .into();
+            if media::is_audio(&path) {
+                Item::Song(name, path)
+            } else {
+                Item::MediaFile(name, path, None, false)
+            }
+        })
+        .collect()
 }
 
 /// The browser items for the entries of a media folder, in the given order.
@@ -178,6 +203,8 @@ pub struct View<'a> {
     pub list: bool,
     pub order: media::Order,
     pub query: Option<&'a str>,
+    /// The items of the playlist that is open, if one is.
+    pub playlist: Option<&'a [String]>,
 }
 
 /// The browser for the current place.
@@ -196,7 +223,11 @@ pub fn browser(
         }
         sections.into_any_element()
     } else {
-        let listed = matching(items(place, cx, view.folder, view.order), query);
+        let listed = match view.playlist {
+            Some(addresses) => playlist_items(addresses),
+            None => items(place, cx, view.folder, view.order),
+        };
+        let listed = matching(listed, query);
         section_block(theme, "", &listed, view.list, cx).into_any_element()
     };
 
@@ -292,6 +323,7 @@ fn press(
                     this.loaded = true;
                 }
             }
+            Item::Playlist(_, name) => this.open_playlist = Some(name.clone()),
             Item::Stream(_, url) => {
                 if engine::open_location(cx, url).is_ok() {
                     this.browse = false;
@@ -312,6 +344,7 @@ fn parts(item: Item) -> (SharedString, Option<f32>, bool) {
         Item::MediaFolder(name, _) => (name, None, false),
         Item::Stream(name, _) => (name, None, false),
         Item::Song(name, _) => (name, None, false),
+        Item::Playlist(name, _) => (name, None, false),
         Item::MediaFile(name, _, fraction, watched) => (name, fraction, watched),
         Item::Episode(name, progress, watched) => (name, progress, watched),
         Item::Track(name) => (name, None, false),
@@ -343,6 +376,9 @@ fn card(theme: &Theme, item: Item, cx: &Context<PlayerView>) -> impl IntoElement
         }
         Item::Track(_) | Item::Song(..) => {
             thumb = thumb.child(icon("rail-music", px(48.), theme.fg_secondary));
+        }
+        Item::Playlist(..) => {
+            thumb = thumb.child(icon("rail-playlist", px(48.), theme.fg_secondary));
         }
         Item::Stream(..) => {
             thumb = thumb.child(icon("rail-stream", px(48.), theme.fg_secondary));

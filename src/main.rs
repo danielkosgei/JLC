@@ -6,6 +6,7 @@ mod dialog;
 mod engine;
 mod media;
 mod onboarding;
+mod playlists;
 mod player;
 mod prefs;
 mod progress;
@@ -31,6 +32,7 @@ fn main() {
             media::init_music(cx);
             progress::init(cx);
             streams::init(cx);
+            playlists::init(cx);
             if let Err(reason) = engine::init(cx) {
                 // Shown as a message in the window once the UI for it is designed.
                 eprintln!("{APP_NAME}: playback is unavailable: {reason}");

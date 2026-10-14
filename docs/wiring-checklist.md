@@ -100,7 +100,8 @@ track handling, filters and file formats. Items that need the engine are marked
 - [x] **Sort and view.** The sort menu orders the media folder by title, date and watched state; the music orders were removed until music is built. The view menu switches grid and list. Not yet checked on screen.
 - [x] **Search.** The search icon opens a search line. Typing filters the current browser list by name, ignoring case, and Escape closes it. Shortcuts are paused while typing. Only names are matched.
 - [x] **Network.** Saved streams from the Open Network Stream dialog list in the Network place and play from their addresses. Stored in the app data folder, one per line. Not yet checked on screen.
-- [x] **Music.** The Music place lists the songs in its own music folder, which defaults to your Music folder. Choose Music Folder in the list picks another, and the choice is saved. Songs play through the engine and their positions are not saved. Not yet checked on screen. The Songs and My Songs mock places are removed. Playlists is the last mock place.
+- [x] **Music.** The Music place lists the songs in its own music folder, which defaults to your Music folder. Choose Music Folder in the list picks another, and the choice is saved. Songs play through the engine and their positions are not saved. Not yet checked on screen.
+- [x] **Playlists.** Create playlist saves a named playlist to the app data folder. The Playlists place lists them, and pressing one opens its items in the browser. Items are added from the menus, which is still to do in phase 3. Not yet checked on screen. No mock places are left in phase 2.
 - [ ] **Menu actions.** Map each menu item to a real action. Start with the App
       menu (quit, about, fullscreen, hide UI, grid or list, profiles), then File
       and Video. Items without a planned action are removed, not left inert.
@@ -109,7 +110,7 @@ track handling, filters and file formats. Items that need the engine are marked
 - [ ] **Add subtitles dialog.** Choose a subtitle file and load it onto the
       current item. **(libVLC)**
 - [x] **Network stream dialog.** Open a URL or stream in the engine. **(libVLC)**
-- [ ] **Playlist dialog.** Create a playlist, add the current item, and save the
+- [ ] **Playlist dialog (partly).** Creating and saving a named playlist works. Adding the current item is still to do. Create a playlist, add the current item, and save the
       list. The Save button must work for every dialog, not only subtitles.
 - [ ] **Keyboard shortcuts dialog.** Show the bindings from the shortcut table.
       The design export is incomplete, so the rest needs exporting first.

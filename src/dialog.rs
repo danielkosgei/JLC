@@ -8,7 +8,7 @@ use gpui::{prelude::*, *};
 
 use crate::{
     player::icon::icon,
-    streams,
+    playlists, streams,
     theme::{ActiveTheme, Theme},
 };
 
@@ -69,7 +69,7 @@ pub fn open(cx: &mut App, dialog: Dialog) {
             origin: 0,
             target: 1,
             open: None,
-            url: String::new(),
+            text: String::new(),
             focus: cx.focus_handle(),
         });
         // The network dialog takes typing as soon as it opens.
@@ -86,8 +86,8 @@ pub struct DialogView {
     target: usize,
     /// The dropdown whose list is open, if any.
     open: Option<Choice>,
-    /// The address typed into the network dialog.
-    url: String,
+    /// The text typed into the network or playlist dialog.
+    text: String,
     /// Takes the typing in the network dialog.
     focus: FocusHandle,
 }
@@ -105,7 +105,7 @@ const TARGETS: &[&str] = &["To This File", "To This Folder", "To This Playlist"]
 impl DialogView {
     /// Types into the network dialog. Enter saves, and Escape closes the window.
     fn on_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
-        if !matches!(self.dialog, Dialog::Network) {
+        if !matches!(self.dialog, Dialog::Network | Dialog::Playlist) {
             return;
         }
         let modifiers = event.keystroke.modifiers;
@@ -116,25 +116,31 @@ impl DialogView {
             "enter" => self.save(window, cx),
             "escape" => window.remove_window(),
             "backspace" => {
-                self.url.pop();
+                self.text.pop();
                 cx.notify();
             }
             _ => {
                 if let Some(text) = event.keystroke.key_char.as_deref() {
-                    self.url.push_str(text);
+                    self.text.push_str(text);
                     cx.notify();
                 }
             }
         }
     }
 
-    /// Saves the typed stream and closes the dialog, if there is one.
+    /// Saves what was typed and closes the dialog. Only the network and playlist
+    /// dialogs save, and only once something is typed.
     fn save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let url = self.url.trim();
-        if matches!(self.dialog, Dialog::Network) && !url.is_empty() {
-            streams::add(cx, url.to_owned());
-            window.remove_window();
+        let text = self.text.trim().to_owned();
+        if text.is_empty() {
+            return;
         }
+        match self.dialog {
+            Dialog::Network => streams::add(cx, text),
+            Dialog::Playlist => playlists::create(cx, text),
+            _ => return,
+        }
+        window.remove_window();
     }
 }
 
@@ -191,7 +197,8 @@ fn footer(
     view: &DialogView,
     cx: &Context<DialogView>,
 ) -> impl IntoElement {
-    let saves = dialog.saves() || (matches!(dialog, Dialog::Network) && !view.url.trim().is_empty());
+    let saves = dialog.saves()
+        || (matches!(dialog, Dialog::Network | Dialog::Playlist) && !view.text.trim().is_empty());
     let save_background = if saves {
         theme.seek_played
     } else {
@@ -251,11 +258,36 @@ fn body(theme: &Theme, dialog: Dialog, view: &DialogView, cx: &Context<DialogVie
         Dialog::AddSubtitles => add_subtitles(theme, view, cx).into_any_element(),
         Dialog::Keyboard => keyboard(theme).into_any_element(),
         Dialog::Network => network(theme, view).into_any_element(),
-        Dialog::Playlist => playlist(theme).into_any_element(),
+        Dialog::Playlist => playlist(theme, view).into_any_element(),
     }
 }
 
 /// A field that shows a value or a placeholder.
+/// A text box that shows what was typed, or the placeholder while it is empty.
+fn text_field(theme: &Theme, text: &str, placeholder: &'static str) -> impl IntoElement {
+    div()
+        .w_full()
+        .h(px(40.))
+        .px(px(12.))
+        .flex()
+        .items_center()
+        .rounded(px(6.))
+        .border_2()
+        .border_color(theme.rail_background)
+        .bg(theme.seek_track)
+        .text_sm()
+        .text_color(if text.is_empty() {
+            theme.fg_disabled
+        } else {
+            theme.fg_bright
+        })
+        .child(if text.is_empty() {
+            placeholder.to_string()
+        } else {
+            text.to_string()
+        })
+}
+
 fn field(theme: &Theme, text: &'static str, placeholder: bool) -> impl IntoElement {
     div()
         .flex()
@@ -609,15 +641,15 @@ fn network(theme: &Theme, view: &DialogView) -> impl IntoElement {
                 .border_color(theme.rail_background)
                 .bg(theme.seek_track)
                 .text_sm()
-                .text_color(if view.url.is_empty() {
+                .text_color(if view.text.is_empty() {
                     theme.fg_disabled
                 } else {
                     theme.fg_bright
                 })
-                .child(if view.url.is_empty() {
+                .child(if view.text.is_empty() {
                     "e.g., https://www.example.com/stream.avi".to_string()
                 } else {
-                    view.url.clone()
+                    view.text.clone()
                 }),
         )
         .child(div().h(px(1.)).w_full().bg(theme.divider))
@@ -629,7 +661,7 @@ fn network(theme: &Theme, view: &DialogView) -> impl IntoElement {
         .child(field(theme, "e.g., Favorite TV Channels", true))
 }
 
-fn playlist(theme: &Theme) -> impl IntoElement {
+fn playlist(theme: &Theme, view: &DialogView) -> impl IntoElement {
     div()
         .flex()
         .flex_col()
@@ -651,7 +683,7 @@ fn playlist(theme: &Theme) -> impl IntoElement {
                             "Playlist Details",
                             "The playlist will be saved and displayed with this title and thumbnail.",
                         ))
-                        .child(field(theme, "e.g., Favorite Videos", true)),
+                        .child(text_field(theme, &view.text, "e.g., Favorite Videos")),
                 )
                 .child(
                     div()

@@ -14,7 +14,7 @@ use gpui::{prelude::*, *};
 use std::{cell::Cell, rc::Rc, sync::Arc};
 
 use crate::{
-    engine, media,
+    engine, media, playlists,
     theme::{ActiveTheme, Theme},
 };
 use menu::{Kind, Opened};
@@ -56,6 +56,8 @@ pub struct PlayerView {
     order: media::Order,
     /// The search text, while search is open.
     search: Option<String>,
+    /// The playlist open in the browser, by name, if one is.
+    open_playlist: Option<String>,
     /// Where the seek bar was last painted, for turning clicks into positions.
     seek_track: controls::TrackBounds,
     /// Takes the keyboard shortcuts while the player is shown.
@@ -128,6 +130,7 @@ impl PlayerView {
             folder_listings: Vec::new(),
             order: media::Order::default(),
             search: None,
+            open_playlist: None,
             seek_track: Rc::new(Cell::new(None)),
             focus: cx.focus_handle(),
         }
@@ -205,6 +208,10 @@ impl Render for PlayerView {
             let _ = window.drop_image(old);
         }
         let frame = engine::frame(cx);
+        let playlist_addresses = self
+            .open_playlist
+            .as_ref()
+            .map(|name| playlists::items(cx, name));
         let theme = cx.theme();
 
         // With the interface hidden, only the video fills the window. A click
@@ -242,7 +249,7 @@ impl Render for PlayerView {
                         row.child(sidebar::sidebar(
                             theme,
                             &self.sidebar,
-                            self.sidebar.len() > 1 || !self.folder_listings.is_empty(),
+                            self.sidebar.len() > 1 || !self.folder_listings.is_empty() || self.open_playlist.is_some(),
                             cx,
                         ))
                     })
@@ -256,6 +263,7 @@ impl Render for PlayerView {
                                 list: self.list_mode,
                                 order: self.order,
                                 query: self.search.as_deref(),
+                                playlist: playlist_addresses.as_deref(),
                             },
                             cx,
                         )

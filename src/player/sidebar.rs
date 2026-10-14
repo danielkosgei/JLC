@@ -113,7 +113,6 @@ fn rail(theme: &Theme, path: &[Place], cx: &Context<PlayerView>) -> impl IntoEle
                     .cursor_pointer()
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.browse = true;
-                        this.browse = true;
                         this.sidebar = vec![target];
                         cx.notify();
                     }));
@@ -170,7 +169,6 @@ fn header(theme: &Theme, path: &[Place], cx: &Context<PlayerView>) -> impl IntoE
         back = back
             .cursor_pointer()
             .on_click(cx.listener(|this, _, _, cx| {
-                this.browse = true;
                 this.browse = true;
                 this.sidebar.pop();
                 cx.notify();
@@ -404,7 +402,6 @@ fn folder_row(
         row = row
             .cursor_pointer()
             .on_click(cx.listener(move |this, _, _, cx| {
-                this.browse = true;
                 this.browse = true;
                 this.sidebar.push(place);
                 cx.notify();

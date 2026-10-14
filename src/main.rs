@@ -16,7 +16,7 @@ use gpui::{App, Application};
 
 use workspace::Workspace;
 
-pub const APP_NAME: &str = "gpui-template";
+pub const APP_NAME: &str = "JLC";
 
 fn main() {
     Application::new()

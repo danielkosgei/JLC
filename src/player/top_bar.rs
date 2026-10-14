@@ -1,3 +1,5 @@
+use std::sync::{Arc, LazyLock};
+
 use gpui::{prelude::*, *};
 
 use super::{
@@ -8,6 +10,13 @@ use super::{
 use crate::theme::Theme;
 
 const HEIGHT: Pixels = px(40.);
+
+static APP_LOGO: LazyLock<Arc<Image>> = LazyLock::new(|| {
+    Arc::new(Image::from_bytes(
+        ImageFormat::Png,
+        include_bytes!("../../assets/icons/app-icon-48.png").to_vec(),
+    ))
+});
 
 /// The player's title strip. It doubles as the window's drag handle, so the
 /// native caption is hidden and the window controls live here.
@@ -38,7 +47,7 @@ fn left_group(theme: &Theme, cx: &Context<PlayerView>) -> impl IntoElement {
         .items_center()
         .gap(px(7.))
         .w(px(300.))
-        .child(div().px(px(7.)).child(icon("logo", px(24.), theme.accent)))
+        .child(div().px(px(7.)).child(img(APP_LOGO.clone()).size(px(24.))))
         .child(
             div()
                 .id("app-menu")

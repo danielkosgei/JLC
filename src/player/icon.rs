@@ -3,9 +3,6 @@ use gpui::{prelude::*, *};
 /// Icons whose Figma wrapper is `-scale-y-100 rotate-180`. That combination
 /// mirrors the artwork horizontally, so these are mirrored back here.
 const MIRRORED: &[&str] = &[
-    "nav-menu",
-    "nav-back",
-    "nav-forward",
     "folder",
     "win-minimize",
     "win-maximize",

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=JLC
+Exec=jlc
+Icon=jlc
+Terminal=false
+StartupWMClass=jlc
+Categories=Utility;

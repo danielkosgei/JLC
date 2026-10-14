@@ -62,13 +62,35 @@ pub fn open(cx: &mut App, dialog: Dialog) {
         ..Default::default()
     };
 
-    cx.open_window(options, |_, cx| cx.new(|_| DialogView { dialog }))
-        .expect("failed to open dialog");
+    cx.open_window(options, |_, cx| {
+        cx.new(|_| DialogView {
+            dialog,
+            origin: 0,
+            target: 1,
+            open: None,
+        })
+    })
+    .expect("failed to open dialog");
 }
 
 pub struct DialogView {
     dialog: Dialog,
+    /// The chosen origin and target, as indexes into their option lists.
+    origin: usize,
+    target: usize,
+    /// The dropdown whose list is open, if any.
+    open: Option<Choice>,
 }
+
+/// The dropdowns on the Add Subtitles dialog.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Choice {
+    Origin,
+    Target,
+}
+
+const ORIGINS: &[&str] = &["From Computer", "From OpenSubtitles", "From Link ..."];
+const TARGETS: &[&str] = &["To This File", "To This Folder", "To This Playlist"];
 
 impl Render for DialogView {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -90,7 +112,7 @@ impl Render for DialogView {
                     .overflow_y_scroll()
                     .px(px(24.))
                     .py(px(16.))
-                    .child(body(theme, dialog)),
+                    .child(body(theme, dialog, self, cx)),
             )
             .child(footer(theme, dialog.saves()))
     }
@@ -167,9 +189,9 @@ fn footer(theme: &Theme, saves: bool) -> impl IntoElement {
         )
 }
 
-fn body(theme: &Theme, dialog: Dialog) -> AnyElement {
+fn body(theme: &Theme, dialog: Dialog, view: &DialogView, cx: &Context<DialogView>) -> AnyElement {
     match dialog {
-        Dialog::AddSubtitles => add_subtitles(theme).into_any_element(),
+        Dialog::AddSubtitles => add_subtitles(theme, view, cx).into_any_element(),
         Dialog::Keyboard => keyboard(theme).into_any_element(),
         Dialog::Network => network(theme).into_any_element(),
         Dialog::Playlist => playlist(theme).into_any_element(),
@@ -213,7 +235,7 @@ fn section(theme: &Theme, title: &'static str, help: &'static str) -> impl IntoE
         .child(div().text_sm().text_color(theme.fg_tertiary).child(help))
 }
 
-fn add_subtitles(theme: &Theme) -> impl IntoElement {
+fn add_subtitles(theme: &Theme, view: &DialogView, cx: &Context<DialogView>) -> impl IntoElement {
     const PAIRS: [(&str, &str); 15] = [
         ("The_Wand_S01E01.mp4", "The_Wand_S01E01.srt"),
         ("The_Wand_S01E02.mp4", "The_Wand_S01E02.srt"),
@@ -240,32 +262,22 @@ fn add_subtitles(theme: &Theme) -> impl IntoElement {
             .flex()
             .items_center()
             .gap(px(10.))
-            .child(
-                div()
-                    .w(px(200.))
-                    .h(px(34.))
-                    .px(px(12.))
-                    .flex()
-                    .items_center()
-                    .rounded(px(6.))
-                    .bg(theme.settings_option)
-                    .text_sm()
-                    .text_color(theme.fg_secondary)
-                    .child("To This Folder"),
-            )
-            .child(
-                div()
-                    .w(px(200.))
-                    .h(px(34.))
-                    .px(px(12.))
-                    .flex()
-                    .items_center()
-                    .rounded(px(6.))
-                    .bg(theme.settings_option)
-                    .text_sm()
-                    .text_color(theme.fg_secondary)
-                    .child("From Computer"),
-            )
+            .child(choice_field(
+                theme,
+                Choice::Target,
+                TARGETS,
+                view.target,
+                view.open,
+                cx,
+            ))
+            .child(choice_field(
+                theme,
+                Choice::Origin,
+                ORIGINS,
+                view.origin,
+                view.open,
+                cx,
+            ))
             .child(
                 div()
                     .flex_1()
@@ -312,6 +324,89 @@ fn add_subtitles(theme: &Theme) -> impl IntoElement {
                         .child(subtitle),
                 ),
         );
+    }
+    column
+}
+
+/// A dropdown with its option list. Picking an option sets it and closes the list.
+fn choice_field(
+    theme: &Theme,
+    which: Choice,
+    options: &'static [&'static str],
+    selected: usize,
+    open: Option<Choice>,
+    cx: &Context<DialogView>,
+) -> impl IntoElement {
+    let trigger = div()
+        .id(match which {
+            Choice::Origin => "choice-origin",
+            Choice::Target => "choice-target",
+        })
+        .flex()
+        .items_center()
+        .justify_between()
+        .w(px(200.))
+        .h(px(34.))
+        .px(px(12.))
+        .rounded(px(6.))
+        .bg(theme.settings_option)
+        .cursor_pointer()
+        .text_sm()
+        .text_color(theme.fg_secondary)
+        .child(options[selected])
+        .child(icon("settings-chevron-down", px(16.), theme.fg_secondary))
+        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+            this.open = if this.open == Some(which) {
+                None
+            } else {
+                Some(which)
+            };
+            cx.notify();
+        }));
+
+    let mut column = div().relative().w(px(200.)).child(trigger);
+    if open == Some(which) {
+        let mut list = div()
+            .absolute()
+            .top(px(40.))
+            .left_0()
+            .w(px(200.))
+            .flex()
+            .flex_col()
+            .p(px(4.))
+            .rounded(px(6.))
+            .bg(theme.settings_option);
+
+        for (index, option) in options.iter().enumerate() {
+            let mut row = div()
+                .id(*option)
+                .flex()
+                .items_center()
+                .justify_between()
+                .h(px(36.))
+                .px(px(12.))
+                .rounded(px(4.))
+                .cursor_pointer()
+                .text_sm()
+                .text_color(theme.fg_secondary)
+                .hover(|style| style.bg(theme.settings_nav_selected))
+                .child(*option)
+                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                    match which {
+                        Choice::Origin => this.origin = index,
+                        Choice::Target => this.target = index,
+                    }
+                    this.open = None;
+                    cx.notify();
+                }));
+            if index == selected {
+                row =
+                    row.bg(theme.settings_nav_selected)
+                        .child(icon("check", px(16.), theme.accent));
+            }
+            list = list.child(row);
+        }
+        column = column.child(list);
     }
     column
 }

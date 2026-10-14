@@ -2,7 +2,7 @@
 
 use gpui::{prelude::*, *};
 
-use super::{SettingsWindow, general::advanced_options, slider::slider, widgets::*};
+use super::{SettingsWindow, general::advanced_options, widgets::*};
 use crate::theme::Theme;
 
 /// The ON/OFF switches on this page. The discriminant is the index into
@@ -136,11 +136,11 @@ fn output(
 /// slider, with no info icons.
 fn picture(theme: &Theme, cx: &Context<SettingsWindow>) -> impl IntoElement {
     section(theme, "Picture")
-        .child(row(theme, "Hue", slider(theme, 0.5, &[])))
-        .child(row(theme, "Brightness", slider(theme, 0.5, &[])))
-        .child(row(theme, "Contrast", slider(theme, 0.5, &[])))
-        .child(row(theme, "Saturation", slider(theme, 0.33, &[])))
-        .child(row(theme, "Gamma", slider(theme, 0.09, &[])))
+        .child(crate::player::effects::adjust_row(theme, cx, 0, "Hue"))
+        .child(crate::player::effects::adjust_row(theme, cx, 1, "Brightness"))
+        .child(crate::player::effects::adjust_row(theme, cx, 2, "Contrast"))
+        .child(crate::player::effects::adjust_row(theme, cx, 3, "Saturation"))
+        .child(crate::player::effects::adjust_row(theme, cx, 4, "Gamma"))
         .child(row(
             theme,
             "Reset picture",

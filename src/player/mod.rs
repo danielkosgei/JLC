@@ -2,7 +2,7 @@
 
 mod browser;
 mod controls;
-mod effects;
+pub(crate) mod effects;
 pub mod icon;
 mod menu;
 mod panels;

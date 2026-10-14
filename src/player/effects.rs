@@ -77,9 +77,9 @@ fn slider_row(
 }
 
 /// An Essential slider that sets its video adjustment when pressed or dragged.
-fn adjust_row(
+pub(crate) fn adjust_row<T: 'static>(
     theme: &Theme,
-    cx: &Context<PlayerView>,
+    cx: &Context<T>,
     index: usize,
     label: &'static str,
 ) -> impl IntoElement {

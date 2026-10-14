@@ -52,6 +52,8 @@ enum Action {
     List,
     /// Opens a dialog window.
     Dialog(Dialog),
+    /// Sorts the media folder's videos.
+    Sort(crate::media::Order),
 }
 
 #[derive(Clone, Copy)]
@@ -142,29 +144,23 @@ impl Kind {
     }
 
     /// The menu's items, in groups. Groups are separated by a line.
-    fn groups(self, list_mode: bool) -> Vec<Vec<Item>> {
+    fn groups(self, list_mode: bool, order: crate::media::Order) -> Vec<Vec<Item>> {
         match self {
-            Kind::Sort => vec![
-                [
-                    Item::new("Unwatched First").selected(),
-                    Item::new("Watched First"),
-                    Item::new("Newest First"),
-                    Item::new("Oldest First"),
-                    Item::new("Title A-Z"),
-                    Item::new("Title Z-A"),
-                    Item::new("Artist A-Z"),
-                    Item::new("Artist Z-A"),
-                    Item::new("Album A-Z"),
-                    Item::new("Album Z-A"),
-                    Item::new("Track Number Ascending"),
-                    Item::new("Track Number Descending"),
-                    Item::new("URI Ascending"),
-                    Item::new("URI Descending"),
-                    Item::new("Disc Number Ascending"),
-                    Item::new("Disc Number Descending"),
-                ]
-                .to_vec(),
-            ],
+            Kind::Sort => {
+                // Each order is a row that sets it. The current one is marked.
+                let row = |label: &'static str, value: crate::media::Order| {
+                    let item = Item::new(label).acts(Action::Sort(value));
+                    if order == value { item.selected() } else { item }
+                };
+                vec![vec![
+                    row("Unwatched First", crate::media::Order::UnwatchedFirst),
+                    row("Watched First", crate::media::Order::WatchedFirst),
+                    row("Newest First", crate::media::Order::NewestFirst),
+                    row("Oldest First", crate::media::Order::OldestFirst),
+                    row("Title A-Z", crate::media::Order::TitleAscending),
+                    row("Title Z-A", crate::media::Order::TitleDescending),
+                ]]
+            }
             Kind::View => {
                 let grid = Item::new("Grid View").svg("grid").acts(Action::Grid);
                 let list = Item::new("List View")
@@ -326,6 +322,7 @@ pub fn overlay(
     theme: &Theme,
     opened: Opened,
     list_mode: bool,
+    order: crate::media::Order,
     cx: &Context<PlayerView>,
 ) -> impl IntoElement {
     div()
@@ -338,7 +335,7 @@ pub fn overlay(
                 .absolute()
                 .left(opened.position.x)
                 .top(opened.position.y)
-                .child(panel(theme, opened, list_mode, cx)),
+                .child(panel(theme, opened, list_mode, order, cx)),
         )
 }
 
@@ -351,6 +348,7 @@ fn panel(
     theme: &Theme,
     opened: Opened,
     list_mode: bool,
+    order: crate::media::Order,
     cx: &Context<PlayerView>,
 ) -> impl IntoElement {
     let kind = opened.kind;
@@ -364,7 +362,7 @@ fn panel(
 
     // Each row's top edge, from the menu's top, so submenus can open beside it.
     let mut top = PADDING;
-    for (index, group) in kind.groups(list_mode).into_iter().enumerate() {
+    for (index, group) in kind.groups(list_mode, order).into_iter().enumerate() {
         if index > 0 {
             panel = panel.child(div().h(px(1.)).w_full().my(px(4.)).bg(theme.divider));
             top += DIVIDER;
@@ -423,6 +421,11 @@ fn row(
         })),
         Action::HideUi => row.on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
             this.hide_ui = true;
+            this.menu = None;
+            cx.notify();
+        })),
+        Action::Sort(order) => row.on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+            this.order = order;
             this.menu = None;
             cx.notify();
         })),

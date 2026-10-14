@@ -52,6 +52,10 @@ pub struct PlayerView {
     volume_track: controls::TrackBounds,
     /// The entries of each folder opened in the media folder, outermost first.
     folder_listings: Vec<Vec<media::Entry>>,
+    /// How the media folder's videos are ordered.
+    order: media::Order,
+    /// The search text, while search is open.
+    search: Option<String>,
     /// Where the seek bar was last painted, for turning clicks into positions.
     seek_track: controls::TrackBounds,
     /// Takes the keyboard shortcuts while the player is shown.
@@ -100,6 +104,8 @@ impl PlayerView {
             list_mode: false,
             volume_track: Rc::new(Cell::new(None)),
             folder_listings: Vec::new(),
+            order: media::Order::default(),
+            search: None,
             seek_track: Rc::new(Cell::new(None)),
             focus: cx.focus_handle(),
         }
@@ -109,6 +115,27 @@ impl PlayerView {
     fn on_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let modifiers = event.keystroke.modifiers;
         if modifiers.control || modifiers.alt || modifiers.platform {
+            return;
+        }
+
+        // While search is open, typing goes to the search text, not the shortcuts.
+        if self.search.is_some() {
+            match event.keystroke.key.as_str() {
+                "escape" => self.search = None,
+                "backspace" => {
+                    if let Some(query) = self.search.as_mut() {
+                        query.pop();
+                    }
+                }
+                _ => {
+                    if let (Some(query), Some(text)) =
+                        (self.search.as_mut(), event.keystroke.key_char.as_deref())
+                    {
+                        query.push_str(text);
+                    }
+                }
+            }
+            cx.notify();
             return;
         }
 
@@ -202,8 +229,12 @@ impl Render for PlayerView {
                         browser::browser(
                             theme,
                             place,
-                            self.folder_listings.last().map(Vec::as_slice),
-                            self.list_mode,
+                            browser::View {
+                                folder: self.folder_listings.last().map(Vec::as_slice),
+                                list: self.list_mode,
+                                order: self.order,
+                                query: self.search.as_deref(),
+                            },
                             cx,
                         )
                         .into_any_element()
@@ -254,7 +285,7 @@ impl Render for PlayerView {
             })
             .children(
                 self.menu
-                    .map(|opened| menu::overlay(theme, opened, self.list_mode, cx)),
+                    .map(|opened| menu::overlay(theme, opened, self.list_mode, self.order, cx)),
             )
     }
 }

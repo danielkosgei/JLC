@@ -97,9 +97,8 @@ track handling, filters and file formats. Items that need the engine are marked
       position and length)**
 - [x] **Continue Watching.** Built from real progress: unfinished videos, most recently played first. Not yet checked on screen. Build the Home section from real progress, not the
       fixed list.
-- [ ] **Sort and view.** The sidebar sort and view buttons change the order and
-      the grid or list layout.
-- [ ] **Search.** The search icon filters the current folder.
+- [x] **Sort and view.** The sort menu orders the media folder by title, date and watched state; the music orders were removed until music is built. The view menu switches grid and list. Not yet checked on screen.
+- [x] **Search.** The search icon opens a search line. Typing filters the current browser list by name, ignoring case, and Escape closes it. Shortcuts are paused while typing. Only names are matched.
 - [ ] **Other places.** Music, Shows, Network and Playlists still use mock data.
       Replace them with real sources as each one is planned.
 

@@ -281,7 +281,20 @@ fn sub_header(theme: &Theme, current: Place, cx: &Context<PlayerView>) -> impl I
                     Kind::View,
                     cx,
                 ))
-                .child(icon("sidebar-search", px(24.), theme.fg_secondary)),
+                .child(
+                    div()
+                        .id("sidebar-search-toggle")
+                        .cursor_pointer()
+                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                            this.search = match this.search {
+                                Some(_) => None,
+                                None => Some(String::new()),
+                            };
+                            this.browse = true;
+                            cx.notify();
+                        }))
+                        .child(icon("sidebar-search", px(24.), theme.fg_secondary)),
+                ),
         )
 }
 

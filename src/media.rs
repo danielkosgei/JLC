@@ -1,7 +1,10 @@
 //! The media folder chosen in the first-run setup. Its contents fill the
 //! Videos place, so the library shows the user's own files.
 
-use std::path::{Path, PathBuf};
+use std::{
+    path::{Path, PathBuf},
+    time::UNIX_EPOCH,
+};
 
 use gpui::{App, Global};
 
@@ -18,6 +21,20 @@ pub struct Entry {
     pub name: String,
     pub path: PathBuf,
     pub is_dir: bool,
+    /// Seconds since the Unix epoch when it was last changed.
+    pub modified: u64,
+}
+
+/// How the media folder's videos are ordered. Folders always come first.
+#[derive(Clone, Copy, PartialEq, Default)]
+pub enum Order {
+    #[default]
+    TitleAscending,
+    TitleDescending,
+    NewestFirst,
+    OldestFirst,
+    UnwatchedFirst,
+    WatchedFirst,
 }
 
 /// What the media folder holds, read when the folder is set.
@@ -78,10 +95,17 @@ pub fn scan(folder: &Path) -> Vec<Entry> {
                 .extension()
                 .and_then(|ext| ext.to_str())
                 .is_some_and(|ext| VIDEO_EXTENSIONS.contains(&ext.to_lowercase().as_str()));
+            let modified = entry
+                .metadata()
+                .ok()
+                .and_then(|metadata| metadata.modified().ok())
+                .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+                .map_or(0, |elapsed| elapsed.as_secs());
             (is_dir || is_video).then(|| Entry {
                 name: entry.file_name().to_string_lossy().into_owned(),
                 path,
                 is_dir,
+                modified,
             })
         })
         .collect();

@@ -6,7 +6,7 @@
 
 use gpui::{prelude::*, *};
 
-use std::path::PathBuf;
+use std::{cmp::Ordering, path::PathBuf};
 
 use super::{PlayerView, icon::icon, sidebar::Place};
 use crate::{engine, media, progress, theme::Theme};
@@ -47,15 +47,20 @@ const EPISODES: [(&str, Option<f32>, bool); 15] = [
 ];
 
 /// What the browser lists for each place. Home is split into sections below.
-fn items(place: Place, cx: &App, folder: Option<&[media::Entry]>) -> Vec<Item> {
+fn items(
+    place: Place,
+    cx: &App,
+    folder: Option<&[media::Entry]>,
+    order: media::Order,
+) -> Vec<Item> {
     match place {
         Place::Home => home_items(cx)
             .iter()
             .flat_map(|(_, items)| items.clone())
             .collect(),
         Place::Videos => match folder {
-            Some(entries) => media_items(entries, cx),
-            None => media_items(&media::library(cx).entries, cx),
+            Some(entries) => media_items(entries, cx, order),
+            None => media_items(&media::library(cx).entries, cx, order),
         },
         Place::Shows => vec![Item::Folder("The Wand".into(), Some(Place::TheWand))],
         Place::TheWand => vec![
@@ -86,10 +91,13 @@ fn items(place: Place, cx: &App, folder: Option<&[media::Entry]>) -> Vec<Item> {
     }
 }
 
-/// The browser items for the entries of a media folder.
-fn media_items(entries: &[media::Entry], cx: &App) -> Vec<Item> {
-    entries
-        .iter()
+/// The browser items for the entries of a media folder, in the given order.
+fn media_items(entries: &[media::Entry], cx: &App, order: media::Order) -> Vec<Item> {
+    let mut sorted: Vec<&media::Entry> = entries.iter().collect();
+    sorted.sort_by(|a, b| b.is_dir.cmp(&a.is_dir).then_with(|| compare(a, b, cx, order)));
+
+    sorted
+        .into_iter()
         .map(|entry| {
             if entry.is_dir {
                 Item::MediaFolder(entry.name.clone().into(), entry.path.clone())
@@ -103,7 +111,23 @@ fn media_items(entries: &[media::Entry], cx: &App) -> Vec<Item> {
         .collect()
 }
 
-/// The sections of the Home screen, each with its heading.
+/// Orders two media entries. Ties fall back to the title.
+fn compare(a: &media::Entry, b: &media::Entry, cx: &App, order: media::Order) -> Ordering {
+    let title = |entry: &media::Entry| entry.name.to_lowercase();
+    let watched = |entry: &media::Entry| {
+        progress::get(cx, &entry.path).is_some_and(|mark| mark.watched())
+    };
+    let by_order = match order {
+        media::Order::TitleAscending => title(a).cmp(&title(b)),
+        media::Order::TitleDescending => title(b).cmp(&title(a)),
+        media::Order::NewestFirst => b.modified.cmp(&a.modified),
+        media::Order::OldestFirst => a.modified.cmp(&b.modified),
+        media::Order::UnwatchedFirst => watched(a).cmp(&watched(b)),
+        media::Order::WatchedFirst => watched(b).cmp(&watched(a)),
+    };
+    by_order.then_with(|| title(a).cmp(&title(b)))
+}
+
 /// How many videos Continue Watching lists.
 const CONTINUE_LIMIT: usize = 8;
 
@@ -148,22 +172,44 @@ fn home_items(cx: &App) -> Vec<(&'static str, Vec<Item>)> {
 }
 
 /// The browser for the current place. `list` shows small rows instead of cards.
+/// What the browser shows and how: the open folder in the media folder, the
+/// view, the order of the videos, and a search filter.
+pub struct View<'a> {
+    pub folder: Option<&'a [media::Entry]>,
+    pub list: bool,
+    pub order: media::Order,
+    pub query: Option<&'a str>,
+}
+
+/// The browser for the current place.
 pub fn browser(
     theme: &Theme,
     place: Place,
-    folder: Option<&[media::Entry]>,
-    list: bool,
+    view: View,
     cx: &Context<PlayerView>,
 ) -> impl IntoElement {
+    let query = view.query.filter(|query| !query.is_empty());
     let body = if place == Place::Home {
         let mut sections = div().flex().flex_col().gap(px(24.)).w_full();
         for (title, section) in home_items(cx) {
-            sections = sections.child(section_block(theme, title, &section, list, cx));
+            let section = matching(section, query);
+            sections = sections.child(section_block(theme, title, &section, view.list, cx));
         }
         sections.into_any_element()
     } else {
-        section_block(theme, "", &items(place, cx, folder), list, cx).into_any_element()
+        let listed = matching(items(place, cx, view.folder, view.order), query);
+        section_block(theme, "", &listed, view.list, cx).into_any_element()
     };
+
+    let mut column = div().flex().flex_col().gap(px(16.)).child(body);
+    if let Some(query) = view.query {
+        column = column.child(
+            div()
+                .text_sm()
+                .text_color(theme.fg_tertiary)
+                .child(format!("Search: {query}")),
+        );
+    }
 
     div()
         .id("browser")
@@ -172,7 +218,19 @@ pub fn browser(
         .h_full()
         .overflow_y_scroll()
         .bg(theme.background)
-        .child(div().p(px(20.)).child(body))
+        .child(div().p(px(20.)).child(column))
+}
+
+/// The items whose names contain the search text, ignoring case.
+fn matching(items: Vec<Item>, query: Option<&str>) -> Vec<Item> {
+    let Some(query) = query else {
+        return items;
+    };
+    let query = query.to_lowercase();
+    items
+        .into_iter()
+        .filter(|item| parts(item.clone()).0.to_lowercase().contains(&query))
+        .collect()
 }
 
 /// A heading, if there is one, and the items under it.

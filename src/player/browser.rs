@@ -7,17 +7,17 @@
 use gpui::{prelude::*, *};
 
 use super::{PlayerView, icon::icon, sidebar::Place};
-use crate::theme::Theme;
+use crate::{media, theme::Theme};
 
 /// One thing in a browser list.
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 enum Item {
     /// A folder or playlist. It opens `Place` when there is one.
-    Folder(&'static str, Option<Place>),
+    Folder(SharedString, Option<Place>),
     /// A video, with its progress, and whether it has been watched.
-    Episode(&'static str, Option<f32>, bool),
+    Episode(SharedString, Option<f32>, bool),
     /// A music track.
-    Track(&'static str),
+    Track(SharedString),
 }
 
 const EPISODES: [(&str, Option<f32>, bool); 15] = [
@@ -39,42 +39,48 @@ const EPISODES: [(&str, Option<f32>, bool); 15] = [
 ];
 
 /// What the browser lists for each place. Home is split into sections below.
-fn items(place: Place) -> Vec<Item> {
+fn items(place: Place, cx: &App) -> Vec<Item> {
     match place {
         Place::Home => home_items()
             .iter()
             .flat_map(|(_, items)| items.clone())
             .collect(),
-        Place::Videos => vec![
-            Item::Folder("Shows", Some(Place::Shows)),
-            Item::Folder("Films", None),
-            Item::Folder("Anime", None),
-        ],
-        Place::Shows => vec![Item::Folder("The Wand", Some(Place::TheWand))],
+        Place::Videos => media::library(cx)
+            .entries
+            .iter()
+            .map(|entry| {
+                if entry.is_dir {
+                    Item::Folder(entry.name.clone().into(), None)
+                } else {
+                    Item::Episode(entry.name.clone().into(), None, false)
+                }
+            })
+            .collect(),
+        Place::Shows => vec![Item::Folder("The Wand".into(), Some(Place::TheWand))],
         Place::TheWand => vec![
-            Item::Folder("S01", Some(Place::Season1)),
-            Item::Folder("S02", None),
+            Item::Folder("S01".into(), Some(Place::Season1)),
+            Item::Folder("S02".into(), None),
         ],
         Place::Season1 => EPISODES
             .iter()
-            .map(|(name, progress, watched)| Item::Episode(name, *progress, *watched))
+            .map(|(name, progress, watched)| Item::Episode((*name).into(), *progress, *watched))
             .collect(),
         Place::Music => vec![
-            Item::Folder("Songs", Some(Place::Songs)),
-            Item::Folder("Albums", None),
-            Item::Folder("Artists", None),
-            Item::Folder("Genres", None),
+            Item::Folder("Songs".into(), Some(Place::Songs)),
+            Item::Folder("Albums".into(), None),
+            Item::Folder("Artists".into(), None),
+            Item::Folder("Genres".into(), None),
         ],
-        Place::Songs => vec![Item::Folder("My Songs", Some(Place::MySongs))],
+        Place::Songs => vec![Item::Folder("My Songs".into(), Some(Place::MySongs))],
         Place::MySongs => vec![
-            Item::Track("untangle - juxtopposed"),
-            Item::Track("moonlight - juxtopposed"),
-            Item::Track("black bird - juxtopposed"),
+            Item::Track("untangle - juxtopposed".into()),
+            Item::Track("moonlight - juxtopposed".into()),
+            Item::Track("black bird - juxtopposed".into()),
         ],
-        Place::Network => vec![Item::Folder("Podcasts", None), Item::Folder("Radio", None)],
+        Place::Network => vec![Item::Folder("Podcasts".into(), None), Item::Folder("Radio".into(), None)],
         Place::Playlists => vec![
-            Item::Folder("Cool Songs", None),
-            Item::Folder("Anime to Watch", None),
+            Item::Folder("Cool Songs".into(), None),
+            Item::Folder("Anime to Watch".into(), None),
         ],
     }
 }
@@ -85,26 +91,26 @@ fn home_items() -> Vec<(&'static str, Vec<Item>)> {
         (
             "Continue Watching",
             vec![
-                Item::Episode("The_Wand_S01E05.mp4", Some(0.3), false),
-                Item::Episode("The_Wand_S01E06.mp4", Some(0.3), false),
-                Item::Episode("The_Wand_S01E07.mp4", Some(0.3), false),
-                Item::Episode("DON'T BLINK.mp4", None, false),
+                Item::Episode("The_Wand_S01E05.mp4".into(), Some(0.3), false),
+                Item::Episode("The_Wand_S01E06.mp4".into(), Some(0.3), false),
+                Item::Episode("The_Wand_S01E07.mp4".into(), Some(0.3), false),
+                Item::Episode("DON'T BLINK.mp4".into(), None, false),
             ],
         ),
         (
             "Listen Again",
             vec![
-                Item::Track("untangle - juxtopposed"),
-                Item::Track("moonlight - juxtopposed"),
-                Item::Track("black bird - juxtopposed"),
+                Item::Track("untangle - juxtopposed".into()),
+                Item::Track("moonlight - juxtopposed".into()),
+                Item::Track("black bird - juxtopposed".into()),
             ],
         ),
         (
             "Frequently Visited Folders",
             vec![
-                Item::Folder("Shows", Some(Place::Shows)),
-                Item::Folder("Films", None),
-                Item::Folder("Anime", None),
+                Item::Folder("Shows".into(), Some(Place::Shows)),
+                Item::Folder("Films".into(), None),
+                Item::Folder("Anime".into(), None),
             ],
         ),
     ]
@@ -124,7 +130,7 @@ pub fn browser(
         }
         sections.into_any_element()
     } else {
-        section_block(theme, "", &items(place), list, cx).into_any_element()
+        section_block(theme, "", &items(place, cx), list, cx).into_any_element()
     };
 
     div()
@@ -160,9 +166,9 @@ fn section_block(
     let mut grid = div().flex().flex_wrap().gap(px(14.)).w_full();
     for item in items {
         grid = grid.child(if list {
-            list_item(theme, *item, cx).into_any_element()
+            list_item(theme, item.clone(), cx).into_any_element()
         } else {
-            card(theme, *item, cx).into_any_element()
+            card(theme, item.clone(), cx).into_any_element()
         });
     }
     block.child(grid)
@@ -191,7 +197,7 @@ fn press(
 }
 
 /// The label and progress shown under or over a thumbnail.
-fn parts(item: Item) -> (&'static str, Option<f32>, bool) {
+fn parts(item: Item) -> (SharedString, Option<f32>, bool) {
     match item {
         Item::Folder(name, _) => (name, None, false),
         Item::Episode(name, progress, watched) => (name, progress, watched),
@@ -201,7 +207,7 @@ fn parts(item: Item) -> (&'static str, Option<f32>, bool) {
 
 /// A large card with a thumbnail and its name below.
 fn card(theme: &Theme, item: Item, cx: &Context<PlayerView>) -> impl IntoElement {
-    let (name, progress, watched) = parts(item);
+    let (name, progress, watched) = parts(item.clone());
     let label = if watched {
         theme.fg_tertiary
     } else {
@@ -240,7 +246,7 @@ fn card(theme: &Theme, item: Item, cx: &Context<PlayerView>) -> impl IntoElement
     }
 
     div()
-        .id(name)
+        .id(name.clone())
         .flex()
         .flex_col()
         .gap(px(8.))
@@ -253,7 +259,7 @@ fn card(theme: &Theme, item: Item, cx: &Context<PlayerView>) -> impl IntoElement
 
 /// A small row with a thumbnail, used in list view.
 fn list_item(theme: &Theme, item: Item, cx: &Context<PlayerView>) -> impl IntoElement {
-    let (name, progress, watched) = parts(item);
+    let (name, progress, watched) = parts(item.clone());
     let label = if watched {
         theme.fg_tertiary
     } else {
@@ -282,7 +288,7 @@ fn list_item(theme: &Theme, item: Item, cx: &Context<PlayerView>) -> impl IntoEl
     }
 
     div()
-        .id(name)
+        .id(name.clone())
         .flex()
         .items_center()
         .gap(px(10.))

@@ -1,0 +1,84 @@
+//! The media folder chosen in the first-run setup. Its contents fill the
+//! Videos place, so the library shows the user's own files.
+
+use std::path::{Path, PathBuf};
+
+use gpui::{App, Global};
+
+use crate::prefs;
+
+/// File extensions shown in the library. Folders are always shown.
+const VIDEO_EXTENSIONS: &[&str] = &[
+    "mp4", "mkv", "avi", "mov", "webm", "m4v", "wmv", "flv", "mpg", "mpeg", "ts",
+];
+
+/// A folder or video file directly inside the media folder.
+#[derive(Clone)]
+pub struct Entry {
+    pub name: String,
+    pub is_dir: bool,
+}
+
+/// What the media folder holds, read when the folder is set.
+pub struct MediaLibrary {
+    pub entries: Vec<Entry>,
+}
+
+impl Global for MediaLibrary {}
+
+/// The user's Videos folder, used until another one is chosen.
+pub fn default_folder() -> PathBuf {
+    let home = std::env::var_os("USERPROFILE")
+        .or_else(|| std::env::var_os("HOME"))
+        .map(PathBuf::from)
+        .unwrap_or_default();
+    home.join("Videos")
+}
+
+/// Loads the saved media folder when the app starts.
+pub fn init(cx: &mut App) {
+    let folder = prefs::load()
+        .map(|saved| saved.media_folder)
+        .unwrap_or_else(default_folder);
+    set_folder(cx, folder);
+}
+
+/// Sets the media folder and reads its contents.
+pub fn set_folder(cx: &mut App, folder: PathBuf) {
+    let entries = scan(&folder);
+    cx.set_global(MediaLibrary { entries });
+}
+
+pub fn library(cx: &App) -> &MediaLibrary {
+    cx.global::<MediaLibrary>()
+}
+
+/// Folders first, then video files, each sorted by name.
+fn scan(folder: &Path) -> Vec<Entry> {
+    let Ok(read) = std::fs::read_dir(folder) else {
+        return Vec::new();
+    };
+
+    let mut entries: Vec<Entry> = read
+        .filter_map(|entry| entry.ok())
+        .filter_map(|entry| {
+            let path = entry.path();
+            let is_dir = path.is_dir();
+            let is_video = path
+                .extension()
+                .and_then(|ext| ext.to_str())
+                .is_some_and(|ext| VIDEO_EXTENSIONS.contains(&ext.to_lowercase().as_str()));
+            (is_dir || is_video).then(|| Entry {
+                name: entry.file_name().to_string_lossy().into_owned(),
+                is_dir,
+            })
+        })
+        .collect();
+
+    entries.sort_by(|a, b| {
+        b.is_dir
+            .cmp(&a.is_dir)
+            .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+    });
+    entries
+}

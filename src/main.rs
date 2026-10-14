@@ -3,7 +3,10 @@
 
 mod assets;
 mod dialog;
+mod media;
+mod onboarding;
 mod player;
+mod prefs;
 mod settings;
 mod theme;
 mod window_frame;
@@ -20,9 +23,15 @@ fn main() {
         .with_assets(assets::Assets)
         .run(|cx: &mut App| {
             theme::init(cx);
+            media::init(cx);
             quit_when_last_window_closes(cx);
 
-            Workspace::open_window(cx).expect("failed to open main window");
+            // The first run shows only the setup. After it, the main window opens.
+            if prefs::load().is_some() {
+                Workspace::open_window(cx).expect("failed to open main window");
+            } else {
+                onboarding::open(cx);
+            }
             cx.activate(true);
         });
 }

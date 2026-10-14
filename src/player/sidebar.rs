@@ -6,7 +6,7 @@ use super::{
     menu::{self, Kind, Opened},
 };
 use crate::dialog::{self, Dialog};
-use crate::theme::Theme;
+use crate::{media, theme::Theme};
 
 const RAIL_WIDTH: Pixels = px(50.);
 const PANEL_WIDTH: Pixels = px(377.);
@@ -269,13 +269,23 @@ fn sub_header(theme: &Theme, current: Place, cx: &Context<PlayerView>) -> impl I
 fn content(theme: &Theme, current: Place, cx: &Context<PlayerView>) -> AnyElement {
     match current {
         Place::Home => home(theme, cx).into_any_element(),
-        Place::Videos => list(vec![
-            add_row(theme),
-            folder_row(theme, cx, "Shows", Some(Place::Shows)),
-            folder_row(theme, cx, "Films", None),
-            folder_row(theme, cx, "Anime", None),
-        ])
-        .into_any_element(),
+        Place::Videos => {
+            let mut rows = vec![add_row(theme)];
+            for entry in &media::library(cx).entries {
+                rows.push(if entry.is_dir {
+                    folder_row(theme, cx, entry.name.clone(), None)
+                } else {
+                    list_row(
+                        theme,
+                        entry.name.clone(),
+                        icon("rail-media", px(24.), theme.fg_secondary),
+                        theme.fg_primary,
+                    )
+                    .into_any_element()
+                });
+            }
+            list(rows).into_any_element()
+        }
         Place::Shows => list(vec![
             add_row(theme),
             folder_row(theme, cx, "The Wand", Some(Place::TheWand)),
@@ -381,7 +391,7 @@ fn add_row_labelled(theme: &Theme, label: &'static str) -> AnyElement {
 fn folder_row(
     theme: &Theme,
     cx: &Context<PlayerView>,
-    label: &'static str,
+    label: impl Into<SharedString>,
     place: Option<Place>,
 ) -> AnyElement {
     let mut row = list_row(
@@ -598,12 +608,13 @@ fn thumbnail(
 /// A row with a leading icon and a label, used for lists and folders.
 fn list_row(
     theme: &Theme,
-    label: &'static str,
+    label: impl Into<SharedString>,
     leading: impl IntoElement,
     color: Hsla,
 ) -> Stateful<Div> {
+    let label: SharedString = label.into();
     div()
-        .id(label)
+        .id(label.clone())
         .flex()
         .items_center()
         .gap(px(10.))

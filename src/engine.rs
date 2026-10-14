@@ -20,7 +20,16 @@ use libvlc::{Event, Instance, Media, Player, State, Track, VideoFrame};
 
 use crate::{media, progress};
 
-/// Where a development build finds an installed VLC.
+/// The libVLC library's file name on this platform.
+#[cfg(windows)]
+const LIBVLC_NAME: &str = "libvlc.dll";
+#[cfg(target_os = "macos")]
+const LIBVLC_NAME: &str = "libvlc.dylib";
+#[cfg(all(unix, not(target_os = "macos")))]
+const LIBVLC_NAME: &str = "libvlc.so.5";
+
+/// Where a development build finds an installed VLC on Windows.
+#[cfg(windows)]
 const INSTALLED_VLC_DLL: &str = r"C:\Program Files\VideoLAN\VLC\libvlc.dll";
 
 /// How often the player's events and video frames are applied to the UI. About
@@ -154,15 +163,18 @@ fn engine_mut(cx: &mut App) -> Option<&mut Engine> {
 
 /// Loads libVLC and creates the player. Call once at startup.
 pub fn init(cx: &mut App) -> Result<(), String> {
-    let dll = find_libvlc().ok_or_else(|| {
-        format!("libvlc.dll was not found next to the app or in {INSTALLED_VLC_DLL}")
-    })?;
+    let dll = find_libvlc()
+        .ok_or_else(|| format!("{LIBVLC_NAME} was not found next to the app or in the VLC install"))?;
 
     let lib = libvlc::load(&dll).map_err(|err| err.to_string())?;
     // Hardware decoding (D3D11VA) failed to get frame buffers on the test
     // machine, so decoding runs in software until that is investigated.
-    let instance = Instance::new(&lib, &["--no-video-title-show", "--avcodec-hw=none"])
-        .map_err(|err| err.to_string())?;
+    // The hardware decoding switch is a Windows (Direct3D) option.
+    let mut options = vec!["--no-video-title-show"];
+    if cfg!(windows) {
+        options.push("--avcodec-hw=none");
+    }
+    let instance = Instance::new(&lib, &options).map_err(|err| err.to_string())?;
     let player = Player::new(&instance).map_err(|err| err.to_string())?;
     player.set_volume(START_VOLUME).map_err(|err| err.to_string())?;
     let equalizer = libvlc::Equalizer::flat(&lib).map_err(|err| err.to_string())?;
@@ -210,18 +222,25 @@ pub fn start_pump(cx: &mut App) {
     .detach();
 }
 
-/// The bundled `libvlc.dll` if it exists, else the installed VLC.
+/// The bundled library if it exists, else the installed VLC on Windows. Elsewhere
+/// the system's library paths are searched by name.
 fn find_libvlc() -> Option<PathBuf> {
     let bundled = std::env::current_exe()
-        .ok()?
-        .parent()?
-        .join("libvlc.dll");
-    if bundled.exists() {
+        .ok()
+        .and_then(|exe| exe.parent().map(|dir| dir.join(LIBVLC_NAME)));
+    if let Some(bundled) = bundled.filter(|path| path.exists()) {
         return Some(bundled);
     }
 
-    let installed = Path::new(INSTALLED_VLC_DLL);
-    installed.exists().then(|| installed.to_path_buf())
+    #[cfg(windows)]
+    {
+        let installed = Path::new(INSTALLED_VLC_DLL);
+        installed.exists().then(|| installed.to_path_buf())
+    }
+    #[cfg(not(windows))]
+    {
+        Some(PathBuf::from(LIBVLC_NAME))
+    }
 }
 
 /// What the UI should show. With no engine, nothing is playing.

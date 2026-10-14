@@ -53,6 +53,18 @@ pub type Result<T> = std::result::Result<T, Error>;
 /// put first on `PATH`. Call this once at startup, before any other thread
 /// starts, because changing the environment is not safe while threads run.
 pub fn load(dll: &Path) -> Result<Lib> {
+    #[cfg(windows)]
+    prepend_search_path(dll);
+
+    // SAFETY: libvlc_* functions are only called through the loaded table.
+    let lib = unsafe { LibVlc::new(dll) }.map_err(|err| Error::Load(err.to_string()))?;
+    Ok(Arc::new(lib))
+}
+
+/// Puts the library's folder first on the Windows search path. Other systems
+/// find the library through their own library paths.
+#[cfg(windows)]
+fn prepend_search_path(dll: &Path) {
     if let Some(dir) = dll.parent() {
         let mut path = dir.as_os_str().to_owned();
         if let Some(rest) = std::env::var_os("PATH") {
@@ -62,10 +74,6 @@ pub fn load(dll: &Path) -> Result<Lib> {
         // SAFETY: called once at startup, before any other thread runs.
         unsafe { std::env::set_var("PATH", path) };
     }
-
-    // SAFETY: libvlc_* functions are only called through the loaded table.
-    let lib = unsafe { LibVlc::new(dll) }.map_err(|err| Error::Load(err.to_string()))?;
-    Ok(Arc::new(lib))
 }
 
 struct InstanceInner {

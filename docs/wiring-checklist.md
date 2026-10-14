@@ -53,8 +53,7 @@ track handling, filters and file formats. Items that need the engine are marked
       startup, from next to the exe or the installed VLC, and keeps one player
       as a global. Verified by `cargo run -p libvlc --example play -- <file>`,
       which plays a tone and receives Opening, Playing, time, length and Ended.
-- [ ] **Engine startup message.** If libVLC can't be found, the app only writes
-      to stderr. Show the message in the window when the UI for it is designed.
+- [x] **Engine startup message.** If libVLC cannot start, the player says why in the video area, in place of a picture.
 - [ ] **Shared app state.** One model for playback, library and settings, read
       by the player, the settings window and the dialogs. Changes notify every
       window through the existing `refresh_windows`.
@@ -140,5 +139,4 @@ track handling, filters and file formats. Items that need the engine are marked
 
 - [ ] **Onboarding shortcut list.** Keep it in step with the bound shortcuts, so
       they stay correct.
-- [ ] **Empty and error states.** A folder that can't be read, a file the engine
-      can't play, and an empty library each show a message.
+- [x] **Empty and error states (partly).** A file that cannot be opened or played, and an engine that cannot start, say so in the video area. An empty browser list says "Nothing here yet." Not yet checked on screen. Unreadable folders and an empty library setup are not handled separately.

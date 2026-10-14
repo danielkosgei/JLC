@@ -34,8 +34,8 @@ fn main() {
             streams::init(cx);
             playlists::init(cx);
             if let Err(reason) = engine::init(cx) {
-                // Shown as a message in the window once the UI for it is designed.
                 eprintln!("{APP_NAME}: playback is unavailable: {reason}");
+                engine::set_unavailable(cx, reason);
             } else {
                 engine::start_pump(cx);
             }

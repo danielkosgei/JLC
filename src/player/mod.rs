@@ -260,6 +260,7 @@ impl Render for PlayerView {
             let _ = window.drop_image(old);
         }
         let frame = engine::frame(cx);
+        let notice = engine::notice(cx);
         // The track lists are read from the engine only while a panel shows them.
         let tracks = if self.panel.is_some() {
             engine::tracks(cx)
@@ -332,7 +333,7 @@ impl Render for PlayerView {
                         )
                         .into_any_element()
                     } else {
-                        video_area(theme, self.bar, frame, cx).into_any_element()
+                        video_area(theme, self.bar, frame, notice, cx).into_any_element()
                     }),
             )
             .when(!self.browse, |root| {
@@ -391,6 +392,7 @@ fn video_area(
     theme: &Theme,
     bar: controls::Bar,
     frame: Option<Arc<RenderImage>>,
+    notice: Option<String>,
     cx: &Context<PlayerView>,
 ) -> impl IntoElement {
     let mut area = div()
@@ -425,6 +427,14 @@ fn video_area(
             );
     } else if let Some(frame) = frame {
         area = area.child(img(frame).size_full().object_fit(ObjectFit::Contain));
+    } else if let Some(message) = notice {
+        area = area.child(
+            div()
+                .px(px(24.))
+                .text_center()
+                .text_color(theme.fg_secondary)
+                .child(message),
+        );
     }
     area
 }

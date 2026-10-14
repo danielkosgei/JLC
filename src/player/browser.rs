@@ -228,7 +228,15 @@ pub fn browser(
             None => items(place, cx, view.folder, view.order),
         };
         let listed = matching(listed, query);
-        section_block(theme, "", &listed, view.list, cx).into_any_element()
+        if listed.is_empty() {
+            div()
+                .text_sm()
+                .text_color(theme.fg_tertiary)
+                .child("Nothing here yet.")
+                .into_any_element()
+        } else {
+            section_block(theme, "", &listed, view.list, cx).into_any_element()
+        }
     };
 
     let mut column = div().flex().flex_col().gap(px(16.)).child(body);

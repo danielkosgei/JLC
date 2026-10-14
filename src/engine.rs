@@ -95,6 +95,8 @@ pub struct Snapshot {
     /// From 0 to 100.
     pub volume: i32,
     pub muted: bool,
+    /// Why the current file could not be played, if it could not.
+    pub message: Option<String>,
 }
 
 impl Default for Snapshot {
@@ -107,6 +109,7 @@ impl Default for Snapshot {
             position: 0.0,
             volume: START_VOLUME,
             muted: false,
+            message: None,
         }
     }
 }
@@ -124,6 +127,24 @@ impl Snapshot {
             .map(|name| name.to_string_lossy().into_owned())
             .unwrap_or_else(|| "Nothing playing".into())
     }
+}
+
+/// Why libVLC could not start, kept so the player can say so.
+pub struct Unavailable(pub String);
+
+impl Global for Unavailable {}
+
+/// Records why the engine could not start.
+pub fn set_unavailable(cx: &mut App, reason: String) {
+    cx.set_global(Unavailable(reason));
+}
+
+/// What the player should say instead of a picture: why playback is unavailable,
+/// or why the current file could not be played.
+pub fn notice(cx: &App) -> Option<String> {
+    cx.try_global::<Unavailable>()
+        .map(|unavailable| unavailable.0.clone())
+        .or_else(|| snapshot(cx).message)
 }
 
 /// The engine, or nothing if libVLC didn't load. Commands do nothing without it.
@@ -255,7 +276,10 @@ pub fn pump(cx: &mut App) {
                     now.state = State::Ended;
                     ended = true;
                 }
-                Event::EncounteredError => now.state = State::Error,
+                Event::EncounteredError => {
+                    now.state = State::Error;
+                    now.message = Some("This file could not be played.".into());
+                }
                 Event::TimeChanged(ms) => now.time = ms,
                 Event::PositionChanged(position) => now.position = position,
                 Event::LengthChanged(ms) => now.length = ms,
@@ -315,10 +339,18 @@ pub fn open(cx: &mut App, path: &Path) -> Result<(), String> {
     let Some(engine) = engine_mut(cx) else {
         return Err("playback is unavailable".into());
     };
-    let media = Media::from_path(&engine.instance, path).map_err(|err| err.to_string())?;
-    start(engine, &media, path.to_owned(), resume)?;
+    let result = Media::from_path(&engine.instance, path)
+        .map_err(|err| err.to_string())
+        .and_then(|media| start(engine, &media, path.to_owned(), resume));
+    if let Err(reason) = &result {
+        let name = path
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        engine.now.message = Some(format!("{name} could not be opened: {reason}"));
+    }
     cx.refresh_windows();
-    Ok(())
+    result
 }
 
 /// Starts a network stream. Streams have no saved position.
@@ -343,6 +375,7 @@ fn start(
     engine.player.set_media(media);
     engine.player.play().map_err(|err| err.to_string())?;
 
+    engine.now.message = None;
     engine.now.current = Some(current);
     engine.now.state = State::Opening;
     engine.now.time = 0;

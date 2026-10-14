@@ -45,8 +45,21 @@ jobs:
             "vlc-${VLC_VERSION}/libvlc.dll" \
             "vlc-${VLC_VERSION}/libvlccore.dll" \
             "vlc-${VLC_VERSION}/plugins" \
+            "vlc-${VLC_VERSION}/vlc-cache-gen.exe" \
             "vlc-${VLC_VERSION}/COPYING.txt" \
             -o"$RUNNER_TEMP/vlc"
+
+      - name: Prune libVLC to what the app uses
+        shell: bash
+        run: |
+          # Interfaces, visualizers, remote control, scripting, discovery,
+          # metadata fetchers, streaming output and logging are not used.
+          root="$RUNNER_TEMP/vlc/vlc-${VLC_VERSION}"
+          cd "$root/plugins"
+          rm -rf gui visualization stream_out access_output control lua \
+            services_discovery meta_engine keystore logger
+          # A plugin cache lets libVLC start without scanning every plugin.
+          "$root/vlc-cache-gen.exe" .
 
       - name: Package
         shell: bash

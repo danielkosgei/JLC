@@ -36,8 +36,6 @@ pub struct Opened {
 enum Mark {
     /// An icon from `assets/icons/vlc`.
     Svg(&'static str),
-    /// A text glyph, for icons with no exported file.
-    Glyph(&'static str),
 }
 
 /// What pressing an item does, beyond closing the menu.
@@ -83,11 +81,6 @@ impl Item {
 
     fn svg(mut self, name: &'static str) -> Self {
         self.mark = Some(Mark::Svg(name));
-        self
-    }
-
-    fn glyph(mut self, glyph: &'static str) -> Self {
-        self.mark = Some(Mark::Glyph(glyph));
         self
     }
 
@@ -173,7 +166,7 @@ impl Kind {
                 .to_vec(),
             ],
             Kind::View => {
-                let grid = Item::new("Grid View").glyph("▦").acts(Action::Grid);
+                let grid = Item::new("Grid View").svg("grid").acts(Action::Grid);
                 let list = Item::new("List View")
                     .svg("sidebar-view")
                     .acts(Action::List);
@@ -187,10 +180,10 @@ impl Kind {
             Kind::File => vec![
                 [
                     Item::new("Play").svg("play"),
-                    Item::new("Mark as Watched").glyph("✓"),
-                    Item::new("Favorite").glyph("♡"),
+                    Item::new("Mark as Watched").svg("check"),
+                    Item::new("Favorite").svg("favorite"),
                     Item::new("Stream").svg("rail-stream"),
-                    Item::new("Convert").glyph("⇄"),
+                    Item::new("Convert").svg("convert"),
                     Item::new("Add to Queue").svg("ctl-queue"),
                     Item::new("Add to Playlist").svg("rail-playlist"),
                     Item::new("Show in File Explorer").svg("folder"),
@@ -211,7 +204,7 @@ impl Kind {
                     Item::new("Add Folder").svg("folder"),
                     Item::new("Edit Subtitle Tracks").svg("settings-subtitles"),
                     Item::new("Edit Audio Tracks").svg("ctl-audio"),
-                    Item::new("Resync").glyph("↻"),
+                    Item::new("Resync").svg("resync"),
                     Item::new("Info").svg("settings-info").muted(),
                 ]
                 .to_vec(),
@@ -219,8 +212,8 @@ impl Kind {
             Kind::Playlist => vec![
                 [
                     Item::new("Play").svg("play"),
-                    Item::new("Favorite").glyph("♡"),
-                    Item::new("Shuffle").glyph("⇆"),
+                    Item::new("Favorite").svg("favorite"),
+                    Item::new("Shuffle").svg("shuffle"),
                     Item::new("Export Playlist").svg("folder"),
                     Item::new("Add to Queue").svg("ctl-queue"),
                     Item::new("Add Subtitle Tracks")
@@ -236,7 +229,7 @@ impl Kind {
             Kind::Video => vec![
                 [
                     Item::new("Play").svg("play").shortcut("Space"),
-                    Item::new("Stop").glyph("■").shortcut("S"),
+                    Item::new("Stop").svg("stop").shortcut("S"),
                     Item::new("Previous Item").svg("prev").shortcut("P"),
                     Item::new("Next Item").svg("next").shortcut("N"),
                     Item::new("Record").svg("settings-recording").shortcut("R"),
@@ -267,23 +260,23 @@ impl Kind {
             ],
             Kind::App => vec![
                 [
-                    Item::new("Open File(s)").glyph("▯").shortcut("Ctrl + O"),
+                    Item::new("Open File(s)").svg("file").shortcut("Ctrl + O"),
                     Item::new("Open Folder").svg("folder").shortcut("Ctrl + F"),
                     Item::new("Open Network Stream")
                         .svg("rail-stream")
                         .shortcut("Ctrl + N")
                         .opens(Dialog::Network),
-                    Item::new("Open Disc").glyph("◉").shortcut("Ctrl + D"),
+                    Item::new("Open Disc").svg("disc").shortcut("Ctrl + D"),
                     Item::new("Open Capture Device")
-                        .glyph("▣")
+                        .svg("capture-device")
                         .shortcut("Ctrl + C"),
-                    Item::new("Convert").glyph("⇄").shortcut("Ctrl + R"),
+                    Item::new("Convert").svg("convert").shortcut("Ctrl + R"),
                 ]
                 .to_vec(),
                 [
-                    Item::new("Open Recent").glyph("↺").submenu(),
+                    Item::new("Open Recent").svg("recent").submenu(),
                     Item::new("Profile (Movies)")
-                        .glyph("☺")
+                        .svg("profile")
                         .submenu()
                         .opens_profiles(),
                 ]
@@ -292,7 +285,7 @@ impl Kind {
                     Item::new("Keyboard Shortcuts")
                         .svg("settings-controls")
                         .opens(Dialog::Keyboard),
-                    Item::new("Customize Player").glyph("✎"),
+                    Item::new("Customize Player").svg("paint"),
                     Item::new("Settings")
                         .svg("ctl-settings")
                         .shortcut("Ctrl + P"),
@@ -311,7 +304,7 @@ impl Kind {
                     Item::new("Work"),
                 ]
                 .to_vec(),
-                [Item::new("New").glyph("+")].to_vec(),
+                [Item::new("New").svg("plus")].to_vec(),
             ],
         }
     }
@@ -450,15 +443,6 @@ fn row(
     if let Some(mark) = item.mark {
         row = row.child(match mark {
             Mark::Svg(name) => icon(name, px(24.), mark_color).into_any_element(),
-            Mark::Glyph(glyph) => div()
-                .flex()
-                .items_center()
-                .justify_center()
-                .w(px(24.))
-                .text_size(px(16.))
-                .text_color(mark_color)
-                .child(glyph)
-                .into_any_element(),
         });
     }
 
@@ -477,7 +461,7 @@ fn row(
         row = row.child(icon("settings-chevron-right", px(24.), theme.fg_secondary));
     }
     if item.selected {
-        row = row.child(div().text_size(px(16.)).text_color(theme.accent).child("✓"));
+        row = row.child(icon("check", px(20.), theme.accent));
     }
     row
 }

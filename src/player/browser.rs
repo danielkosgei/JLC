@@ -404,7 +404,7 @@ fn mini_video(
             .group_hover("mini-video", |style| style.visible());
     }
 
-    let play_glyph = if playing { "❚❚" } else { "▶" };
+    let play_icon = if playing { "pause" } else { "play" };
     let transport = div()
         .flex()
         .flex_1()
@@ -418,7 +418,7 @@ fn mini_video(
                 .cursor_pointer()
                 .text_size(px(22.))
                 .text_color(theme.fg_primary)
-                .child(play_glyph)
+                .child(icon(play_icon, px(22.), theme.fg_primary))
                 .on_click(toggle),
         )
         .child(icon("next", px(26.), theme.fg_primary));
@@ -433,7 +433,7 @@ fn mini_video(
                     .id("mini-close")
                     .cursor_pointer()
                     .text_color(theme.fg_primary)
-                    .child("✕")
+                    .child(icon("close", px(14.), theme.fg_primary))
                     .on_click(close),
             )
             .child(

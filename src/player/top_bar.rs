@@ -116,7 +116,7 @@ fn sidebar_toggle(theme: &Theme, cx: &Context<PlayerView>) -> impl IntoElement {
         .cursor_pointer()
         .text_size(px(18.))
         .text_color(theme.fg_secondary)
-        .child("◧")
+        .child(icon("sidebar-toggle", px(20.), theme.fg_secondary))
         .on_mouse_down(
             MouseButton::Left,
             cx.listener(|this, _: &MouseDownEvent, _, cx| {

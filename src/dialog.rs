@@ -358,7 +358,7 @@ fn keyboard(theme: &Theme) -> impl IntoElement {
                     .text_sm()
                     .text_color(theme.fg_secondary)
                     .child(div().flex_1().text_center().child(hotkey))
-                    .child(div().text_color(theme.fg_tertiary).child("✎")),
+                    .child(icon("edit", px(14.), theme.fg_tertiary)),
             )
             .child(
                 div()

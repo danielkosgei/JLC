@@ -108,7 +108,7 @@ fn transport(theme: &Theme, bar: Bar, playing: bool, cx: &Context<PlayerView>) -
         .child(icon("prev", px(24.), theme.fg_primary));
 
     if bar == Bar::Music {
-        row = row.child(skip_button(theme, "↺"));
+        row = row.child(skip_button(theme, "skip-back-15"));
     }
     row = row.child(
         div()
@@ -121,31 +121,14 @@ fn transport(theme: &Theme, bar: Bar, playing: bool, cx: &Context<PlayerView>) -
             .child(img(button).w(px(54.)).h(px(28.))),
     );
     if bar == Bar::Music {
-        row = row.child(skip_button(theme, "↻"));
+        row = row.child(skip_button(theme, "skip-forward-15"));
     }
     row.child(icon("next", px(24.), theme.fg_primary))
 }
 
-/// A 15-second skip, drawn as an arrow with "15" under it.
-fn skip_button(theme: &Theme, arrow: &'static str) -> impl IntoElement {
-    div()
-        .flex()
-        .flex_col()
-        .items_center()
-        .justify_center()
-        .w(px(24.))
-        .child(
-            div()
-                .text_size(px(16.))
-                .text_color(theme.fg_primary)
-                .child(arrow),
-        )
-        .child(
-            div()
-                .text_size(px(7.))
-                .text_color(theme.fg_primary)
-                .child("15"),
-        )
+/// A 15-second skip button.
+fn skip_button(theme: &Theme, name: &'static str) -> impl IntoElement {
+    icon(name, px(24.), theme.fg_primary)
 }
 
 /// The seek bar. Right-clicking it changes the bar's layout.

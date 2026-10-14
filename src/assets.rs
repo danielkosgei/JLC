@@ -19,8 +19,36 @@ const ICONS: &[(&str, &[u8])] = &[
         include_bytes!("../assets/icons/vlc/artist.svg"),
     ),
     (
+        "icons/vlc/bookmark.svg",
+        include_bytes!("../assets/icons/vlc/bookmark.svg"),
+    ),
+    (
+        "icons/vlc/bookmarks.svg",
+        include_bytes!("../assets/icons/vlc/bookmarks.svg"),
+    ),
+    (
+        "icons/vlc/capture-device.svg",
+        include_bytes!("../assets/icons/vlc/capture-device.svg"),
+    ),
+    (
+        "icons/vlc/chapters.svg",
+        include_bytes!("../assets/icons/vlc/chapters.svg"),
+    ),
+    (
+        "icons/vlc/check.svg",
+        include_bytes!("../assets/icons/vlc/check.svg"),
+    ),
+    (
         "icons/vlc/chevron-right.svg",
         include_bytes!("../assets/icons/vlc/chevron-right.svg"),
+    ),
+    (
+        "icons/vlc/close.svg",
+        include_bytes!("../assets/icons/vlc/close.svg"),
+    ),
+    (
+        "icons/vlc/convert.svg",
+        include_bytes!("../assets/icons/vlc/convert.svg"),
     ),
     (
         "icons/vlc/ctl-audio.svg",
@@ -39,12 +67,32 @@ const ICONS: &[(&str, &[u8])] = &[
         include_bytes!("../assets/icons/vlc/ctl-subtitles.svg"),
     ),
     (
+        "icons/vlc/disc.svg",
+        include_bytes!("../assets/icons/vlc/disc.svg"),
+    ),
+    (
+        "icons/vlc/edit.svg",
+        include_bytes!("../assets/icons/vlc/edit.svg"),
+    ),
+    (
+        "icons/vlc/favorite.svg",
+        include_bytes!("../assets/icons/vlc/favorite.svg"),
+    ),
+    (
+        "icons/vlc/file.svg",
+        include_bytes!("../assets/icons/vlc/file.svg"),
+    ),
+    (
         "icons/vlc/folder.svg",
         include_bytes!("../assets/icons/vlc/folder.svg"),
     ),
     (
         "icons/vlc/genre.svg",
         include_bytes!("../assets/icons/vlc/genre.svg"),
+    ),
+    (
+        "icons/vlc/grid.svg",
+        include_bytes!("../assets/icons/vlc/grid.svg"),
     ),
     (
         "icons/vlc/header-more.svg",
@@ -75,6 +123,22 @@ const ICONS: &[(&str, &[u8])] = &[
         include_bytes!("../assets/icons/vlc/next.svg"),
     ),
     (
+        "icons/vlc/paint.svg",
+        include_bytes!("../assets/icons/vlc/paint.svg"),
+    ),
+    (
+        "icons/vlc/pause-button.svg",
+        include_bytes!("../assets/icons/vlc/pause-button.svg"),
+    ),
+    (
+        "icons/vlc/pause.svg",
+        include_bytes!("../assets/icons/vlc/pause.svg"),
+    ),
+    (
+        "icons/vlc/play-button.svg",
+        include_bytes!("../assets/icons/vlc/play-button.svg"),
+    ),
+    (
         "icons/vlc/play.svg",
         include_bytes!("../assets/icons/vlc/play.svg"),
     ),
@@ -85,6 +149,14 @@ const ICONS: &[(&str, &[u8])] = &[
     (
         "icons/vlc/prev.svg",
         include_bytes!("../assets/icons/vlc/prev.svg"),
+    ),
+    (
+        "icons/vlc/profile.svg",
+        include_bytes!("../assets/icons/vlc/profile.svg"),
+    ),
+    (
+        "icons/vlc/quit.svg",
+        include_bytes!("../assets/icons/vlc/quit.svg"),
     ),
     (
         "icons/vlc/rail-add.svg",
@@ -117,6 +189,14 @@ const ICONS: &[(&str, &[u8])] = &[
     (
         "icons/vlc/rail-stream.svg",
         include_bytes!("../assets/icons/vlc/rail-stream.svg"),
+    ),
+    (
+        "icons/vlc/recent.svg",
+        include_bytes!("../assets/icons/vlc/recent.svg"),
+    ),
+    (
+        "icons/vlc/resync.svg",
+        include_bytes!("../assets/icons/vlc/resync.svg"),
     ),
     (
         "icons/vlc/settings-audio.svg",
@@ -199,8 +279,24 @@ const ICONS: &[(&str, &[u8])] = &[
         include_bytes!("../assets/icons/vlc/settings-subtitles.svg"),
     ),
     (
+        "icons/vlc/settings-video-active.svg",
+        include_bytes!("../assets/icons/vlc/settings-video-active.svg"),
+    ),
+    (
         "icons/vlc/settings-video.svg",
         include_bytes!("../assets/icons/vlc/settings-video.svg"),
+    ),
+    (
+        "icons/vlc/settings-wrapper-hover.svg",
+        include_bytes!("../assets/icons/vlc/settings-wrapper-hover.svg"),
+    ),
+    (
+        "icons/vlc/settings-wrapper.svg",
+        include_bytes!("../assets/icons/vlc/settings-wrapper.svg"),
+    ),
+    (
+        "icons/vlc/shuffle.svg",
+        include_bytes!("../assets/icons/vlc/shuffle.svg"),
     ),
     (
         "icons/vlc/sidebar-search.svg",
@@ -211,8 +307,36 @@ const ICONS: &[(&str, &[u8])] = &[
         include_bytes!("../assets/icons/vlc/sidebar-sort.svg"),
     ),
     (
+        "icons/vlc/sidebar-toggle.svg",
+        include_bytes!("../assets/icons/vlc/sidebar-toggle.svg"),
+    ),
+    (
         "icons/vlc/sidebar-view.svg",
         include_bytes!("../assets/icons/vlc/sidebar-view.svg"),
+    ),
+    (
+        "icons/vlc/skip-back-15.svg",
+        include_bytes!("../assets/icons/vlc/skip-back-15.svg"),
+    ),
+    (
+        "icons/vlc/skip-forward-15.svg",
+        include_bytes!("../assets/icons/vlc/skip-forward-15.svg"),
+    ),
+    (
+        "icons/vlc/stop.svg",
+        include_bytes!("../assets/icons/vlc/stop.svg"),
+    ),
+    (
+        "icons/vlc/subtitle-file.svg",
+        include_bytes!("../assets/icons/vlc/subtitle-file.svg"),
+    ),
+    (
+        "icons/vlc/swap.svg",
+        include_bytes!("../assets/icons/vlc/swap.svg"),
+    ),
+    (
+        "icons/vlc/ui.svg",
+        include_bytes!("../assets/icons/vlc/ui.svg"),
     ),
     (
         "icons/vlc/volume.svg",

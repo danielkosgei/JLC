@@ -154,7 +154,7 @@ fn option_list(
         if is_selected {
             row = row
                 .bg(theme.settings_nav_selected)
-                .child(div().text_color(theme.accent).child("✓"));
+                .child(icon("check", px(16.), theme.accent));
         }
         list = list.child(row);
     }
@@ -179,7 +179,6 @@ fn is_tall(panel: Panel) -> bool {
 #[derive(Clone, Copy)]
 enum Mark {
     Svg(&'static str),
-    Glyph(&'static str),
 }
 
 pub fn panel(
@@ -275,13 +274,13 @@ fn queue_tabs(_theme: &Theme, active: Queue) -> Vec<Tab> {
             active == Queue::Queue,
         ),
         (
-            Mark::Glyph("⚑"),
+            Mark::Svg("bookmarks"),
             "Bookmarks",
             Panel::Queue(Queue::Bookmarks),
             active == Queue::Bookmarks,
         ),
         (
-            Mark::Glyph("⁝▸"),
+            Mark::Svg("chapters"),
             "Chapters",
             Panel::Queue(Queue::Chapters),
             active == Queue::Chapters,
@@ -336,11 +335,6 @@ fn tab_bar(theme: &Theme, tabs: Vec<Tab>, cx: &Context<PlayerView>) -> impl Into
         };
         let mark = match mark {
             Mark::Svg(name) => icon(name, px(16.), color).into_any_element(),
-            Mark::Glyph(glyph) => div()
-                .text_size(px(14.))
-                .text_color(color)
-                .child(glyph)
-                .into_any_element(),
         };
 
         let mut tab = div()
@@ -391,7 +385,11 @@ fn choice(theme: &Theme, label: &'static str, selected: bool) -> impl IntoElemen
                 .w(px(16.))
                 .text_size(px(14.))
                 .text_color(theme.accent)
-                .child(if selected { "✓" } else { "" }),
+                .child(if selected {
+                    icon("check", px(16.), theme.accent).into_any_element()
+                } else {
+                    div().into_any_element()
+                }),
         )
         .child(div().text_sm().text_color(theme.fg_secondary).child(label))
 }
@@ -408,7 +406,7 @@ fn file_row(theme: &Theme, name: &'static str, selected: bool) -> impl IntoEleme
         .px(px(24.))
         .cursor_pointer()
         .hover(|style| style.bg(theme.settings_nav_selected))
-        .child(div().w(px(16.)).text_color(theme.fg_secondary).child("▤"))
+        .child(icon("subtitle-file", px(16.), theme.fg_secondary))
         .child(
             div()
                 .flex_1()
@@ -422,10 +420,10 @@ fn file_row(theme: &Theme, name: &'static str, selected: bool) -> impl IntoEleme
                 .invisible()
                 .group_hover(name, |style| style.visible())
                 .text_color(theme.fg_secondary)
-                .child("⇆"),
+                .child(icon("swap", px(16.), theme.fg_secondary)),
         );
     if selected {
-        row = row.child(div().text_color(theme.accent).child("✓"));
+        row = row.child(icon("check", px(16.), theme.accent));
     }
     row
 }

@@ -250,7 +250,8 @@ fn remember(cx: &mut App) {
     let (Some(path), time, length) = (now.current, now.time, now.length) else {
         return;
     };
-    if time < 0 || length <= 0 {
+    // Streams aren't files, so there is nothing to resume.
+    if time < 0 || length <= 0 || !path.exists() {
         return;
     }
     progress::set(cx, &path, time, length);
@@ -263,7 +264,7 @@ fn render_image(frame: VideoFrame) -> Option<Arc<RenderImage>> {
     Some(Arc::new(RenderImage::new(vec![image::Frame::new(pixels)])))
 }
 
-/// Loads a file and starts it.
+/// Loads a file and starts it, from where it was left.
 pub fn open(cx: &mut App, path: &Path) -> Result<(), String> {
     remember(cx);
     let resume = progress::get(cx, path)
@@ -273,16 +274,39 @@ pub fn open(cx: &mut App, path: &Path) -> Result<(), String> {
         return Err("playback is unavailable".into());
     };
     let media = Media::from_path(&engine.instance, path).map_err(|err| err.to_string())?;
-    engine.player.set_media(&media);
+    start(engine, &media, path.to_owned(), resume)?;
+    cx.refresh_windows();
+    Ok(())
+}
+
+/// Starts a network stream. Streams have no saved position.
+pub fn open_location(cx: &mut App, location: &str) -> Result<(), String> {
+    remember(cx);
+    let Some(engine) = engine_mut(cx) else {
+        return Err("playback is unavailable".into());
+    };
+    let media = Media::from_location(&engine.instance, location).map_err(|err| err.to_string())?;
+    start(engine, &media, PathBuf::from(location), None)?;
+    cx.refresh_windows();
+    Ok(())
+}
+
+/// Hands media to the player and starts it. `resume` is applied once it plays.
+fn start(
+    engine: &mut Engine,
+    media: &Media,
+    current: PathBuf,
+    resume: Option<i64>,
+) -> Result<(), String> {
+    engine.player.set_media(media);
     engine.player.play().map_err(|err| err.to_string())?;
 
-    engine.now.current = Some(path.to_owned());
+    engine.now.current = Some(current);
     engine.now.state = State::Opening;
     engine.now.time = 0;
     engine.now.position = 0.0;
     engine.resume_at = resume;
     engine.last_saved = 0;
-    cx.refresh_windows();
     Ok(())
 }
 
@@ -418,10 +442,14 @@ pub fn step(cx: &mut App, delta: isize) -> bool {
         .map(|entry| entry.path.clone())
         .collect();
 
-    let next = match current.and_then(|path| files.iter().position(|file| *file == path)) {
-        Some(index) => index as isize + delta,
+    // A stream, or a file outside the media folder, has no neighbours.
+    let next = match current {
         None if delta > 0 => 0,
         None => files.len() as isize - 1,
+        Some(path) => match files.iter().position(|file| *file == path) {
+            Some(index) => index as isize + delta,
+            None => return false,
+        },
     };
     if next < 0 || next >= files.len() as isize {
         return false;

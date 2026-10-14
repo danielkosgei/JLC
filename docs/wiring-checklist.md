@@ -99,11 +99,7 @@ track handling, filters and file formats. Items that need the engine are marked
       fixed list.
 - [x] **Sort and view.** The sort menu orders the media folder by title, date and watched state; the music orders were removed until music is built. The view menu switches grid and list. Not yet checked on screen.
 - [x] **Search.** The search icon opens a search line. Typing filters the current browser list by name, ignoring case, and Escape closes it. Shortcuts are paused while typing. Only names are matched.
-- [ ] **Other places.** Music, Shows, Network and Playlists still use mock data.
-      Replace them with real sources as each one is planned.
-
-## Phase 3: Menus and dialogs
-
+- [x] **Network.** Saved streams from the Open Network Stream dialog list in the Network place and play from their addresses. Stored in the app data folder, one per line. Not yet checked on screen. Shows, Music and Playlists still use mock data; Music is next, with its own folder.
 - [ ] **Menu actions.** Map each menu item to a real action. Start with the App
       menu (quit, about, fullscreen, hide UI, grid or list, profiles), then File
       and Video. Items without a planned action are removed, not left inert.
@@ -111,7 +107,7 @@ track handling, filters and file formats. Items that need the engine are marked
       system picker.
 - [ ] **Add subtitles dialog.** Choose a subtitle file and load it onto the
       current item. **(libVLC)**
-- [ ] **Network stream dialog.** Open a URL or stream in the engine. **(libVLC)**
+- [x] **Network stream dialog.** Open a URL or stream in the engine. **(libVLC)**
 - [ ] **Playlist dialog.** Create a playlist, add the current item, and save the
       list. The Save button must work for every dialog, not only subtitles.
 - [ ] **Keyboard shortcuts dialog.** Show the bindings from the shortcut table.

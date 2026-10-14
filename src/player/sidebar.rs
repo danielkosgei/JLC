@@ -8,7 +8,7 @@ use super::{
 use crate::dialog::{self, Dialog};
 use std::path::PathBuf;
 
-use crate::{media, theme::Theme};
+use crate::{engine, media, streams, theme::Theme};
 
 const RAIL_WIDTH: Pixels = px(50.);
 const PANEL_WIDTH: Pixels = px(377.);
@@ -350,12 +350,13 @@ fn content(theme: &Theme, current: Place, cx: &Context<PlayerView>) -> AnyElemen
             music_row(theme, "black bird - juxtopposed"),
         ])
         .into_any_element(),
-        Place::Network => list(vec![
-            network_add_row(theme, cx),
-            leading_row(theme, "Podcasts", "rail-stream"),
-            leading_row(theme, "Radio", "rail-stream"),
-        ])
-        .into_any_element(),
+        Place::Network => {
+            let mut rows = vec![network_add_row(theme, cx)];
+            for url in streams::list(cx) {
+                rows.push(stream_row(theme, cx, url));
+            }
+            list(rows).into_any_element()
+        }
         Place::Playlists => list(vec![
             list_row(
                 theme,
@@ -385,6 +386,25 @@ fn menu_button(glyph: impl IntoElement, kind: Kind, cx: &Context<PlayerView>) ->
             cx.notify();
         }),
     )
+}
+
+/// A saved network stream. Pressing it plays the stream.
+fn stream_row(theme: &Theme, cx: &Context<PlayerView>, url: String) -> AnyElement {
+    list_row(
+        theme,
+        url.clone(),
+        icon("rail-stream", px(24.), theme.fg_secondary),
+        theme.fg_primary,
+    )
+    .cursor_pointer()
+    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+        if engine::open_location(cx, &url).is_ok() {
+            this.browse = false;
+            this.loaded = true;
+        }
+        cx.notify();
+    }))
+    .into_any_element()
 }
 
 /// The network list's add row, which opens the network stream dialog.

@@ -134,6 +134,26 @@ impl Media {
     }
 }
 
+impl Media {
+    /// Creates media for a URL or another location libVLC can open.
+    pub fn from_location(instance: &Instance, location: &str) -> Result<Self> {
+        let text = CString::new(location).map_err(|_| Error::Path(PathBuf::from(location)))?;
+
+        // SAFETY: both pointers are valid for the call.
+        let ptr = unsafe {
+            instance
+                .0
+                .lib
+                .libvlc_media_new_location(instance.0.ptr.as_ptr(), text.as_ptr())
+        };
+        let ptr = NonNull::new(ptr).ok_or_else(|| Error::Path(PathBuf::from(location)))?;
+        Ok(Self {
+            instance: instance.clone(),
+            ptr,
+        })
+    }
+}
+
 impl Drop for Media {
     fn drop(&mut self) {
         // SAFETY: the pointer came from libvlc_media_new_path and is released once.

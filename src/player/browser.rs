@@ -9,7 +9,7 @@ use gpui::{prelude::*, *};
 use std::{cmp::Ordering, path::PathBuf};
 
 use super::{PlayerView, icon::icon, sidebar::Place};
-use crate::{engine, media, progress, theme::Theme};
+use crate::{engine, media, progress, streams, theme::Theme};
 
 /// One thing in a browser list.
 #[derive(Clone)]
@@ -20,6 +20,8 @@ enum Item {
     Episode(SharedString, Option<f32>, bool),
     /// A music track.
     Track(SharedString),
+    /// A network stream, opened by its address.
+    Stream(SharedString, String),
     /// A folder inside the media folder, opened by its path.
     MediaFolder(SharedString, PathBuf),
     /// A video inside the media folder, played from its path. It has its
@@ -83,7 +85,10 @@ fn items(
             Item::Track("moonlight - juxtopposed".into()),
             Item::Track("black bird - juxtopposed".into()),
         ],
-        Place::Network => vec![Item::Folder("Podcasts".into(), None), Item::Folder("Radio".into(), None)],
+        Place::Network => streams::list(cx)
+            .into_iter()
+            .map(|url| Item::Stream(url.clone().into(), url))
+            .collect(),
         Place::Playlists => vec![
             Item::Folder("Cool Songs".into(), None),
             Item::Folder("Anime to Watch".into(), None),
@@ -287,6 +292,12 @@ fn press(
                 }
             }
             Item::MediaFolder(_, path) => this.open_folder(path.clone()),
+            Item::Stream(_, url) => {
+                if engine::open_location(cx, url).is_ok() {
+                    this.browse = false;
+                    this.loaded = true;
+                }
+            }
             Item::Folder(_, Some(place)) => this.sidebar.push(*place),
             _ => {}
         }
@@ -299,6 +310,7 @@ fn parts(item: Item) -> (SharedString, Option<f32>, bool) {
     match item {
         Item::Folder(name, _) => (name, None, false),
         Item::MediaFolder(name, _) => (name, None, false),
+        Item::Stream(name, _) => (name, None, false),
         Item::MediaFile(name, _, fraction, watched) => (name, fraction, watched),
         Item::Episode(name, progress, watched) => (name, progress, watched),
         Item::Track(name) => (name, None, false),
@@ -330,6 +342,9 @@ fn card(theme: &Theme, item: Item, cx: &Context<PlayerView>) -> impl IntoElement
         }
         Item::Track(_) => {
             thumb = thumb.child(icon("rail-music", px(48.), theme.fg_secondary));
+        }
+        Item::Stream(..) => {
+            thumb = thumb.child(icon("rail-stream", px(48.), theme.fg_secondary));
         }
         Item::Episode(..) | Item::MediaFile(..) => {}
     }

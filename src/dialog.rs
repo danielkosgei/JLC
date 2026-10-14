@@ -8,6 +8,7 @@ use gpui::{prelude::*, *};
 
 use crate::{
     player::icon::icon,
+    streams,
     theme::{ActiveTheme, Theme},
 };
 
@@ -62,13 +63,18 @@ pub fn open(cx: &mut App, dialog: Dialog) {
         ..Default::default()
     };
 
-    cx.open_window(options, |_, cx| {
-        cx.new(|_| DialogView {
+    cx.open_window(options, |window, cx| {
+        let view = cx.new(|cx| DialogView {
             dialog,
             origin: 0,
             target: 1,
             open: None,
-        })
+            url: String::new(),
+            focus: cx.focus_handle(),
+        });
+        // The network dialog takes typing as soon as it opens.
+        window.focus(&view.read(cx).focus.clone());
+        view
     })
     .expect("failed to open dialog");
 }
@@ -80,6 +86,10 @@ pub struct DialogView {
     target: usize,
     /// The dropdown whose list is open, if any.
     open: Option<Choice>,
+    /// The address typed into the network dialog.
+    url: String,
+    /// Takes the typing in the network dialog.
+    focus: FocusHandle,
 }
 
 /// The dropdowns on the Add Subtitles dialog.
@@ -92,6 +102,42 @@ pub enum Choice {
 const ORIGINS: &[&str] = &["From Computer", "From OpenSubtitles", "From Link ..."];
 const TARGETS: &[&str] = &["To This File", "To This Folder", "To This Playlist"];
 
+impl DialogView {
+    /// Types into the network dialog. Enter saves, and Escape closes the window.
+    fn on_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if !matches!(self.dialog, Dialog::Network) {
+            return;
+        }
+        let modifiers = event.keystroke.modifiers;
+        if modifiers.control || modifiers.alt || modifiers.platform {
+            return;
+        }
+        match event.keystroke.key.as_str() {
+            "enter" => self.save(window, cx),
+            "escape" => window.remove_window(),
+            "backspace" => {
+                self.url.pop();
+                cx.notify();
+            }
+            _ => {
+                if let Some(text) = event.keystroke.key_char.as_deref() {
+                    self.url.push_str(text);
+                    cx.notify();
+                }
+            }
+        }
+    }
+
+    /// Saves the typed stream and closes the dialog, if there is one.
+    fn save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let url = self.url.trim();
+        if matches!(self.dialog, Dialog::Network) && !url.is_empty() {
+            streams::add(cx, url.to_owned());
+            window.remove_window();
+        }
+    }
+}
+
 impl Render for DialogView {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
@@ -103,6 +149,8 @@ impl Render for DialogView {
             .size_full()
             .bg(theme.sidebar_background)
             .text_color(theme.fg_primary)
+            .track_focus(&self.focus)
+            .on_key_down(cx.listener(Self::on_key))
             .child(header(theme, dialog.title()))
             .child(
                 div()
@@ -114,7 +162,7 @@ impl Render for DialogView {
                     .py(px(16.))
                     .child(body(theme, dialog, self, cx)),
             )
-            .child(footer(theme, dialog.saves()))
+            .child(footer(theme, dialog, self, cx))
     }
 }
 
@@ -137,7 +185,13 @@ fn header(theme: &Theme, title: &'static str) -> impl IntoElement {
         )
 }
 
-fn footer(theme: &Theme, saves: bool) -> impl IntoElement {
+fn footer(
+    theme: &Theme,
+    dialog: Dialog,
+    view: &DialogView,
+    cx: &Context<DialogView>,
+) -> impl IntoElement {
+    let saves = dialog.saves() || (matches!(dialog, Dialog::Network) && !view.url.trim().is_empty());
     let save_background = if saves {
         theme.seek_played
     } else {
@@ -182,6 +236,9 @@ fn footer(theme: &Theme, saves: bool) -> impl IntoElement {
                 .h(px(32.))
                 .rounded(px(6.))
                 .bg(save_background)
+                .id("dialog-save")
+                .cursor_pointer()
+                .on_click(cx.listener(|this, _: &ClickEvent, window, cx| this.save(window, cx)))
                 .text_sm()
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(save_text)
@@ -193,7 +250,7 @@ fn body(theme: &Theme, dialog: Dialog, view: &DialogView, cx: &Context<DialogVie
     match dialog {
         Dialog::AddSubtitles => add_subtitles(theme, view, cx).into_any_element(),
         Dialog::Keyboard => keyboard(theme).into_any_element(),
-        Dialog::Network => network(theme).into_any_element(),
+        Dialog::Network => network(theme, view).into_any_element(),
         Dialog::Playlist => playlist(theme).into_any_element(),
     }
 }
@@ -532,7 +589,7 @@ fn section_heading(theme: &Theme, title: &'static str) -> impl IntoElement {
         .child(title)
 }
 
-fn network(theme: &Theme) -> impl IntoElement {
+fn network(theme: &Theme, view: &DialogView) -> impl IntoElement {
     div()
         .flex()
         .flex_col()
@@ -552,8 +609,16 @@ fn network(theme: &Theme) -> impl IntoElement {
                 .border_color(theme.rail_background)
                 .bg(theme.seek_track)
                 .text_sm()
-                .text_color(theme.fg_disabled)
-                .child("e.g., https://www.example.com/stream.avi"),
+                .text_color(if view.url.is_empty() {
+                    theme.fg_disabled
+                } else {
+                    theme.fg_bright
+                })
+                .child(if view.url.is_empty() {
+                    "e.g., https://www.example.com/stream.avi".to_string()
+                } else {
+                    view.url.clone()
+                }),
         )
         .child(div().h(px(1.)).w_full().bg(theme.divider))
         .child(section(

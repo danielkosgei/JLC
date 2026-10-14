@@ -10,6 +10,7 @@ mod player;
 mod prefs;
 mod progress;
 mod settings;
+mod streams;
 mod theme;
 mod window_frame;
 mod workspace;
@@ -28,6 +29,7 @@ fn main() {
             theme::init(cx);
             media::init(cx);
             progress::init(cx);
+            streams::init(cx);
             if let Err(reason) = engine::init(cx) {
                 // Shown as a message in the window once the UI for it is designed.
                 eprintln!("{APP_NAME}: playback is unavailable: {reason}");

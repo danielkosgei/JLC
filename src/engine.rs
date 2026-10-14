@@ -643,6 +643,17 @@ pub fn delay_bounds(cx: &App, subtitles: bool) -> Option<BandBounds> {
         .cloned()
 }
 
+/// Puts every Essential adjustment back to its neutral value.
+pub fn reset_adjustments(cx: &mut App) {
+    let Some(engine) = engine_mut(cx) else {
+        return;
+    };
+    for adjust in libvlc::ADJUSTMENTS {
+        engine.player.set_adjust(adjust, adjust.default_value());
+    }
+    cx.refresh_windows();
+}
+
 /// Loads a subtitle file for the current file and shows it.
 pub fn add_subtitle(cx: &mut App, path: &Path) -> Result<(), String> {
     let Some(engine) = engine_mut(cx) else {

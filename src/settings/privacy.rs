@@ -78,7 +78,14 @@ fn history(
         .child(row_with_info(
             theme,
             "Clear history now",
-            action_button(theme, "Clear"),
+            div()
+                .id("clear-history")
+                .cursor_pointer()
+                .on_click(cx.listener(|_, _: &ClickEvent, _, cx| {
+                    crate::progress::clear(cx);
+                    cx.notify();
+                }))
+                .child(action_button(theme, "Clear")),
         ))
 }
 

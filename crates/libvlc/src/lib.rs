@@ -610,6 +610,14 @@ impl Adjust {
         }
     }
 
+    /// The value that leaves the picture unchanged.
+    pub fn default_value(self) -> f32 {
+        match self {
+            Adjust::Hue => 0.0,
+            Adjust::Brightness | Adjust::Contrast | Adjust::Saturation | Adjust::Gamma => 1.0,
+        }
+    }
+
     fn option(self) -> u32 {
         match self {
             Adjust::Hue => sys::libvlc_adjust_Hue as u32,

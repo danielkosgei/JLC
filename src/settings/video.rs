@@ -60,7 +60,7 @@ pub fn page(
         .gap(px(20.))
         .w_full()
         .child(output(theme, settings, cx))
-        .child(picture(theme))
+        .child(picture(theme, cx))
         .child(deinterlacing(theme))
         .child(framing(theme, settings, cx))
         .child(snapshots(theme, settings, cx))
@@ -134,14 +134,25 @@ fn output(
 
 /// The picture sliders and the reset button. Labels sit to the left of each
 /// slider, with no info icons.
-fn picture(theme: &Theme) -> impl IntoElement {
+fn picture(theme: &Theme, cx: &Context<SettingsWindow>) -> impl IntoElement {
     section(theme, "Picture")
         .child(row(theme, "Hue", slider(theme, 0.5, &[])))
         .child(row(theme, "Brightness", slider(theme, 0.5, &[])))
         .child(row(theme, "Contrast", slider(theme, 0.5, &[])))
         .child(row(theme, "Saturation", slider(theme, 0.33, &[])))
         .child(row(theme, "Gamma", slider(theme, 0.09, &[])))
-        .child(row(theme, "Reset picture", action_button(theme, "Reset")))
+        .child(row(
+            theme,
+            "Reset picture",
+            div()
+                .id("reset-picture")
+                .cursor_pointer()
+                .on_click(cx.listener(|_, _: &ClickEvent, _, cx| {
+                    crate::engine::reset_adjustments(cx);
+                    cx.notify();
+                }))
+                .child(action_button(theme, "Reset")),
+        ))
 }
 
 fn deinterlacing(theme: &Theme) -> impl IntoElement {

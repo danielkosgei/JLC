@@ -132,9 +132,7 @@ track handling, filters and file formats. Items that need the engine are marked
 - [ ] **Dropdown option lists.** Most dropdowns have no options yet. The design
       exports don't include them, so they need exporting before wiring.
 - [x] **Browse buttons (partly).** Video, Save to, opens the folder picker and saves the snapshot folder in the prefs; Shift+S saves there. The Recording folder waits for recording, and the General log file and Interface skin file are not part of this player, so they will be removed. The Library page has no media folder field, so the media folder is changed from the App menu. Not yet checked on screen.
-- [ ] **Reset, Clear and Add buttons.** Reset restores defaults for its page,
-      Clear removes the privacy history, and Add adds to the network or
-      extensions list.
+- [x] **Reset, Clear and Add buttons (partly).** Clear history now forgets every video's progress. Reset picture puts the Essential adjustments back to neutral. The Video page sliders are still mock, so they don't move with it. Reset shortcuts and Add extension wait for those features and will be removed or wired later. Not yet checked on screen.
 - [ ] **Save and close.** Settings apply as they change, so Save is removed or
       becomes a confirmation only if the design needs it.
 

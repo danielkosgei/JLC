@@ -93,6 +93,14 @@ pub fn recent(cx: &App) -> Vec<(PathBuf, Mark)> {
     marks
 }
 
+/// Forgets every video's progress, and saves the empty file.
+pub fn clear(cx: &mut App) {
+    if let Some(file) = file() {
+        let _ = std::fs::write(file, "");
+    }
+    cx.set_global(Progress::default());
+}
+
 /// Records where a video was left, and saves the file.
 pub fn set(cx: &mut App, path: &Path, time: i64, length: i64) {
     let updated = SystemTime::now()

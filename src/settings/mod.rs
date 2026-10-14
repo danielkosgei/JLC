@@ -2,6 +2,7 @@
 //! Redesign file. Only the General page is built so far.
 
 mod general;
+mod interface;
 mod nav;
 mod widgets;
 
@@ -12,6 +13,7 @@ use crate::{
     theme::{ActiveTheme, Theme},
 };
 use general::GeneralSettings;
+use interface::InterfaceSettings;
 
 const WINDOW_SIZE: Size<Pixels> = size(px(1048.), px(865.));
 const HEADER_HEIGHT: Pixels = px(50.);
@@ -57,6 +59,7 @@ pub enum Category {
 pub struct SettingsWindow {
     category: Category,
     general: GeneralSettings,
+    interface: InterfaceSettings,
 }
 
 impl Default for SettingsWindow {
@@ -64,6 +67,7 @@ impl Default for SettingsWindow {
         Self {
             category: Category::General,
             general: GeneralSettings::default(),
+            interface: InterfaceSettings::default(),
         }
     }
 }
@@ -74,6 +78,7 @@ impl Render for SettingsWindow {
 
         let page = match self.category {
             Category::General => general::page(theme, &self.general, cx).into_any_element(),
+            Category::Interface => interface::page(theme, &self.interface, cx).into_any_element(),
             // Other categories are not built yet.
             _ => div().into_any_element(),
         };
@@ -84,7 +89,7 @@ impl Render for SettingsWindow {
             .size_full()
             .bg(theme.sidebar_background)
             .text_color(theme.fg_primary)
-            .child(header(theme))
+            .child(header(theme, title(self.category)))
             .child(
                 div()
                     .flex()
@@ -107,7 +112,7 @@ impl Render for SettingsWindow {
     }
 }
 
-fn header(theme: &Theme) -> impl IntoElement {
+fn header(theme: &Theme, title: &'static str) -> impl IntoElement {
     div()
         .flex()
         .items_center()
@@ -125,7 +130,7 @@ fn header(theme: &Theme) -> impl IntoElement {
                 .px(px(32.))
                 .text_size(px(16.))
                 .text_color(theme.fg_primary)
-                .child("Global Settings"),
+                .child(title),
         )
         .child(
             div()
@@ -139,6 +144,13 @@ fn header(theme: &Theme) -> impl IntoElement {
                 .hover(|style| style.bg(theme.hover))
                 .child(icon("settings-close", px(24.), theme.fg_secondary)),
         )
+}
+
+fn title(category: Category) -> &'static str {
+    match category {
+        Category::Interface => "Interface Settings",
+        _ => "Global Settings",
+    }
 }
 
 fn search_field(theme: &Theme) -> impl IntoElement {

@@ -151,6 +151,10 @@ const ICONS: &[(&str, &[u8])] = &[
         include_bytes!("../assets/icons/vlc/settings-info.svg"),
     ),
     (
+        "icons/vlc/settings-interface-active.svg",
+        include_bytes!("../assets/icons/vlc/settings-interface-active.svg"),
+    ),
+    (
         "icons/vlc/settings-interface.svg",
         include_bytes!("../assets/icons/vlc/settings-interface.svg"),
     ),

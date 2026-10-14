@@ -80,10 +80,11 @@ fn category_item(
     cx: &Context<SettingsWindow>,
 ) -> impl IntoElement {
     let (label, icon_name) = category_info(category);
-    let color = if selected {
-        theme.fg_bright
-    } else {
-        theme.fg_secondary
+    // The Interface icon turns orange when selected, as in the design.
+    let (icon_name, color) = match (selected, category) {
+        (true, Category::Interface) => ("settings-interface-active", theme.accent),
+        (true, _) => (icon_name, theme.fg_bright),
+        (false, _) => (icon_name, theme.fg_secondary),
     };
 
     let mut item = div()

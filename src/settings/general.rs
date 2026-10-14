@@ -137,7 +137,7 @@ fn diagnostics(
         ))
 }
 
-fn advanced_options(theme: &Theme) -> impl IntoElement {
+pub fn advanced_options(theme: &Theme) -> impl IntoElement {
     div()
         .flex()
         .items_center()

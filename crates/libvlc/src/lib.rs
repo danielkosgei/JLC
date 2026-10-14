@@ -555,6 +555,76 @@ impl Player {
     }
 }
 
+/// A picture adjustment libVLC applies to the video.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Adjust {
+    Hue,
+    Brightness,
+    Contrast,
+    Saturation,
+    Gamma,
+}
+
+/// The adjustments the Essential section shows, in its order.
+pub const ADJUSTMENTS: [Adjust; 5] = [
+    Adjust::Hue,
+    Adjust::Brightness,
+    Adjust::Contrast,
+    Adjust::Saturation,
+    Adjust::Gamma,
+];
+
+impl Adjust {
+    /// The smallest and largest value libVLC accepts.
+    pub fn range(self) -> (f32, f32) {
+        match self {
+            Adjust::Hue => (-180.0, 180.0),
+            Adjust::Brightness => (0.0, 2.0),
+            Adjust::Contrast => (0.0, 2.0),
+            Adjust::Saturation => (0.0, 3.0),
+            Adjust::Gamma => (0.0, 10.0),
+        }
+    }
+
+    fn option(self) -> u32 {
+        match self {
+            Adjust::Hue => sys::libvlc_adjust_Hue as u32,
+            Adjust::Brightness => sys::libvlc_adjust_Brightness as u32,
+            Adjust::Contrast => sys::libvlc_adjust_Contrast as u32,
+            Adjust::Saturation => sys::libvlc_adjust_Saturation as u32,
+            Adjust::Gamma => sys::libvlc_adjust_Gamma as u32,
+        }
+    }
+}
+
+impl Player {
+    /// Turns on the video adjustments. libVLC ignores them until this is set.
+    pub fn enable_adjust(&self) {
+        // SAFETY: the player pointer is alive.
+        unsafe {
+            self.lib().libvlc_video_set_adjust_int(
+                self.ptr.as_ptr(),
+                sys::libvlc_adjust_Enable as u32,
+                1,
+            )
+        };
+    }
+
+    /// The current value of an adjustment.
+    pub fn adjust(&self, adjust: Adjust) -> f32 {
+        // SAFETY: the player pointer is alive.
+        unsafe { self.lib().libvlc_video_get_adjust_float(self.ptr.as_ptr(), adjust.option()) }
+    }
+
+    pub fn set_adjust(&self, adjust: Adjust, value: f32) {
+        // SAFETY: the player pointer is alive.
+        unsafe {
+            self.lib()
+                .libvlc_video_set_adjust_float(self.ptr.as_ptr(), adjust.option(), value)
+        };
+    }
+}
+
 /// A libVLC equalizer: a preamp and the gain of each band, in decibels. A
 /// player applies it once it is given to `Player::set_equalizer`, and it must
 /// be given again after each change.

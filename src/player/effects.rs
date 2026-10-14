@@ -76,6 +76,66 @@ fn slider_row(
         .child(bar(theme, fraction))
 }
 
+/// An Essential slider that sets its video adjustment when pressed or dragged.
+fn adjust_row(
+    theme: &Theme,
+    cx: &Context<PlayerView>,
+    index: usize,
+    label: &'static str,
+) -> impl IntoElement {
+    let fraction = engine::adjustment(cx, index);
+    let bounds = engine::adjust_bounds(cx, index).unwrap_or_default();
+    let measured = Rc::clone(&bounds);
+    let pressed = Rc::clone(&bounds);
+    let dragged = Rc::clone(&bounds);
+
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(6.))
+        .px(px(14.))
+        .py(px(8.))
+        .child(div().text_sm().text_color(theme.fg_tertiary).child(label))
+        .child(
+            div()
+                .relative()
+                .w_full()
+                .cursor_pointer()
+                // Records the slider's bounds each frame, for the handlers.
+                .child(
+                    canvas(
+                        move |bounds, _, _| measured.set(Some(bounds)),
+                        |_, _, _, _| {},
+                    )
+                    .absolute()
+                    .size_full(),
+                )
+                .child(bar(theme, fraction))
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |_, event: &MouseDownEvent, _, cx| {
+                        if let Some(bounds) = pressed.get() {
+                            engine::set_adjustment(cx, index, fraction_at(event.position.x, bounds));
+                            cx.notify();
+                        }
+                    }),
+                )
+                .on_mouse_move(cx.listener(move |_, event: &MouseMoveEvent, _, cx| {
+                    if event.pressed_button == Some(MouseButton::Left)
+                        && let Some(bounds) = dragged.get()
+                    {
+                        engine::set_adjustment(cx, index, fraction_at(event.position.x, bounds));
+                        cx.notify();
+                    }
+                })),
+        )
+}
+
+/// The position along a slider for a pointer x, from 0.0 to 1.0.
+fn fraction_at(x: Pixels, bounds: Bounds<Pixels>) -> f32 {
+    ((x - bounds.left()) / bounds.size.width).clamp(0.0, 1.0)
+}
+
 /// The heading of an expanded section, with a chevron to collapse it.
 fn collapse_header(
     theme: &Theme,
@@ -106,11 +166,11 @@ pub fn essential(theme: &Theme, cx: &Context<PlayerView>) -> impl IntoElement {
         .flex()
         .flex_col()
         .child(collapse_header(theme, "Collapse Settings", cx))
-        .child(slider_row(theme, "Hue", "", 0.5))
-        .child(slider_row(theme, "Brightness", "", 0.5))
-        .child(slider_row(theme, "Contrast", "", 0.5))
-        .child(slider_row(theme, "Saturation", "", 0.33))
-        .child(slider_row(theme, "Gamma", "", 0.1))
+        .child(adjust_row(theme, cx, 0, "Hue"))
+        .child(adjust_row(theme, cx, 1, "Brightness"))
+        .child(adjust_row(theme, cx, 2, "Contrast"))
+        .child(adjust_row(theme, cx, 3, "Saturation"))
+        .child(adjust_row(theme, cx, 4, "Gamma"))
         .child(slider_row(theme, "Sharpen Sigma", "", 0.0))
         .child(slider_row(theme, "Banding Removal Radius", "", 0.5))
         .child(slider_row(theme, "Film Grain Variance", "", 0.2))

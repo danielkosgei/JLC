@@ -60,6 +60,8 @@ pub struct Engine {
     band_hz: Vec<f32>,
     /// Where each slider was last painted: the preamp, then each band.
     band_bounds: Vec<BandBounds>,
+    /// Where each Essential slider was last painted, in the order of `ADJUSTMENTS`.
+    adjust_bounds: Vec<BandBounds>,
 }
 
 /// Where an equalizer slider was last painted, for turning a pointer position
@@ -148,6 +150,10 @@ pub fn init(cx: &mut App) -> Result<(), String> {
     let band_bounds = (0..=band_hz.len())
         .map(|_| Rc::new(Cell::new(None)))
         .collect();
+    player.enable_adjust();
+    let adjust_bounds = (0..libvlc::ADJUSTMENTS.len())
+        .map(|_| Rc::new(Cell::new(None)))
+        .collect();
 
     cx.set_global(Engine {
         instance,
@@ -161,6 +167,7 @@ pub fn init(cx: &mut App) -> Result<(), String> {
         equalizer,
         band_hz,
         band_bounds,
+        adjust_bounds,
     });
     Ok(())
 }
@@ -569,6 +576,34 @@ fn frequency_label(hz: f32) -> String {
     } else {
         format!("{} Hz", hz.round())
     }
+}
+
+/// An Essential slider's position, from 0.0 to 1.0 across its range.
+pub fn adjustment(cx: &App, index: usize) -> f32 {
+    let Some(engine) = cx.try_global::<Engine>() else {
+        return 0.0;
+    };
+    let adjust = libvlc::ADJUSTMENTS[index];
+    let (low, high) = adjust.range();
+    ((engine.player.adjust(adjust) - low) / (high - low)).clamp(0.0, 1.0)
+}
+
+/// Where Essential slider `index` was last painted.
+pub fn adjust_bounds(cx: &App, index: usize) -> Option<BandBounds> {
+    cx.try_global::<Engine>()?.adjust_bounds.get(index).cloned()
+}
+
+/// Sets an Essential slider to a position from 0.0 to 1.0 across its range.
+pub fn set_adjustment(cx: &mut App, index: usize, fraction: f32) {
+    let Some(engine) = engine_mut(cx) else {
+        return;
+    };
+    let adjust = libvlc::ADJUSTMENTS[index];
+    let (low, high) = adjust.range();
+    engine
+        .player
+        .set_adjust(adjust, low + (high - low) * fraction.clamp(0.0, 1.0));
+    cx.refresh_windows();
 }
 
 /// Loads a subtitle file for the current file and shows it.

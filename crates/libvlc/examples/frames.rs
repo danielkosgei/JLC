@@ -8,9 +8,10 @@ use libvlc::{Event, Instance, Media, Player};
 
 fn main() {
     let file = std::env::args().nth(1).expect("usage: frames <video file>");
-    let dll = r"C:\Program Files\VideoLAN\VLC\libvlc.dll";
+    let dll = std::env::var("LIBVLC_DLL")
+        .unwrap_or_else(|_| r"C:\Program Files\VideoLAN\VLC\libvlc.dll".into());
 
-    let lib = libvlc::load(Path::new(dll)).expect("load libvlc");
+    let lib = libvlc::load(Path::new(&dll)).expect("load libvlc");
     let instance = Instance::new(&lib, &["--avcodec-hw=none"]).expect("create instance");
     let player = Player::new(&instance).expect("create player");
     let media = Media::from_path(&instance, Path::new(&file)).expect("open media");

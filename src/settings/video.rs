@@ -1,0 +1,239 @@
+//! The Video page of the settings window.
+
+use gpui::{prelude::*, *};
+
+use super::{SettingsWindow, general::advanced_options, slider::slider, widgets::*};
+use crate::theme::Theme;
+
+/// The ON/OFF switches on this page. The discriminant is the index into
+/// [`VideoSettings::switches`].
+#[derive(Clone, Copy)]
+pub enum Switch {
+    EnableVideo,
+    StartFullscreen,
+    StopScreensaver,
+    Wallpaper,
+    ScaleToWindow,
+    NumberSequentially,
+    PreviewAfterCapture,
+}
+
+pub struct VideoSettings {
+    switches: [bool; 7],
+}
+
+impl VideoSettings {
+    fn is_on(&self, switch: Switch) -> bool {
+        self.switches[switch as usize]
+    }
+
+    pub fn flip(&mut self, switch: Switch) {
+        let value = &mut self.switches[switch as usize];
+        *value = !*value;
+    }
+}
+
+impl Default for VideoSettings {
+    fn default() -> Self {
+        Self {
+            switches: [
+                true,  // EnableVideo
+                false, // StartFullscreen
+                true,  // StopScreensaver
+                false, // Wallpaper
+                true,  // ScaleToWindow
+                true,  // NumberSequentially
+                true,  // PreviewAfterCapture
+            ],
+        }
+    }
+}
+
+pub fn page(
+    theme: &Theme,
+    settings: &VideoSettings,
+    cx: &Context<SettingsWindow>,
+) -> impl IntoElement {
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(20.))
+        .w_full()
+        .child(output(theme, settings, cx))
+        .child(picture(theme))
+        .child(deinterlacing(theme))
+        .child(framing(theme, settings, cx))
+        .child(snapshots(theme, settings, cx))
+        .child(advanced_options(theme))
+}
+
+/// A toggle wired to flip `which` on the settings window.
+fn switch(
+    theme: &Theme,
+    settings: &VideoSettings,
+    cx: &Context<SettingsWindow>,
+    id: &'static str,
+    which: Switch,
+) -> impl IntoElement {
+    toggle(
+        theme,
+        id,
+        settings.is_on(which),
+        cx.listener(move |this, _, _, cx| {
+            this.video.flip(which);
+            cx.notify();
+        }),
+    )
+}
+
+fn output(
+    theme: &Theme,
+    settings: &VideoSettings,
+    cx: &Context<SettingsWindow>,
+) -> impl IntoElement {
+    section(theme, "Output")
+        .child(row_with_info(
+            theme,
+            "Enable video",
+            switch(
+                theme,
+                settings,
+                cx,
+                "switch-enable-video",
+                Switch::EnableVideo,
+            ),
+        ))
+        .child(row_with_info(
+            theme,
+            "Start videos in fullscreen",
+            switch(
+                theme,
+                settings,
+                cx,
+                "switch-start-fullscreen",
+                Switch::StartFullscreen,
+            ),
+        ))
+        .child(row_with_info(
+            theme,
+            "Stop the screensaver during playback",
+            switch(
+                theme,
+                settings,
+                cx,
+                "switch-stop-screensaver",
+                Switch::StopScreensaver,
+            ),
+        ))
+        .child(row_with_info(
+            theme,
+            "Play video as desktop wallpaper",
+            switch(theme, settings, cx, "switch-wallpaper", Switch::Wallpaper),
+        ))
+}
+
+/// The picture sliders and the reset button. Labels sit to the left of each
+/// slider, with no info icons.
+fn picture(theme: &Theme) -> impl IntoElement {
+    section(theme, "Picture")
+        .child(row(theme, "Hue", slider(theme, 0.5, &[])))
+        .child(row(theme, "Brightness", slider(theme, 0.5, &[])))
+        .child(row(theme, "Contrast", slider(theme, 0.5, &[])))
+        .child(row(theme, "Saturation", slider(theme, 0.33, &[])))
+        .child(row(theme, "Gamma", slider(theme, 0.09, &[])))
+        .child(row(theme, "Reset picture", action_button(theme, "Reset")))
+}
+
+fn deinterlacing(theme: &Theme) -> impl IntoElement {
+    section(theme, "Deinterlacing")
+        .child(row_with_info(
+            theme,
+            "Deinterlacing",
+            dropdown(theme, "Automatic"),
+        ))
+        .child(row_with_info(theme, "Method", dropdown(theme, "Automatic")))
+}
+
+fn framing(
+    theme: &Theme,
+    settings: &VideoSettings,
+    cx: &Context<SettingsWindow>,
+) -> impl IntoElement {
+    section(theme, "Framing")
+        .child(row_with_info(
+            theme,
+            "Aspect ratio",
+            dropdown(theme, "Automatic"),
+        ))
+        .child(row_with_info(theme, "Crop", dropdown(theme, "None")))
+        .child(row_with_info(
+            theme,
+            "Scale video to the window",
+            switch(
+                theme,
+                settings,
+                cx,
+                "switch-scale-to-window",
+                Switch::ScaleToWindow,
+            ),
+        ))
+        .child(row_with_info(theme, "Zoom", dropdown(theme, "Fit")))
+        .child(row_with_info(
+            theme,
+            "Position in the window",
+            dropdown(theme, "Center"),
+        ))
+}
+
+fn snapshots(
+    theme: &Theme,
+    settings: &VideoSettings,
+    cx: &Context<SettingsWindow>,
+) -> impl IntoElement {
+    section(theme, "Snapshots")
+        .child(row_with_info(
+            theme,
+            "Save to",
+            div()
+                .flex()
+                .items_center()
+                .justify_end()
+                .gap(px(10.))
+                .w(px(320.))
+                .child(text_field(theme))
+                .child(browse_button(theme)),
+        ))
+        .child(row_with_info(
+            theme,
+            "File name prefix",
+            value_field(theme, "1"),
+        ))
+        .child(row_with_info(theme, "Format", dropdown(theme, "PNG")))
+        .child(row_with_info(
+            theme,
+            "Size",
+            dropdown(theme, "Same as video"),
+        ))
+        .child(row_with_info(
+            theme,
+            "Number files sequentially",
+            switch(
+                theme,
+                settings,
+                cx,
+                "switch-number-sequentially",
+                Switch::NumberSequentially,
+            ),
+        ))
+        .child(row_with_info(
+            theme,
+            "Show a preview after capture",
+            switch(
+                theme,
+                settings,
+                cx,
+                "switch-preview-capture",
+                Switch::PreviewAfterCapture,
+            ),
+        ))
+}

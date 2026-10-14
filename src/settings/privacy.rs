@@ -78,7 +78,7 @@ fn history(
         .child(row_with_info(
             theme,
             "Clear history now",
-            clear_button(theme),
+            action_button(theme, "Clear"),
         ))
 }
 
@@ -132,20 +132,4 @@ fn wide_field(theme: &Theme) -> impl IntoElement {
         .border_2()
         .border_color(theme.rail_background)
         .bg(theme.seek_track)
-}
-
-/// Clears the history. It does nothing yet.
-fn clear_button(theme: &Theme) -> impl IntoElement {
-    div()
-        .flex()
-        .items_center()
-        .justify_center()
-        .w(px(100.))
-        .h(px(32.))
-        .rounded(px(6.))
-        .bg(theme.settings_option)
-        .text_sm()
-        .font_weight(FontWeight::SEMIBOLD)
-        .text_color(theme.fg_secondary)
-        .child("Clear")
 }

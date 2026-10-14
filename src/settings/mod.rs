@@ -7,6 +7,7 @@ mod nav;
 mod playback;
 mod privacy;
 mod slider;
+mod video;
 mod widgets;
 
 use gpui::{prelude::*, *};
@@ -19,6 +20,7 @@ use general::GeneralSettings;
 use interface::InterfaceSettings;
 use playback::PlaybackSettings;
 use privacy::PrivacySettings;
+use video::VideoSettings;
 
 const WINDOW_SIZE: Size<Pixels> = size(px(1048.), px(865.));
 const HEADER_HEIGHT: Pixels = px(50.);
@@ -67,6 +69,7 @@ pub struct SettingsWindow {
     interface: InterfaceSettings,
     privacy: PrivacySettings,
     playback: PlaybackSettings,
+    video: VideoSettings,
 }
 
 impl Default for SettingsWindow {
@@ -77,6 +80,7 @@ impl Default for SettingsWindow {
             interface: InterfaceSettings::default(),
             privacy: PrivacySettings::default(),
             playback: PlaybackSettings::default(),
+            video: VideoSettings::default(),
         }
     }
 }
@@ -90,6 +94,7 @@ impl Render for SettingsWindow {
             Category::Interface => interface::page(theme, &self.interface, cx).into_any_element(),
             Category::Privacy => privacy::page(theme, &self.privacy, cx).into_any_element(),
             Category::Playback => playback::page(theme, &self.playback, cx).into_any_element(),
+            Category::Video => video::page(theme, &self.video, cx).into_any_element(),
             // Other categories are not built yet.
             _ => div().into_any_element(),
         };
@@ -162,6 +167,7 @@ fn title(category: Category) -> &'static str {
         Category::Interface => "Interface Settings",
         Category::Privacy => "Privacy Settings",
         Category::Playback => "Playback Preferences",
+        Category::Video => "Video Defaults",
         _ => "Global Settings",
     }
 }

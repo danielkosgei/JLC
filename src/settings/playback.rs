@@ -235,20 +235,3 @@ fn files_and_discs(
             ),
         ))
 }
-
-/// A 320px field showing a value. It is not editable yet.
-fn value_field(theme: &Theme, value: &'static str) -> impl IntoElement {
-    div()
-        .flex()
-        .items_center()
-        .w(px(320.))
-        .h(px(36.))
-        .px(px(12.))
-        .rounded(px(6.))
-        .border_2()
-        .border_color(theme.rail_background)
-        .bg(theme.seek_track)
-        .text_sm()
-        .text_color(theme.fg_secondary)
-        .child(value)
-}

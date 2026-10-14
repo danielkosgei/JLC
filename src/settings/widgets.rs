@@ -169,6 +169,11 @@ pub fn text_field(theme: &Theme) -> impl IntoElement {
 }
 
 pub fn browse_button(theme: &Theme) -> impl IntoElement {
+    action_button(theme, "Browse")
+}
+
+/// A small grey button with semibold text, such as Browse, Clear or Reset.
+pub fn action_button(theme: &Theme, label: &'static str) -> impl IntoElement {
     div()
         .flex()
         .items_center()
@@ -180,7 +185,7 @@ pub fn browse_button(theme: &Theme) -> impl IntoElement {
         .text_sm()
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(theme.fg_secondary)
-        .child("Browse")
+        .child(label)
 }
 
 /// An ON/OFF switch. `on_click` runs when it is pressed.
@@ -245,4 +250,21 @@ pub fn toggle(
                 .text_color(label_color)
                 .child(label),
         )
+}
+
+/// A 320px field showing a value. It is not editable yet.
+pub fn value_field(theme: &Theme, value: &'static str) -> impl IntoElement {
+    div()
+        .flex()
+        .items_center()
+        .w(px(320.))
+        .h(px(36.))
+        .px(px(12.))
+        .rounded(px(6.))
+        .border_2()
+        .border_color(theme.rail_background)
+        .bg(theme.seek_track)
+        .text_sm()
+        .text_color(theme.fg_secondary)
+        .child(value)
 }

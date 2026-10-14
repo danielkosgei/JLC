@@ -127,6 +127,7 @@ fn active_icon(category: Category) -> Option<&'static str> {
         Category::Interface => Some("settings-interface-active"),
         Category::Privacy => Some("settings-privacy-active"),
         Category::Playback => Some("settings-playback-active"),
+        Category::Video => Some("settings-video-active"),
         _ => None,
     }
 }

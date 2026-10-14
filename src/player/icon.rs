@@ -21,6 +21,7 @@ const MIRRORED: &[&str] = &[
     "arrow-right",
     "volume",
     "settings-video",
+    "settings-video-active",
     "settings-library",
     "settings-network",
     "settings-chevron-down",

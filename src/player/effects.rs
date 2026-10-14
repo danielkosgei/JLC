@@ -115,7 +115,11 @@ pub(crate) fn adjust_row<T: 'static>(
                     MouseButton::Left,
                     cx.listener(move |_, event: &MouseDownEvent, _, cx| {
                         if let Some(bounds) = pressed.get() {
-                            engine::set_adjustment(cx, index, fraction_at(event.position.x, bounds));
+                            engine::set_adjustment(
+                                cx,
+                                index,
+                                fraction_at(event.position.x, bounds),
+                            );
                             cx.notify();
                         }
                     }),

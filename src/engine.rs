@@ -163,8 +163,9 @@ fn engine_mut(cx: &mut App) -> Option<&mut Engine> {
 
 /// Loads libVLC and creates the player. Call once at startup.
 pub fn init(cx: &mut App) -> Result<(), String> {
-    let dll = find_libvlc()
-        .ok_or_else(|| format!("{LIBVLC_NAME} was not found next to the app or in the VLC install"))?;
+    let dll = find_libvlc().ok_or_else(|| {
+        format!("{LIBVLC_NAME} was not found next to the app or in the VLC install")
+    })?;
 
     let lib = libvlc::load(&dll).map_err(|err| err.to_string())?;
     // Hardware decoding (D3D11VA) failed to get frame buffers on the test
@@ -176,7 +177,9 @@ pub fn init(cx: &mut App) -> Result<(), String> {
     }
     let instance = Instance::new(&lib, &options).map_err(|err| err.to_string())?;
     let player = Player::new(&instance).map_err(|err| err.to_string())?;
-    player.set_volume(START_VOLUME).map_err(|err| err.to_string())?;
+    player
+        .set_volume(START_VOLUME)
+        .map_err(|err| err.to_string())?;
     let equalizer = libvlc::Equalizer::flat(&lib).map_err(|err| err.to_string())?;
     player
         .set_equalizer(&equalizer)
@@ -277,7 +280,9 @@ pub fn pump(cx: &mut App) {
 
     let mut ended = false;
     let started = events.iter().any(|event| matches!(event, Event::Playing));
-    let timed = events.iter().any(|event| matches!(event, Event::TimeChanged(_)));
+    let timed = events
+        .iter()
+        .any(|event| matches!(event, Event::TimeChanged(_)));
     {
         let engine = cx.global_mut::<Engine>();
         if let Some(frame) = video.and_then(render_image) {
@@ -312,7 +317,9 @@ pub fn pump(cx: &mut App) {
         }
     }
 
-    let last_saved = cx.try_global::<Engine>().map_or(0, |engine| engine.last_saved);
+    let last_saved = cx
+        .try_global::<Engine>()
+        .map_or(0, |engine| engine.last_saved);
     if timed && snapshot(cx).time - last_saved >= SAVE_INTERVAL_MS {
         remember(cx);
     }
@@ -529,7 +536,10 @@ fn next_track(tracks: &[Track], current: i32) -> Option<i32> {
     if tracks.is_empty() {
         return None;
     }
-    let index = tracks.iter().position(|track| track.id == current).unwrap_or(0);
+    let index = tracks
+        .iter()
+        .position(|track| track.id == current)
+        .unwrap_or(0);
     Some(tracks[(index + 1) % tracks.len()].id)
 }
 

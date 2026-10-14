@@ -39,7 +39,7 @@ pub enum Track {
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Queue {
-    Queue,
+    Items,
     Bookmarks,
     Chapters,
 }
@@ -84,6 +84,7 @@ const EQ_PRESETS: &[&str] = &[
 
 /// A dropdown that opens its option list below it. Picking an option closes
 /// the list. The chosen value is shown as given, since playback is not wired.
+#[allow(clippy::too_many_arguments)]
 fn select_control(
     theme: &Theme,
     which: Select,
@@ -183,6 +184,7 @@ enum Mark {
     Svg(&'static str),
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn panel(
     theme: &Theme,
     panel: Panel,
@@ -274,8 +276,8 @@ fn queue_tabs(_theme: &Theme, active: Queue) -> Vec<Tab> {
         (
             Mark::Svg("ctl-queue"),
             "Queue",
-            Panel::Queue(Queue::Queue),
-            active == Queue::Queue,
+            Panel::Queue(Queue::Items),
+            active == Queue::Items,
         ),
         (
             Mark::Svg("bookmarks"),
@@ -395,7 +397,12 @@ fn choice(theme: &Theme, label: impl Into<SharedString>, selected: bool) -> impl
                     div().into_any_element()
                 }),
         )
-        .child(div().text_sm().text_color(theme.fg_secondary).child(label.into()))
+        .child(
+            div()
+                .text_sm()
+                .text_color(theme.fg_secondary)
+                .child(label.into()),
+        )
 }
 
 /// A track row. Pressing it switches the player to that track.
@@ -486,10 +493,10 @@ fn track_body(
                 ));
             }
             list.child(div().h(px(12.)))
-            .child(subheading(theme, "Output Device"))
-            .child(choice(theme, "Speakers", false))
-            .child(choice(theme, "Headphones", true))
-            .into_any_element()
+                .child(subheading(theme, "Output Device"))
+                .child(choice(theme, "Speakers", false))
+                .child(choice(theme, "Headphones", true))
+                .into_any_element()
         }
         Track::Subtitles => {
             let mut list = div()
@@ -531,7 +538,12 @@ fn list_toolbar(
         .justify_between()
         .h(px(40.))
         .px(px(24.))
-        .child(div().text_sm().text_color(theme.fg_tertiary).child(summary.into()))
+        .child(
+            div()
+                .text_sm()
+                .text_color(theme.fg_tertiary)
+                .child(summary.into()),
+        )
         .child(right)
 }
 
@@ -572,7 +584,7 @@ fn queue_body(
     cx: &Context<PlayerView>,
 ) -> impl IntoElement {
     match queue {
-        Queue::Queue => {
+        Queue::Items => {
             let mut body = div().flex().flex_col().child(list_toolbar(
                 theme,
                 format!("{} items", queued.len()),
@@ -833,7 +845,11 @@ fn delay_slider(
                     MouseButton::Left,
                     cx.listener(move |_, event: &MouseDownEvent, _, cx| {
                         if let Some(bounds) = pressed.get() {
-                            crate::engine::set_delay_seconds(cx, subtitles, seconds_at(event.position.x, bounds));
+                            crate::engine::set_delay_seconds(
+                                cx,
+                                subtitles,
+                                seconds_at(event.position.x, bounds),
+                            );
                             cx.notify();
                         }
                     }),
@@ -842,7 +858,11 @@ fn delay_slider(
                     if event.pressed_button == Some(MouseButton::Left)
                         && let Some(bounds) = dragged.get()
                     {
-                        crate::engine::set_delay_seconds(cx, subtitles, seconds_at(event.position.x, bounds));
+                        crate::engine::set_delay_seconds(
+                            cx,
+                            subtitles,
+                            seconds_at(event.position.x, bounds),
+                        );
                         cx.notify();
                     }
                 })),

@@ -66,7 +66,14 @@ pub fn init(cx: &mut App) {
             if let (Ok(updated), Ok(time), Ok(length)) =
                 (updated.parse(), time.parse(), length.parse())
             {
-                marks.insert(PathBuf::from(path), Mark { time, length, updated });
+                marks.insert(
+                    PathBuf::from(path),
+                    Mark {
+                        time,
+                        length,
+                        updated,
+                    },
+                );
             }
         }
     }
@@ -88,7 +95,7 @@ pub fn recent(cx: &App) -> Vec<(PathBuf, Mark)> {
         .iter()
         .map(|(path, mark)| (path.clone(), *mark))
         .collect();
-    marks.sort_by(|a, b| b.1.updated.cmp(&a.1.updated));
+    marks.sort_by_key(|entry| std::cmp::Reverse(entry.1.updated));
     marks
 }
 
@@ -110,7 +117,14 @@ pub fn set(cx: &mut App, path: &Path, time: i64, length: i64) {
         return;
     };
     let mut marks = progress.marks.clone();
-    marks.insert(path.to_owned(), Mark { time, length, updated });
+    marks.insert(
+        path.to_owned(),
+        Mark {
+            time,
+            length,
+            updated,
+        },
+    );
 
     let text: String = marks
         .iter()

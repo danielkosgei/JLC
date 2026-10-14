@@ -118,7 +118,11 @@ fn playlist_items(addresses: &[String]) -> Vec<Item> {
 /// The browser items for the entries of a media folder, in the given order.
 fn media_items(entries: &[media::Entry], cx: &App, order: media::Order) -> Vec<Item> {
     let mut sorted: Vec<&media::Entry> = entries.iter().collect();
-    sorted.sort_by(|a, b| b.is_dir.cmp(&a.is_dir).then_with(|| compare(a, b, cx, order)));
+    sorted.sort_by(|a, b| {
+        b.is_dir
+            .cmp(&a.is_dir)
+            .then_with(|| compare(a, b, cx, order))
+    });
 
     sorted
         .into_iter()
@@ -127,9 +131,16 @@ fn media_items(entries: &[media::Entry], cx: &App, order: media::Order) -> Vec<I
                 Item::MediaFolder(entry.name.clone().into(), entry.path.clone())
             } else {
                 let mark = progress::get(cx, &entry.path);
-                let fraction = mark.filter(|mark| mark.time > 0).map(|mark| mark.fraction());
+                let fraction = mark
+                    .filter(|mark| mark.time > 0)
+                    .map(|mark| mark.fraction());
                 let watched = mark.is_some_and(|mark| mark.watched());
-                Item::MediaFile(entry.name.clone().into(), entry.path.clone(), fraction, watched)
+                Item::MediaFile(
+                    entry.name.clone().into(),
+                    entry.path.clone(),
+                    fraction,
+                    watched,
+                )
             }
         })
         .collect()
@@ -138,9 +149,8 @@ fn media_items(entries: &[media::Entry], cx: &App, order: media::Order) -> Vec<I
 /// Orders two media entries. Ties fall back to the title.
 fn compare(a: &media::Entry, b: &media::Entry, cx: &App, order: media::Order) -> Ordering {
     let title = |entry: &media::Entry| entry.name.to_lowercase();
-    let watched = |entry: &media::Entry| {
-        progress::get(cx, &entry.path).is_some_and(|mark| mark.watched())
-    };
+    let watched =
+        |entry: &media::Entry| progress::get(cx, &entry.path).is_some_and(|mark| mark.watched());
     let by_order = match order {
         media::Order::TitleAscending => title(a).cmp(&title(b)),
         media::Order::TitleDescending => title(b).cmp(&title(a)),
@@ -471,6 +481,7 @@ fn list_item(theme: &Theme, item: Item, cx: &Context<PlayerView>) -> impl IntoEl
 /// browser is open. It sits on the left in list view and the right in grid
 /// view, as in the exports. `queue` adds the queue above the video. `audio`
 /// shows the audio-only layout, with its controls always visible.
+#[allow(clippy::too_many_arguments)]
 pub fn mini(
     theme: &Theme,
     queue: bool,

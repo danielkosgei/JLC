@@ -25,7 +25,12 @@ fn main() {
         if let Some(frame) = video.take_latest() {
             frames += 1;
             if frames == 1 {
-                println!("first frame {}x{}, {} bytes", frame.width, frame.height, frame.pixels.len());
+                println!(
+                    "first frame {}x{}, {} bytes",
+                    frame.width,
+                    frame.height,
+                    frame.pixels.len()
+                );
             }
         }
         if let Ok(Event::EndReached) = player.events().recv_timeout(Duration::from_millis(5)) {

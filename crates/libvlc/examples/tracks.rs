@@ -26,12 +26,24 @@ fn main() {
     }
     std::thread::sleep(Duration::from_millis(300));
 
-    println!("audio: {:?} current {}", player.audio_tracks(), player.audio_track());
-    println!("subtitles: {:?} current {}", player.subtitle_tracks(), player.subtitle_track());
+    println!(
+        "audio: {:?} current {}",
+        player.audio_tracks(),
+        player.audio_track()
+    );
+    println!(
+        "subtitles: {:?} current {}",
+        player.subtitle_tracks(),
+        player.subtitle_track()
+    );
     if let Some(srt) = std::env::args().nth(2) {
         player.add_subtitle(Path::new(&srt)).expect("add subtitle");
         std::thread::sleep(Duration::from_millis(500));
-        println!("after subtitle: {:?} current {}", player.subtitle_tracks(), player.subtitle_track());
+        println!(
+            "after subtitle: {:?} current {}",
+            player.subtitle_tracks(),
+            player.subtitle_track()
+        );
     }
     player.stop();
 }

@@ -1,0 +1,530 @@
+//! The library browser, shown in the main area while the sidebar is open, and
+//! the miniplayer that keeps a video playing in the corner while browsing.
+//!
+//! Built from exported PNGs. Thumbnails are placeholders, since the exports
+//! use video frames that are not in the project.
+
+use gpui::{prelude::*, *};
+
+use super::{PlayerView, icon::icon, sidebar::Place};
+use crate::theme::Theme;
+
+/// One thing in a browser list.
+#[derive(Clone, Copy)]
+enum Item {
+    /// A folder or playlist. It opens `Place` when there is one.
+    Folder(&'static str, Option<Place>),
+    /// A video, with its progress, and whether it has been watched.
+    Episode(&'static str, Option<f32>, bool),
+    /// A music track.
+    Track(&'static str),
+}
+
+const EPISODES: [(&str, Option<f32>, bool); 15] = [
+    ("The_Wand_S01E05.mp4", Some(0.3), false),
+    ("The_Wand_S01E06.mp4", None, false),
+    ("The_Wand_S01E07.mp4", None, false),
+    ("The_Wand_S01E08.mp4", None, false),
+    ("The_Wand_S01E09.mp4", None, false),
+    ("The_Wand_S01E10.mp4", None, false),
+    ("The_Wand_S01E11.mp4", None, false),
+    ("The_Wand_S01E12.mp4", None, false),
+    ("The_Wand_S01E13.mp4", None, false),
+    ("The_Wand_S01E14.mp4", None, false),
+    ("The_Wand_S01E15.mp4", None, false),
+    ("The_Wand_S01E01.mp4", Some(1.0), true),
+    ("The_Wand_S01E02.mp4", Some(1.0), true),
+    ("The_Wand_S01E03.mp4", Some(1.0), true),
+    ("The_Wand_S01E04.mp4", Some(1.0), true),
+];
+
+/// What the browser lists for each place. Home is split into sections below.
+fn items(place: Place) -> Vec<Item> {
+    match place {
+        Place::Home => home_items()
+            .iter()
+            .flat_map(|(_, items)| items.clone())
+            .collect(),
+        Place::Videos => vec![
+            Item::Folder("Shows", Some(Place::Shows)),
+            Item::Folder("Films", None),
+            Item::Folder("Anime", None),
+        ],
+        Place::Shows => vec![Item::Folder("The Wand", Some(Place::TheWand))],
+        Place::TheWand => vec![
+            Item::Folder("S01", Some(Place::Season1)),
+            Item::Folder("S02", None),
+        ],
+        Place::Season1 => EPISODES
+            .iter()
+            .map(|(name, progress, watched)| Item::Episode(name, *progress, *watched))
+            .collect(),
+        Place::Music => vec![
+            Item::Folder("Songs", Some(Place::Songs)),
+            Item::Folder("Albums", None),
+            Item::Folder("Artists", None),
+            Item::Folder("Genres", None),
+        ],
+        Place::Songs => vec![Item::Folder("My Songs", Some(Place::MySongs))],
+        Place::MySongs => vec![
+            Item::Track("untangle - juxtopposed"),
+            Item::Track("moonlight - juxtopposed"),
+            Item::Track("black bird - juxtopposed"),
+        ],
+        Place::Network => vec![Item::Folder("Podcasts", None), Item::Folder("Radio", None)],
+        Place::Playlists => vec![
+            Item::Folder("Cool Songs", None),
+            Item::Folder("Anime to Watch", None),
+        ],
+    }
+}
+
+/// The sections of the Home screen, each with its heading.
+fn home_items() -> Vec<(&'static str, Vec<Item>)> {
+    vec![
+        (
+            "Continue Watching",
+            vec![
+                Item::Episode("The_Wand_S01E05.mp4", Some(0.3), false),
+                Item::Episode("The_Wand_S01E06.mp4", Some(0.3), false),
+                Item::Episode("The_Wand_S01E07.mp4", Some(0.3), false),
+                Item::Episode("DON'T BLINK.mp4", None, false),
+            ],
+        ),
+        (
+            "Listen Again",
+            vec![
+                Item::Track("untangle - juxtopposed"),
+                Item::Track("moonlight - juxtopposed"),
+                Item::Track("black bird - juxtopposed"),
+            ],
+        ),
+        (
+            "Frequently Visited Folders",
+            vec![
+                Item::Folder("Shows", Some(Place::Shows)),
+                Item::Folder("Films", None),
+                Item::Folder("Anime", None),
+            ],
+        ),
+    ]
+}
+
+/// The browser for the current place. `list` shows small rows instead of cards.
+pub fn browser(
+    theme: &Theme,
+    place: Place,
+    list: bool,
+    cx: &Context<PlayerView>,
+) -> impl IntoElement {
+    let body = if place == Place::Home {
+        let mut sections = div().flex().flex_col().gap(px(24.)).w_full();
+        for (title, section) in home_items() {
+            sections = sections.child(section_block(theme, title, &section, list, cx));
+        }
+        sections.into_any_element()
+    } else {
+        section_block(theme, "", &items(place), list, cx).into_any_element()
+    };
+
+    div()
+        .id("browser")
+        .flex_1()
+        .min_w_0()
+        .h_full()
+        .overflow_y_scroll()
+        .bg(theme.background)
+        .child(div().p(px(20.)).child(body))
+}
+
+/// A heading, if there is one, and the items under it.
+fn section_block(
+    theme: &Theme,
+    title: &'static str,
+    items: &[Item],
+    list: bool,
+    cx: &Context<PlayerView>,
+) -> impl IntoElement {
+    let mut block = div().flex().flex_col().gap(px(12.)).w_full();
+
+    if !title.is_empty() {
+        block = block.child(
+            div()
+                .text_size(px(16.))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(theme.fg_heading)
+                .child(title),
+        );
+    }
+
+    let mut grid = div().flex().flex_wrap().gap(px(14.)).w_full();
+    for item in items {
+        grid = grid.child(if list {
+            list_item(theme, *item, cx).into_any_element()
+        } else {
+            card(theme, *item, cx).into_any_element()
+        });
+    }
+    block.child(grid)
+}
+
+/// What pressing an item does: a folder opens deeper, and media plays.
+fn press(
+    item: Item,
+    cx: &Context<PlayerView>,
+) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
+    let folder = match item {
+        Item::Folder(_, place) => place,
+        _ => None,
+    };
+    let plays = !matches!(item, Item::Folder(..));
+    cx.listener(move |this, _: &ClickEvent, _, cx| {
+        if plays {
+            this.browse = false;
+            this.loaded = true;
+            this.playing = true;
+        } else if let Some(place) = folder {
+            this.sidebar.push(place);
+        }
+        cx.notify();
+    })
+}
+
+/// The label and progress shown under or over a thumbnail.
+fn parts(item: Item) -> (&'static str, Option<f32>, bool) {
+    match item {
+        Item::Folder(name, _) => (name, None, false),
+        Item::Episode(name, progress, watched) => (name, progress, watched),
+        Item::Track(name) => (name, None, false),
+    }
+}
+
+/// A large card with a thumbnail and its name below.
+fn card(theme: &Theme, item: Item, cx: &Context<PlayerView>) -> impl IntoElement {
+    let (name, progress, watched) = parts(item);
+    let label = if watched {
+        theme.fg_tertiary
+    } else {
+        theme.fg_primary
+    };
+
+    let mut thumb = div()
+        .relative()
+        .flex()
+        .items_center()
+        .justify_center()
+        .w(px(300.))
+        .h(px(169.))
+        .rounded(px(4.))
+        .bg(theme.settings_search);
+
+    match item {
+        Item::Folder(..) => {
+            thumb = thumb.child(icon("folder", px(48.), theme.fg_secondary));
+        }
+        Item::Track(_) => {
+            thumb = thumb.child(icon("rail-music", px(48.), theme.fg_secondary));
+        }
+        Item::Episode(..) => {}
+    }
+    if let Some(progress) = progress {
+        thumb = thumb.child(
+            div()
+                .absolute()
+                .bottom_0()
+                .left_0()
+                .h(px(4.))
+                .w(relative(progress))
+                .bg(theme.accent),
+        );
+    }
+
+    div()
+        .id(name)
+        .flex()
+        .flex_col()
+        .gap(px(8.))
+        .w(px(300.))
+        .cursor_pointer()
+        .on_click(press(item, cx))
+        .child(thumb)
+        .child(div().text_sm().text_color(label).child(name))
+}
+
+/// A small row with a thumbnail, used in list view.
+fn list_item(theme: &Theme, item: Item, cx: &Context<PlayerView>) -> impl IntoElement {
+    let (name, progress, watched) = parts(item);
+    let label = if watched {
+        theme.fg_tertiary
+    } else {
+        theme.fg_primary
+    };
+
+    let mut thumb = div()
+        .relative()
+        .flex()
+        .items_center()
+        .justify_center()
+        .flex_none()
+        .size(px(32.))
+        .rounded(px(2.))
+        .bg(theme.settings_search);
+    if let Some(progress) = progress {
+        thumb = thumb.child(
+            div()
+                .absolute()
+                .bottom_0()
+                .left_0()
+                .h(px(3.))
+                .w(relative(progress))
+                .bg(theme.accent),
+        );
+    }
+
+    div()
+        .id(name)
+        .flex()
+        .items_center()
+        .gap(px(10.))
+        .w(relative(0.25))
+        .p(px(6.))
+        .cursor_pointer()
+        .on_click(press(item, cx))
+        .child(thumb)
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .text_sm()
+                .text_color(label)
+                .child(name),
+        )
+}
+
+/// The miniplayer: a card in a bottom corner that keeps playing while the
+/// browser is open. It sits on the left in list view and the right in grid
+/// view, as in the exports. `queue` adds the queue above the video. `audio`
+/// shows the audio-only layout, with its controls always visible.
+pub fn mini(
+    theme: &Theme,
+    queue: bool,
+    audio: bool,
+    playing: bool,
+    left: bool,
+    cx: &Context<PlayerView>,
+) -> impl IntoElement {
+    let mut card = div()
+        .absolute()
+        .bottom(px(20.))
+        .w(px(386.))
+        .flex()
+        .flex_col()
+        .rounded(px(8.))
+        .overflow_hidden()
+        .bg(theme.controls_background);
+    card = if left {
+        card.left(px(20.))
+    } else {
+        card.right(px(20.))
+    };
+
+    if queue {
+        card = card.child(queue_list(theme));
+    }
+
+    card.child(mini_video(theme, audio, playing, cx))
+        .child(
+            div()
+                .mx(px(10.))
+                .mt(px(8.))
+                .h(px(6.))
+                .rounded(px(3.))
+                .bg(theme.seek_track)
+                .child(
+                    div()
+                        .h_full()
+                        .w(relative(0.3))
+                        .rounded(px(3.))
+                        .bg(theme.seek_played),
+                ),
+        )
+        .child(
+            div()
+                .px(px(14.))
+                .pt(px(12.))
+                .text_sm()
+                .text_color(theme.fg_secondary)
+                .child(if audio {
+                    "untangle - juxtopposed"
+                } else {
+                    "The_Wand_S01E11.mp4"
+                }),
+        )
+        .child(mini_footer(theme, queue, cx))
+}
+
+/// The video inside the miniplayer. Its controls appear while hovered, or
+/// always in the audio-only layout.
+fn mini_video(
+    theme: &Theme,
+    audio: bool,
+    playing: bool,
+    cx: &Context<PlayerView>,
+) -> impl IntoElement {
+    let close = cx.listener(|this, _: &ClickEvent, _, cx| {
+        this.loaded = false;
+        cx.notify();
+    });
+    let back = cx.listener(|this, _: &ClickEvent, _, cx| {
+        this.browse = false;
+        cx.notify();
+    });
+    let toggle = cx.listener(|this, _: &ClickEvent, _, cx| {
+        this.playing = !this.playing;
+        cx.notify();
+    });
+
+    let background = if audio {
+        theme.controls_background
+    } else {
+        theme.video_background
+    };
+
+    // Video shows the controls on hover. Audio keeps them visible.
+    let mut controls = div()
+        .absolute()
+        .inset_0()
+        .flex()
+        .flex_col()
+        .justify_between()
+        .p(px(14.));
+    if !audio {
+        controls = controls
+            .invisible()
+            .group_hover("mini-video", |style| style.visible());
+    }
+
+    let play_glyph = if playing { "❚❚" } else { "▶" };
+    let transport = div()
+        .flex()
+        .flex_1()
+        .items_center()
+        .justify_center()
+        .gap(px(26.))
+        .child(icon("prev", px(26.), theme.fg_primary))
+        .child(
+            div()
+                .id("mini-play")
+                .cursor_pointer()
+                .text_size(px(22.))
+                .text_color(theme.fg_primary)
+                .child(play_glyph)
+                .on_click(toggle),
+        )
+        .child(icon("next", px(26.), theme.fg_primary));
+
+    controls = controls.child(
+        div()
+            .flex()
+            .items_center()
+            .justify_between()
+            .child(
+                div()
+                    .id("mini-close")
+                    .cursor_pointer()
+                    .text_color(theme.fg_primary)
+                    .child("✕")
+                    .on_click(close),
+            )
+            .child(
+                div()
+                    .id("mini-back")
+                    .cursor_pointer()
+                    .child(icon("header-open", px(20.), theme.fg_primary))
+                    .on_click(back),
+            ),
+    );
+    controls = controls.child(transport);
+
+    div()
+        .group("mini-video")
+        .relative()
+        .w_full()
+        .h(px(216.))
+        .bg(background)
+        .child(controls)
+}
+
+fn mini_footer(theme: &Theme, queue: bool, cx: &Context<PlayerView>) -> impl IntoElement {
+    let list_color = if queue {
+        theme.accent
+    } else {
+        theme.fg_secondary
+    };
+
+    div()
+        .flex()
+        .items_center()
+        .justify_between()
+        .px(px(14.))
+        .py(px(12.))
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(14.))
+                .text_sm()
+                .text_color(theme.fg_secondary)
+                .child(icon("folder", px(20.), theme.fg_secondary))
+                .child("S01")
+                .child(icon("artist", px(20.), theme.fg_secondary))
+                .child("S01"),
+        )
+        .child(
+            div()
+                .id("mini-queue")
+                .cursor_pointer()
+                .child(icon("ctl-queue", px(20.), list_color))
+                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                    this.mini_queue = !this.mini_queue;
+                    cx.notify();
+                })),
+        )
+}
+
+/// The queue shown above the miniplayer's video.
+fn queue_list(theme: &Theme) -> impl IntoElement {
+    let rows = [
+        ("The_Wand_S01E11.mp4", "23:06"),
+        ("The_Wand_S01E12.mp4", "24:18"),
+        ("The_Wand_S01E13.mp4", "25:00"),
+        ("The_Wand_S01E14.mp4", "22:35"),
+    ];
+
+    let mut list = div()
+        .flex()
+        .flex_col()
+        .py(px(8.))
+        .px(px(14.))
+        .gap(px(4.))
+        .child(
+            div()
+                .text_sm()
+                .text_color(theme.fg_tertiary)
+                .child("4 items - 2h 3m"),
+        );
+    for (name, time) in rows {
+        list = list.child(
+            div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .h(px(28.))
+                .text_sm()
+                .text_color(theme.fg_secondary)
+                .child(name)
+                .child(div().text_color(theme.fg_tertiary).child(time)),
+        );
+    }
+    list
+}

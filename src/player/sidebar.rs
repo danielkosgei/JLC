@@ -5,6 +5,7 @@ use super::{
     icon::icon,
     menu::{self, Kind, Opened},
 };
+use crate::dialog::{self, Dialog};
 use crate::theme::Theme;
 
 const RAIL_WIDTH: Pixels = px(50.);
@@ -111,6 +112,8 @@ fn rail(theme: &Theme, path: &[Place], cx: &Context<PlayerView>) -> impl IntoEle
                 item = item
                     .cursor_pointer()
                     .on_click(cx.listener(move |this, _, _, cx| {
+                        this.browse = true;
+                        this.browse = true;
                         this.sidebar = vec![target];
                         cx.notify();
                     }));
@@ -167,6 +170,8 @@ fn header(theme: &Theme, path: &[Place], cx: &Context<PlayerView>) -> impl IntoE
         back = back
             .cursor_pointer()
             .on_click(cx.listener(|this, _, _, cx| {
+                this.browse = true;
+                this.browse = true;
                 this.sidebar.pop();
                 cx.notify();
             }));
@@ -304,7 +309,7 @@ fn content(theme: &Theme, current: Place, cx: &Context<PlayerView>) -> AnyElemen
         ])
         .into_any_element(),
         Place::Network => list(vec![
-            add_row_labelled(theme, "Add Network Stream"),
+            network_add_row(theme, cx),
             leading_row(theme, "Podcasts", "rail-stream"),
             leading_row(theme, "Radio", "rail-stream"),
         ])
@@ -316,6 +321,8 @@ fn content(theme: &Theme, current: Place, cx: &Context<PlayerView>) -> AnyElemen
                 icon("plus", px(24.), theme.fg_tertiary),
                 theme.fg_tertiary,
             )
+            .cursor_pointer()
+            .on_click(cx.listener(|_, _: &ClickEvent, _, cx| dialog::open(cx, Dialog::Playlist)))
             .into_any_element(),
             playlist_row(theme, "Cool Songs"),
             playlist_row(theme, "Anime to Watch"),
@@ -336,6 +343,19 @@ fn menu_button(glyph: impl IntoElement, kind: Kind, cx: &Context<PlayerView>) ->
             cx.notify();
         }),
     )
+}
+
+/// The network list's add row, which opens the network stream dialog.
+fn network_add_row(theme: &Theme, cx: &Context<PlayerView>) -> AnyElement {
+    list_row(
+        theme,
+        "Add Network Stream",
+        icon("plus", px(24.), theme.fg_tertiary),
+        theme.fg_tertiary,
+    )
+    .cursor_pointer()
+    .on_click(cx.listener(|_, _: &ClickEvent, _, cx| dialog::open(cx, Dialog::Network)))
+    .into_any_element()
 }
 
 /// A vertical list of rows with even spacing.
@@ -374,6 +394,8 @@ fn folder_row(
         row = row
             .cursor_pointer()
             .on_click(cx.listener(move |this, _, _, cx| {
+                this.browse = true;
+                this.browse = true;
                 this.sidebar.push(place);
                 cx.notify();
             }));

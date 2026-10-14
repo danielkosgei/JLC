@@ -1,5 +1,6 @@
 //! Popup menus: sorting and view options, the item menus for files, folders
-//! and playlists, and the right-click menu on the video.
+//! and playlists, the right-click menu on the video, and the main menu from
+//! the top bar, with its profile list.
 //!
 //! Built from exported PNGs. Icons with no matching file in `assets/icons/vlc`
 //! use a text glyph instead, so their look is approximate.
@@ -7,6 +8,7 @@
 use gpui::{prelude::*, *};
 
 use super::{PlayerView, icon::icon};
+use crate::dialog::{self, Dialog};
 use crate::theme::Theme;
 
 /// Which menu is open.
@@ -18,6 +20,8 @@ pub enum Kind {
     Folder,
     Playlist,
     Video,
+    App,
+    Profiles,
 }
 
 /// A menu that is open, and where it was opened.
@@ -36,6 +40,22 @@ enum Mark {
     Glyph(&'static str),
 }
 
+/// What pressing an item does, beyond closing the menu.
+#[derive(Clone, Copy, PartialEq)]
+enum Action {
+    None,
+    /// Opens the profile list beside the menu.
+    Profiles,
+    /// Hides the top bar, sidebar and controls.
+    HideUi,
+    /// Shows the browser as cards.
+    Grid,
+    /// Shows the browser as rows.
+    List,
+    /// Opens a dialog window.
+    Dialog(Dialog),
+}
+
 #[derive(Clone, Copy)]
 pub struct Item {
     label: &'static str,
@@ -45,6 +65,7 @@ pub struct Item {
     shortcut: Option<&'static str>,
     submenu: bool,
     selected: bool,
+    action: Action,
 }
 
 impl Item {
@@ -56,6 +77,7 @@ impl Item {
             shortcut: None,
             submenu: false,
             selected: false,
+            action: Action::None,
         }
     }
 
@@ -88,18 +110,46 @@ impl Item {
         self.selected = true;
         self
     }
+
+    fn acts(mut self, action: Action) -> Self {
+        self.action = action;
+        self
+    }
+
+    fn opens(mut self, dialog: Dialog) -> Self {
+        self.action = Action::Dialog(dialog);
+        self
+    }
+
+    fn hides_ui(mut self) -> Self {
+        self.action = Action::HideUi;
+        self
+    }
+
+    fn opens_profiles(mut self) -> Self {
+        self.action = Action::Profiles;
+        self.submenu = true;
+        self
+    }
 }
+
+/// Each row is 48px tall, and dividers add 9px.
+const ROW: f32 = 48.;
+const DIVIDER: f32 = 9.;
+const PADDING: f32 = 4.;
 
 impl Kind {
     fn width(self) -> Pixels {
         match self {
             Kind::Video => px(284.),
+            Kind::App => px(405.),
+            Kind::Profiles => px(295.),
             _ => px(257.),
         }
     }
 
     /// The menu's items, in groups. Groups are separated by a line.
-    fn groups(self) -> Vec<Vec<Item>> {
+    fn groups(self, list_mode: bool) -> Vec<Vec<Item>> {
         match self {
             Kind::Sort => vec![
                 [
@@ -122,13 +172,18 @@ impl Kind {
                 ]
                 .to_vec(),
             ],
-            Kind::View => vec![
-                [
-                    Item::new("Grid View").glyph("▦"),
-                    Item::new("List View").svg("sidebar-view").selected(),
-                ]
-                .to_vec(),
-            ],
+            Kind::View => {
+                let grid = Item::new("Grid View").glyph("▦").acts(Action::Grid);
+                let list = Item::new("List View")
+                    .svg("sidebar-view")
+                    .acts(Action::List);
+                let (grid, list) = if list_mode {
+                    (grid, list.selected())
+                } else {
+                    (grid.selected(), list)
+                };
+                vec![vec![grid, list]]
+            }
             Kind::File => vec![
                 [
                     Item::new("Play").svg("play"),
@@ -140,7 +195,9 @@ impl Kind {
                     Item::new("Add to Playlist").svg("rail-playlist"),
                     Item::new("Show in File Explorer").svg("folder"),
                     Item::new("Go to Source").svg("arrow-right"),
-                    Item::new("Add Subtitle Tracks").svg("settings-subtitles"),
+                    Item::new("Add Subtitle Tracks")
+                        .svg("settings-subtitles")
+                        .opens(Dialog::AddSubtitles),
                     Item::new("Add Audio Tracks").svg("ctl-audio"),
                     Item::new("Properties & Metadata")
                         .svg("settings-info")
@@ -166,7 +223,9 @@ impl Kind {
                     Item::new("Shuffle").glyph("⇆"),
                     Item::new("Export Playlist").svg("folder"),
                     Item::new("Add to Queue").svg("ctl-queue"),
-                    Item::new("Add Subtitle Tracks").svg("settings-subtitles"),
+                    Item::new("Add Subtitle Tracks")
+                        .svg("settings-subtitles")
+                        .opens(Dialog::AddSubtitles),
                     Item::new("Add Audio Tracks").svg("ctl-audio"),
                     Item::new("Properties & Metadata")
                         .svg("settings-info")
@@ -183,7 +242,8 @@ impl Kind {
                     Item::new("Record").svg("settings-recording").shortcut("R"),
                     Item::new("Hide UI")
                         .svg("win-fullscreen")
-                        .shortcut("Ctrl + \\"),
+                        .shortcut("Ctrl + \\")
+                        .hides_ui(),
                 ]
                 .to_vec(),
                 [
@@ -205,6 +265,54 @@ impl Kind {
                     .shortcut("Ctrl + Q")]
                 .to_vec(),
             ],
+            Kind::App => vec![
+                [
+                    Item::new("Open File(s)").glyph("▯").shortcut("Ctrl + O"),
+                    Item::new("Open Folder").svg("folder").shortcut("Ctrl + F"),
+                    Item::new("Open Network Stream")
+                        .svg("rail-stream")
+                        .shortcut("Ctrl + N")
+                        .opens(Dialog::Network),
+                    Item::new("Open Disc").glyph("◉").shortcut("Ctrl + D"),
+                    Item::new("Open Capture Device")
+                        .glyph("▣")
+                        .shortcut("Ctrl + C"),
+                    Item::new("Convert").glyph("⇄").shortcut("Ctrl + R"),
+                ]
+                .to_vec(),
+                [
+                    Item::new("Open Recent").glyph("↺").submenu(),
+                    Item::new("Profile (Movies)")
+                        .glyph("☺")
+                        .submenu()
+                        .opens_profiles(),
+                ]
+                .to_vec(),
+                [
+                    Item::new("Keyboard Shortcuts")
+                        .svg("settings-controls")
+                        .opens(Dialog::Keyboard),
+                    Item::new("Customize Player").glyph("✎"),
+                    Item::new("Settings")
+                        .svg("ctl-settings")
+                        .shortcut("Ctrl + P"),
+                ]
+                .to_vec(),
+                [Item::new("About VLC")
+                    .svg("settings-info")
+                    .shortcut("Shift + F1")]
+                .to_vec(),
+            ],
+            Kind::Profiles => vec![
+                [
+                    Item::new("Movies").selected(),
+                    Item::new("Shows"),
+                    Item::new("Music"),
+                    Item::new("Work"),
+                ]
+                .to_vec(),
+                [Item::new("New").glyph("+")].to_vec(),
+            ],
         }
     }
 }
@@ -221,7 +329,12 @@ pub fn kind_for_place(place: super::sidebar::Place) -> Kind {
 }
 
 /// The open menu, drawn above the window. A click anywhere closes it.
-pub fn overlay(theme: &Theme, opened: Opened, cx: &Context<PlayerView>) -> impl IntoElement {
+pub fn overlay(
+    theme: &Theme,
+    opened: Opened,
+    list_mode: bool,
+    cx: &Context<PlayerView>,
+) -> impl IntoElement {
     div()
         .absolute()
         .inset_0()
@@ -232,7 +345,7 @@ pub fn overlay(theme: &Theme, opened: Opened, cx: &Context<PlayerView>) -> impl 
                 .absolute()
                 .left(opened.position.x)
                 .top(opened.position.y)
-                .child(panel(theme, opened.kind, cx)),
+                .child(panel(theme, opened, list_mode, cx)),
         )
 }
 
@@ -241,27 +354,44 @@ fn close(this: &mut PlayerView, _: &MouseDownEvent, _: &mut Window, cx: &mut Con
     cx.notify();
 }
 
-fn panel(theme: &Theme, kind: Kind, cx: &Context<PlayerView>) -> impl IntoElement {
+fn panel(
+    theme: &Theme,
+    opened: Opened,
+    list_mode: bool,
+    cx: &Context<PlayerView>,
+) -> impl IntoElement {
+    let kind = opened.kind;
     let mut panel = div()
         .flex()
         .flex_col()
         .w(kind.width())
-        .p(px(4.))
+        .p(px(PADDING))
         .rounded(px(6.))
         .bg(theme.settings_option);
 
-    for (index, group) in kind.groups().into_iter().enumerate() {
+    // Each row's top edge, from the menu's top, so submenus can open beside it.
+    let mut top = PADDING;
+    for (index, group) in kind.groups(list_mode).into_iter().enumerate() {
         if index > 0 {
             panel = panel.child(div().h(px(1.)).w_full().my(px(4.)).bg(theme.divider));
+            top += DIVIDER;
         }
         for item in group {
-            panel = panel.child(row(theme, item, cx));
+            let row_at = point(opened.position.x, opened.position.y + px(top));
+            panel = panel.child(row(theme, item, kind.width(), row_at, cx));
+            top += ROW;
         }
     }
     panel
 }
 
-fn row(theme: &Theme, item: Item, cx: &Context<PlayerView>) -> impl IntoElement {
+fn row(
+    theme: &Theme,
+    item: Item,
+    menu_width: Pixels,
+    row_at: Point<Pixels>,
+    cx: &Context<PlayerView>,
+) -> impl IntoElement {
     let hover = theme.settings_nav_selected;
     let mark_color = if item.muted {
         theme.fg_secondary
@@ -275,12 +405,43 @@ fn row(theme: &Theme, item: Item, cx: &Context<PlayerView>) -> impl IntoElement 
         .items_center()
         .gap(px(10.))
         .w_full()
-        .h(px(48.))
+        .h(px(ROW))
         .px(px(14.))
         .rounded(px(4.))
         .cursor_pointer()
-        .hover(move |style| style.bg(hover))
-        .on_click(cx.listener(close_on_click));
+        .hover(move |style| style.bg(hover));
+
+    row = match item.action {
+        Action::None => row.on_click(cx.listener(close_on_click)),
+        Action::Dialog(dialog) => row.on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+            this.menu = None;
+            dialog::open(cx, dialog);
+            cx.notify();
+        })),
+        Action::Grid => row.on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+            this.list_mode = false;
+            this.menu = None;
+            cx.notify();
+        })),
+        Action::List => row.on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+            this.list_mode = true;
+            this.menu = None;
+            cx.notify();
+        })),
+        Action::HideUi => row.on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+            this.hide_ui = true;
+            this.menu = None;
+            cx.notify();
+        })),
+        Action::Profiles => row.on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+            // The profile list opens just to the right of the menu.
+            this.menu = Some(Opened {
+                kind: Kind::Profiles,
+                position: point(row_at.x + menu_width + px(4.), row_at.y),
+            });
+            cx.notify();
+        })),
+    };
 
     if item.selected {
         row = row.bg(hover);

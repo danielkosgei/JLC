@@ -6,7 +6,11 @@
 
 use gpui::{prelude::*, *};
 
-use super::{PlayerView, icon::icon};
+use super::{
+    PlayerView,
+    effects::{self, Effect},
+    icon::icon,
+};
 use crate::{
     settings::{slider::slider, widgets},
     theme::Theme,
@@ -46,6 +50,117 @@ pub enum Settings {
     Subtitles,
 }
 
+/// A dropdown in the quick-settings panel whose option list can be open.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Select {
+    Visualizer,
+    Hdr,
+    Preset,
+    EqPreset,
+}
+
+const VISUALIZER: &[&str] = &["Disabled", "Spectometer", "Scope", "Spectrum", "Waveform"];
+const HDR: &[&str] = &["Auto", "Off", "HDR10", "HDR10+", "Dolby Vision", "HLG"];
+const PRESETS: &[&str] = &[
+    "New Preset",
+    "Custom Preset 01",
+    "Custom Preset 02",
+    "Anime",
+    "Loud and then Quiet Movies",
+    "Default Preset",
+];
+const EQ_PRESETS: &[&str] = &[
+    "None",
+    "Flat",
+    "Classical",
+    "Club",
+    "Dance",
+    "Full base",
+    "Full base & treble",
+    "Full treble",
+];
+
+/// A dropdown that opens its option list below it. Picking an option closes
+/// the list. The chosen value is shown as given, since playback is not wired.
+fn select_control(
+    theme: &Theme,
+    which: Select,
+    value: &'static str,
+    options: &'static [&'static str],
+    selected: usize,
+    width: Pixels,
+    open: Option<Select>,
+    cx: &Context<PlayerView>,
+) -> impl IntoElement {
+    let trigger = div()
+        .id(match which {
+            Select::Visualizer => "select-visualizer",
+            Select::Hdr => "select-hdr",
+            Select::Preset => "select-preset",
+            Select::EqPreset => "select-eq-preset",
+        })
+        .cursor_pointer()
+        .child(select(theme, value, width))
+        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+            this.open_select = if this.open_select == Some(which) {
+                None
+            } else {
+                Some(which)
+            };
+            cx.notify();
+        }));
+
+    let mut column = div().flex().flex_col().gap(px(4.)).child(trigger);
+    if open == Some(which) {
+        column = column.child(option_list(theme, options, selected, width, cx));
+    }
+    column
+}
+
+fn option_list(
+    theme: &Theme,
+    options: &'static [&'static str],
+    selected: usize,
+    width: Pixels,
+    cx: &Context<PlayerView>,
+) -> impl IntoElement {
+    let mut list = div()
+        .flex()
+        .flex_col()
+        .w(width)
+        .p(px(4.))
+        .rounded(px(6.))
+        .bg(theme.settings_option);
+
+    for (index, option) in options.iter().enumerate() {
+        let is_selected = index == selected;
+        let mut row = div()
+            .id(*option)
+            .flex()
+            .items_center()
+            .justify_between()
+            .h(px(36.))
+            .px(px(12.))
+            .rounded(px(4.))
+            .cursor_pointer()
+            .text_sm()
+            .text_color(theme.fg_secondary)
+            .hover(|style| style.bg(theme.settings_nav_selected))
+            .child(*option)
+            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                this.open_select = None;
+                cx.notify();
+            }));
+        if is_selected {
+            row = row
+                .bg(theme.settings_nav_selected)
+                .child(div().text_color(theme.accent).child("✓"));
+        }
+        list = list.child(row);
+    }
+    list
+}
+
 /// The panel a bar button opens, or closes if it is already open.
 pub fn toggle(current: Option<Panel>, target: Panel) -> Option<Panel> {
     if current == Some(target) {
@@ -71,6 +186,8 @@ pub fn panel(
     theme: &Theme,
     panel: Panel,
     timeline: bool,
+    effect: Option<Effect>,
+    open_select: Option<Select>,
     cx: &Context<PlayerView>,
 ) -> impl IntoElement {
     let mut root = div()
@@ -103,8 +220,8 @@ pub fn panel(
         ),
         Panel::Settings(tab) => (
             settings_tabs(theme, tab),
-            settings_body(theme, tab, timeline, cx).into_any_element(),
-            Some(settings_footer(theme, cx)),
+            settings_body(theme, tab, timeline, effect, open_select, cx).into_any_element(),
+            Some(settings_footer(theme, open_select, cx)),
         ),
     };
 
@@ -279,6 +396,40 @@ fn choice(theme: &Theme, label: &'static str, selected: bool) -> impl IntoElemen
         .child(div().text_sm().text_color(theme.fg_secondary).child(label))
 }
 
+/// An external subtitle file: a document icon and its name. A check marks
+/// the selected file, and a swap icon appears on hover.
+fn file_row(theme: &Theme, name: &'static str, selected: bool) -> impl IntoElement {
+    let mut row = div()
+        .group(name)
+        .flex()
+        .items_center()
+        .gap(px(12.))
+        .h(px(40.))
+        .px(px(24.))
+        .cursor_pointer()
+        .hover(|style| style.bg(theme.settings_nav_selected))
+        .child(div().w(px(16.)).text_color(theme.fg_secondary).child("▤"))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .text_sm()
+                .text_color(theme.fg_secondary)
+                .child(name),
+        )
+        .child(
+            div()
+                .invisible()
+                .group_hover(name, |style| style.visible())
+                .text_color(theme.fg_secondary)
+                .child("⇆"),
+        );
+    if selected {
+        row = row.child(div().text_color(theme.accent).child("✓"));
+    }
+    row
+}
+
 fn track_body(theme: &Theme, track: Track) -> impl IntoElement {
     match track {
         Track::Video => div()
@@ -309,7 +460,7 @@ fn track_body(theme: &Theme, track: Track) -> impl IntoElement {
             .child(choice(theme, "Japanese", false))
             .child(div().h(px(12.)))
             .child(subheading(theme, "External Tracks"))
-            .child(choice(theme, "The_Wand_S01_EN.srt", false))
+            .child(file_row(theme, "The_Wand_S01_EN.srt", false))
             .into_any_element(),
     }
 }
@@ -465,9 +616,13 @@ fn stacked_select(theme: &Theme, label: &'static str, value: &'static str) -> im
         .child(select(theme, value, px(352.)))
 }
 
-/// A wide button, such as "Expand Settings".
-fn bar_button(theme: &Theme, label: &'static str) -> impl IntoElement {
+/// A wide button that opens an effect section.
+fn expand_button(theme: &Theme, target: Effect, cx: &Context<PlayerView>) -> impl IntoElement {
     div()
+        .id(match target {
+            Effect::Equalizer => "expand-equalizer",
+            Effect::Essential => "expand-essential",
+        })
         .flex()
         .items_center()
         .justify_between()
@@ -476,10 +631,15 @@ fn bar_button(theme: &Theme, label: &'static str) -> impl IntoElement {
         .px(px(14.))
         .rounded(px(4.))
         .bg(theme.settings_search)
+        .cursor_pointer()
         .text_sm()
         .text_color(theme.fg_tertiary)
-        .child(label)
+        .child("Expand Settings")
         .child(icon("settings-chevron-right", px(18.), theme.fg_tertiary))
+        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+            this.effect = Some(target);
+            cx.notify();
+        }))
 }
 
 /// A row of value fields and sliders, each labelled. Values are fixed.
@@ -487,17 +647,26 @@ fn settings_body(
     theme: &Theme,
     tab: Settings,
     timeline: bool,
+    effect: Option<Effect>,
+    open_select: Option<Select>,
     cx: &Context<PlayerView>,
 ) -> impl IntoElement {
     match tab {
-        Settings::Playback => playback_settings(theme, timeline, cx).into_any_element(),
-        Settings::Video => video_settings(theme).into_any_element(),
-        Settings::Audio => audio_settings(theme).into_any_element(),
+        Settings::Playback => {
+            playback_settings(theme, timeline, open_select, cx).into_any_element()
+        }
+        Settings::Video => video_settings(theme, effect, open_select, cx).into_any_element(),
+        Settings::Audio => audio_settings(theme, effect, open_select, cx).into_any_element(),
         Settings::Subtitles => subtitle_settings(theme).into_any_element(),
     }
 }
 
-fn playback_settings(theme: &Theme, timeline: bool, cx: &Context<PlayerView>) -> impl IntoElement {
+fn playback_settings(
+    theme: &Theme,
+    timeline: bool,
+    open_select: Option<Select>,
+    cx: &Context<PlayerView>,
+) -> impl IntoElement {
     div()
         .flex()
         .flex_col()
@@ -530,7 +699,16 @@ fn playback_settings(theme: &Theme, timeline: bool, cx: &Context<PlayerView>) ->
         .child(field(
             theme,
             "Audio Visualizer",
-            select(theme, "Disabled", px(160.)),
+            select_control(
+                theme,
+                Select::Visualizer,
+                "Disabled",
+                VISUALIZER,
+                0,
+                px(160.),
+                open_select,
+                cx,
+            ),
         ))
         .child(field(theme, "Speed", value_text(theme, "1x")))
         .child(div().px(px(24.)).pb(px(8.)).child(slider(
@@ -555,7 +733,12 @@ fn value_text(theme: &Theme, value: &'static str) -> impl IntoElement {
         .child(value)
 }
 
-fn video_settings(theme: &Theme) -> impl IntoElement {
+fn video_settings(
+    theme: &Theme,
+    effect: Option<Effect>,
+    open_select: Option<Select>,
+    cx: &Context<PlayerView>,
+) -> impl IntoElement {
     div()
         .flex()
         .flex_col()
@@ -580,7 +763,20 @@ fn video_settings(theme: &Theme) -> impl IntoElement {
             "Zoom",
             select(theme, "1:1 Original", px(176.)),
         ))
-        .child(field(theme, "HDR", select(theme, "Auto", px(176.))))
+        .child(field(
+            theme,
+            "HDR",
+            select_control(
+                theme,
+                Select::Hdr,
+                "Auto",
+                HDR,
+                0,
+                px(176.),
+                open_select,
+                cx,
+            ),
+        ))
         .child(field(
             theme,
             "Resolution",
@@ -602,10 +798,18 @@ fn video_settings(theme: &Theme) -> impl IntoElement {
                 .text_color(theme.fg_tertiary)
                 .child("Essential"),
         )
-        .child(bar_button(theme, "Expand Settings"))
+        .child(match effect {
+            Some(Effect::Essential) => effects::essential(theme, cx).into_any_element(),
+            _ => expand_button(theme, Effect::Essential, cx).into_any_element(),
+        })
 }
 
-fn audio_settings(theme: &Theme) -> impl IntoElement {
+fn audio_settings(
+    theme: &Theme,
+    effect: Option<Effect>,
+    open_select: Option<Select>,
+    cx: &Context<PlayerView>,
+) -> impl IntoElement {
     div()
         .flex()
         .flex_col()
@@ -645,8 +849,34 @@ fn audio_settings(theme: &Theme) -> impl IntoElement {
                 .child(slider(theme, 0.5, &["-10 s", "0 s", "+10 s"])),
         )
         .child(subheading(theme, "Filters"))
-        .child(stacked_select(theme, "Equalizer", "None"))
-        .child(bar_button(theme, "Expand Settings"))
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(6.))
+                .px(px(24.))
+                .py(px(5.))
+                .child(
+                    div()
+                        .text_sm()
+                        .text_color(theme.fg_secondary)
+                        .child("Equalizer"),
+                )
+                .child(select_control(
+                    theme,
+                    Select::EqPreset,
+                    "None",
+                    EQ_PRESETS,
+                    0,
+                    px(352.),
+                    open_select,
+                    cx,
+                )),
+        )
+        .child(match effect {
+            Some(Effect::Equalizer) => effects::equalizer(theme, cx).into_any_element(),
+            _ => expand_button(theme, Effect::Equalizer, cx).into_any_element(),
+        })
         .child(field(
             theme,
             "2 Pass",
@@ -727,26 +957,26 @@ fn color_value(theme: &Theme, hex: &'static str, swatch: u32) -> impl IntoElemen
 
 /// The footer of the quick-settings panel: the preset, and a link to the full
 /// settings window.
-fn settings_footer(theme: &Theme, cx: &Context<PlayerView>) -> impl IntoElement {
+fn settings_footer(
+    theme: &Theme,
+    open_select: Option<Select>,
+    cx: &Context<PlayerView>,
+) -> impl IntoElement {
     div()
         .flex()
         .flex_col()
         .gap(px(8.))
         .p(px(20.))
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .justify_between()
-                .h(px(36.))
-                .px(px(14.))
-                .rounded(px(4.))
-                .bg(theme.settings_search)
-                .text_sm()
-                .text_color(theme.fg_secondary)
-                .child("Default Preset")
-                .child(icon("settings-chevron-down", px(18.), theme.fg_secondary)),
-        )
+        .child(select_control(
+            theme,
+            Select::Preset,
+            "Default Preset",
+            PRESETS,
+            5,
+            px(360.),
+            open_select,
+            cx,
+        ))
         .child(
             div()
                 .id("advanced-settings")

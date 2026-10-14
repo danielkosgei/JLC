@@ -1,13 +1,17 @@
 use gpui::{prelude::*, *};
 
-use super::icon::icon;
+use super::{
+    PlayerView,
+    icon::icon,
+    menu::{Kind, Opened},
+};
 use crate::theme::Theme;
 
 const HEIGHT: Pixels = px(40.);
 
 /// The player's title strip. It doubles as the window's drag handle, so the
 /// native caption is hidden and the window controls live here.
-pub fn top_bar(theme: &Theme) -> impl IntoElement {
+pub fn top_bar(theme: &Theme, cx: &Context<PlayerView>) -> impl IntoElement {
     div()
         .flex()
         .flex_none()
@@ -18,7 +22,7 @@ pub fn top_bar(theme: &Theme) -> impl IntoElement {
         .px(px(6.))
         .bg(theme.top_bar_background)
         .window_control_area(WindowControlArea::Drag)
-        .child(left_group(theme))
+        .child(left_group(theme, cx))
         .child(
             div()
                 .text_sm()
@@ -28,14 +32,30 @@ pub fn top_bar(theme: &Theme) -> impl IntoElement {
         .child(window_controls(theme))
 }
 
-fn left_group(theme: &Theme) -> impl IntoElement {
+fn left_group(theme: &Theme, cx: &Context<PlayerView>) -> impl IntoElement {
     div()
         .flex()
         .items_center()
         .gap(px(7.))
         .w(px(300.))
         .child(div().px(px(7.)).child(icon("logo", px(24.), theme.accent)))
-        .child(icon("nav-menu", px(24.), theme.fg_secondary))
+        .child(
+            div()
+                .id("app-menu")
+                .cursor_pointer()
+                .child(icon("nav-menu", px(24.), theme.fg_secondary))
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|this, event: &MouseDownEvent, _, cx| {
+                        this.menu = Some(Opened {
+                            kind: Kind::App,
+                            position: event.position,
+                        });
+                        cx.notify();
+                    }),
+                ),
+        )
+        .child(sidebar_toggle(theme, cx))
         .child(icon("nav-back", px(24.), theme.fg_secondary))
         .child(icon("nav-forward", px(24.), theme.fg_secondary))
         .child(
@@ -88,4 +108,20 @@ fn window_button(theme: &Theme, name: &'static str, area: WindowControlArea) -> 
         .window_control_area(area)
         .hover(|style| style.bg(theme.hover))
         .child(icon(name, px(24.), theme.fg_secondary))
+}
+
+/// Shows or hides the sidebar.
+fn sidebar_toggle(theme: &Theme, cx: &Context<PlayerView>) -> impl IntoElement {
+    div()
+        .cursor_pointer()
+        .text_size(px(18.))
+        .text_color(theme.fg_secondary)
+        .child("◧")
+        .on_mouse_down(
+            MouseButton::Left,
+            cx.listener(|this, _: &MouseDownEvent, _, cx| {
+                this.sidebar_open = !this.sidebar_open;
+                cx.notify();
+            }),
+        )
 }

@@ -3,6 +3,7 @@
 
 mod assets;
 mod dialog;
+mod engine;
 mod media;
 mod onboarding;
 mod player;
@@ -25,6 +26,10 @@ fn main() {
         .run(|cx: &mut App| {
             theme::init(cx);
             media::init(cx);
+            if let Err(reason) = engine::init(cx) {
+                // Shown as a message in the window once the UI for it is designed.
+                eprintln!("{APP_NAME}: playback is unavailable: {reason}");
+            }
             quit_when_last_window_closes(cx);
 
             // The first run shows only the setup. After it, the main window opens.

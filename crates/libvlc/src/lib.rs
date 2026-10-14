@@ -1,0 +1,403 @@
+//! A safe wrapper over libVLC 3.0, the media engine behind the player.
+//!
+//! The types here own their libVLC handles: an [`Instance`] releases its
+//! libVLC instance when the last clone drops, and a [`Player`] or [`Media`]
+//! releases its handle on drop. Everything the app needs goes through these
+//! types, so a move to libVLC 4.0 changes this crate and nothing above it.
+//!
+//! libVLC calls event callbacks on its own threads. Those callbacks only
+//! send the event on a channel. They never call back into libVLC, because
+//! stop and release from inside a callback can deadlock.
+
+use std::{
+    ffi::{CString, c_char, c_int, c_void},
+    fmt,
+    panic::{AssertUnwindSafe, catch_unwind},
+    path::{Path, PathBuf},
+    ptr::NonNull,
+    sync::{Arc, mpsc},
+};
+
+use libvlc_sys::{self as sys, LibVlc};
+
+/// The loaded libVLC functions. Shared by every instance, player and media.
+pub type Lib = Arc<LibVlc>;
+
+#[derive(Debug)]
+pub enum Error {
+    /// `libvlc.dll` or one of its functions could not be loaded.
+    Load(String),
+    /// libVLC refused a call. The text says which one.
+    Call(&'static str),
+    /// libVLC can't open this path, for example because it isn't UTF-8.
+    Path(PathBuf),
+}
+
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Error::Load(reason) => write!(f, "could not load libVLC: {reason}"),
+            Error::Call(what) => write!(f, "libVLC: {what}"),
+            Error::Path(path) => write!(f, "libVLC cannot open {}", path.display()),
+        }
+    }
+}
+
+impl std::error::Error for Error {}
+
+pub type Result<T> = std::result::Result<T, Error>;
+
+/// Loads libVLC from `dll`.
+///
+/// `libvlc.dll` loads `libvlccore.dll` from the search path, so its folder is
+/// put first on `PATH`. Call this once at startup, before any other thread
+/// starts, because changing the environment is not safe while threads run.
+pub fn load(dll: &Path) -> Result<Lib> {
+    if let Some(dir) = dll.parent() {
+        let mut path = dir.as_os_str().to_owned();
+        if let Some(rest) = std::env::var_os("PATH") {
+            path.push(";");
+            path.push(rest);
+        }
+        // SAFETY: called once at startup, before any other thread runs.
+        unsafe { std::env::set_var("PATH", path) };
+    }
+
+    // SAFETY: libvlc_* functions are only called through the loaded table.
+    let lib = unsafe { LibVlc::new(dll) }.map_err(|err| Error::Load(err.to_string()))?;
+    Ok(Arc::new(lib))
+}
+
+struct InstanceInner {
+    lib: Lib,
+    ptr: NonNull<sys::libvlc_instance_t>,
+}
+
+impl Drop for InstanceInner {
+    fn drop(&mut self) {
+        // SAFETY: the pointer came from libvlc_new and is released exactly once.
+        unsafe { self.lib.libvlc_release(self.ptr.as_ptr()) };
+    }
+}
+
+/// A libVLC instance. Cloning shares it; it is released after the last clone
+/// and every player and media made from it are dropped.
+#[derive(Clone)]
+pub struct Instance(Arc<InstanceInner>);
+
+impl Instance {
+    /// Creates an instance. `args` are libVLC options such as
+    /// `--plugin-path=...`, or `--no-video-title-show`.
+    pub fn new(lib: &Lib, args: &[&str]) -> Result<Self> {
+        let args = args
+            .iter()
+            .map(|arg| CString::new(*arg).map_err(|_| Error::Call("option contains a NUL byte")))
+            .collect::<Result<Vec<_>>>()?;
+        let argv: Vec<*const c_char> = args.iter().map(|arg| arg.as_ptr()).collect();
+
+        // SAFETY: argv points at `argv.len()` valid C strings for the call.
+        let ptr = unsafe { lib.libvlc_new(argv.len() as c_int, argv.as_ptr()) };
+        let ptr = NonNull::new(ptr).ok_or(Error::Call("libvlc_new failed"))?;
+        Ok(Self(Arc::new(InstanceInner {
+            lib: lib.clone(),
+            ptr,
+        })))
+    }
+}
+
+/// One media item: a file or a URL, ready to be given to a [`Player`].
+pub struct Media {
+    instance: Instance,
+    ptr: NonNull<sys::libvlc_media_t>,
+}
+
+impl Media {
+    /// Creates media for a local file. The path must be UTF-8.
+    pub fn from_path(instance: &Instance, path: &Path) -> Result<Self> {
+        let text = path
+            .to_str()
+            .ok_or_else(|| Error::Path(path.to_owned()))?;
+        let text = CString::new(text).map_err(|_| Error::Path(path.to_owned()))?;
+
+        // SAFETY: both pointers are valid for the call.
+        let ptr = unsafe {
+            instance
+                .0
+                .lib
+                .libvlc_media_new_path(instance.0.ptr.as_ptr(), text.as_ptr())
+        };
+        let ptr = NonNull::new(ptr).ok_or_else(|| Error::Path(path.to_owned()))?;
+        Ok(Self {
+            instance: instance.clone(),
+            ptr,
+        })
+    }
+}
+
+impl Drop for Media {
+    fn drop(&mut self) {
+        // SAFETY: the pointer came from libvlc_media_new_path and is released once.
+        unsafe { self.instance.0.lib.libvlc_media_release(self.ptr.as_ptr()) };
+    }
+}
+
+/// What the player is doing, as libVLC reports it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum State {
+    Idle,
+    Opening,
+    Buffering,
+    Playing,
+    Paused,
+    Stopped,
+    Ended,
+    Error,
+}
+
+/// A player event, forwarded from libVLC's callbacks.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Event {
+    Opening,
+    /// Buffering progress, from 0.0 to 1.0.
+    Buffering(f32),
+    Playing,
+    Paused,
+    Stopped,
+    EndReached,
+    EncounteredError,
+    /// The current time, in milliseconds.
+    TimeChanged(i64),
+    /// The position through the media, from 0.0 to 1.0.
+    PositionChanged(f32),
+    /// The length, in milliseconds.
+    LengthChanged(i64),
+    Muted(bool),
+    /// The volume, from 0.0 to 1.25 (libVLC's range, where 1.0 is 100%).
+    VolumeChanged(f32),
+}
+
+/// The events a player forwards. Each one has a libVLC event type.
+const EVENT_TYPES: &[c_int] = &[
+    sys::libvlc_MediaPlayerOpening,
+    sys::libvlc_MediaPlayerBuffering,
+    sys::libvlc_MediaPlayerPlaying,
+    sys::libvlc_MediaPlayerPaused,
+    sys::libvlc_MediaPlayerStopped,
+    sys::libvlc_MediaPlayerEndReached,
+    sys::libvlc_MediaPlayerEncounteredError,
+    sys::libvlc_MediaPlayerTimeChanged,
+    sys::libvlc_MediaPlayerPositionChanged,
+    sys::libvlc_MediaPlayerLengthChanged,
+    sys::libvlc_MediaPlayerMuted,
+    sys::libvlc_MediaPlayerUnmuted,
+    sys::libvlc_MediaPlayerAudioVolume,
+];
+
+/// A libVLC media player with its events. Its handle is safe to use from any
+/// thread except from inside its own callbacks, which this crate never does.
+pub struct Player {
+    instance: Instance,
+    ptr: NonNull<sys::libvlc_media_player_t>,
+    /// Owned by this player. libVLC gets its address as the callback data.
+    sender: *mut mpsc::Sender<Event>,
+    events: mpsc::Receiver<Event>,
+}
+
+// SAFETY: libVLC handles can be used from any thread, and the sender is Send.
+// Only the callbacks are restricted, and they never touch the player.
+unsafe impl Send for Player {}
+
+impl Player {
+    pub fn new(instance: &Instance) -> Result<Self> {
+        let lib = &instance.0.lib;
+        // SAFETY: the instance pointer is alive while `instance` is held.
+        let ptr = unsafe { lib.libvlc_media_player_new(instance.0.ptr.as_ptr()) };
+        let ptr = NonNull::new(ptr).ok_or(Error::Call("libvlc_media_player_new failed"))?;
+
+        let (sender, events) = mpsc::channel();
+        let sender = Box::into_raw(Box::new(sender));
+
+        // SAFETY: the player pointer is valid, and the sender lives until Drop
+        // detaches the callbacks.
+        unsafe {
+            let manager = lib.libvlc_media_player_event_manager(ptr.as_ptr());
+            for &kind in EVENT_TYPES {
+                if lib.libvlc_event_attach(manager, kind, Some(on_event), sender.cast()) != 0 {
+                    lib.libvlc_media_player_release(ptr.as_ptr());
+                    drop(Box::from_raw(sender));
+                    return Err(Error::Call("could not attach a player event"));
+                }
+            }
+        }
+
+        Ok(Self {
+            instance: instance.clone(),
+            ptr,
+            sender,
+            events,
+        })
+    }
+
+    /// The events from this player, in the order libVLC sent them.
+    pub fn events(&self) -> &mpsc::Receiver<Event> {
+        &self.events
+    }
+
+    fn lib(&self) -> &LibVlc {
+        &self.instance.0.lib
+    }
+
+    pub fn set_media(&self, media: &Media) {
+        // SAFETY: both pointers are alive. libVLC keeps its own reference.
+        unsafe { self.lib().libvlc_media_player_set_media(self.ptr.as_ptr(), media.ptr.as_ptr()) };
+    }
+
+    pub fn play(&self) -> Result<()> {
+        // SAFETY: the player pointer is alive.
+        match unsafe { self.lib().libvlc_media_player_play(self.ptr.as_ptr()) } {
+            0 => Ok(()),
+            _ => Err(Error::Call("play failed")),
+        }
+    }
+
+    pub fn set_paused(&self, paused: bool) {
+        // SAFETY: the player pointer is alive.
+        unsafe { self.lib().libvlc_media_player_set_pause(self.ptr.as_ptr(), paused as c_int) };
+    }
+
+    pub fn stop(&self) {
+        // SAFETY: the player pointer is alive.
+        unsafe { self.lib().libvlc_media_player_stop(self.ptr.as_ptr()) };
+    }
+
+    pub fn is_playing(&self) -> bool {
+        // SAFETY: the player pointer is alive.
+        unsafe { self.lib().libvlc_media_player_is_playing(self.ptr.as_ptr()) != 0 }
+    }
+
+    pub fn state(&self) -> State {
+        // SAFETY: the player pointer is alive.
+        match unsafe { self.lib().libvlc_media_player_get_state(self.ptr.as_ptr()) } {
+            sys::libvlc_Opening => State::Opening,
+            sys::libvlc_Buffering => State::Buffering,
+            sys::libvlc_Playing => State::Playing,
+            sys::libvlc_Paused => State::Paused,
+            sys::libvlc_Stopped => State::Stopped,
+            sys::libvlc_Ended => State::Ended,
+            sys::libvlc_Error => State::Error,
+            _ => State::Idle,
+        }
+    }
+
+    /// The current time in milliseconds. Negative when nothing is playing.
+    pub fn time(&self) -> i64 {
+        // SAFETY: the player pointer is alive.
+        unsafe { self.lib().libvlc_media_player_get_time(self.ptr.as_ptr()) }
+    }
+
+    pub fn set_time(&self, millis: i64) {
+        // SAFETY: the player pointer is alive.
+        unsafe { self.lib().libvlc_media_player_set_time(self.ptr.as_ptr(), millis) };
+    }
+
+    /// The length in milliseconds. Negative when it isn't known yet.
+    pub fn length(&self) -> i64 {
+        // SAFETY: the player pointer is alive.
+        unsafe { self.lib().libvlc_media_player_get_length(self.ptr.as_ptr()) }
+    }
+
+    /// The position through the media, from 0.0 to 1.0.
+    pub fn position(&self) -> f32 {
+        // SAFETY: the player pointer is alive.
+        unsafe { self.lib().libvlc_media_player_get_position(self.ptr.as_ptr()) }
+    }
+
+    pub fn set_position(&self, position: f32) {
+        // SAFETY: the player pointer is alive.
+        unsafe { self.lib().libvlc_media_player_set_position(self.ptr.as_ptr(), position) };
+    }
+
+    /// The volume as a percentage, where 100 is normal. Negative when there is
+    /// no audio output yet.
+    pub fn volume(&self) -> i32 {
+        // SAFETY: the player pointer is alive.
+        unsafe { self.lib().libvlc_audio_get_volume(self.ptr.as_ptr()) }
+    }
+
+    pub fn set_volume(&self, percent: i32) -> Result<()> {
+        // SAFETY: the player pointer is alive.
+        match unsafe { self.lib().libvlc_audio_set_volume(self.ptr.as_ptr(), percent) } {
+            0 => Ok(()),
+            _ => Err(Error::Call("set volume failed")),
+        }
+    }
+
+    pub fn is_muted(&self) -> bool {
+        // SAFETY: the player pointer is alive.
+        unsafe { self.lib().libvlc_audio_get_mute(self.ptr.as_ptr()) == 1 }
+    }
+
+    pub fn set_muted(&self, muted: bool) {
+        // SAFETY: the player pointer is alive.
+        unsafe { self.lib().libvlc_audio_set_mute(self.ptr.as_ptr(), muted as c_int) };
+    }
+}
+
+impl Drop for Player {
+    fn drop(&mut self) {
+        let lib = self.lib();
+        // SAFETY: the same callback and data that were attached are detached
+        // before the player is released, so no callback can see a freed sender.
+        unsafe {
+            let manager = lib.libvlc_media_player_event_manager(self.ptr.as_ptr());
+            for &kind in EVENT_TYPES {
+                lib.libvlc_event_detach(manager, kind, Some(on_event), self.sender.cast());
+            }
+            lib.libvlc_media_player_release(self.ptr.as_ptr());
+            drop(Box::from_raw(self.sender));
+        }
+    }
+}
+
+/// The libVLC callback. It runs on libVLC's threads, so it only translates the
+/// event and sends it. A panic must not unwind into C, so it is caught here.
+unsafe extern "C" fn on_event(event: *const sys::libvlc_event_t, data: *mut c_void) {
+    let _ = catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: libVLC passes a valid event and the sender we attached.
+        let (event, sender) = unsafe { (&*event, &*(data as *const mpsc::Sender<Event>)) };
+        if let Some(event) = translate(event) {
+            let _ = sender.send(event);
+        }
+    }));
+}
+
+fn translate(event: &sys::libvlc_event_t) -> Option<Event> {
+    // SAFETY: each union field read below matches the event type libVLC sent.
+    let data = &event.u;
+    Some(match event.type_ {
+        sys::libvlc_MediaPlayerOpening => Event::Opening,
+        sys::libvlc_MediaPlayerBuffering => {
+            Event::Buffering(unsafe { data.media_player_buffering.new_cache } / 100.0)
+        }
+        sys::libvlc_MediaPlayerPlaying => Event::Playing,
+        sys::libvlc_MediaPlayerPaused => Event::Paused,
+        sys::libvlc_MediaPlayerStopped => Event::Stopped,
+        sys::libvlc_MediaPlayerEndReached => Event::EndReached,
+        sys::libvlc_MediaPlayerEncounteredError => Event::EncounteredError,
+        sys::libvlc_MediaPlayerTimeChanged => {
+            Event::TimeChanged(unsafe { data.media_player_time_changed.new_time })
+        }
+        sys::libvlc_MediaPlayerPositionChanged => {
+            Event::PositionChanged(unsafe { data.media_player_position_changed.new_position })
+        }
+        sys::libvlc_MediaPlayerLengthChanged => {
+            Event::LengthChanged(unsafe { data.media_player_length_changed.new_length })
+        }
+        sys::libvlc_MediaPlayerMuted => Event::Muted(true),
+        sys::libvlc_MediaPlayerUnmuted => Event::Muted(false),
+        sys::libvlc_MediaPlayerAudioVolume => {
+            Event::VolumeChanged(unsafe { data.media_player_audio_volume.volume })
+        }
+        _ => return None,
+    })
+}

@@ -37,9 +37,8 @@ track handling, filters and file formats. Items that need the engine are marked
       functions) by `scripts/regen-vlc-bindings.ps1`. The smoke test
       `cargo run -p libvlc-sys --example version` loads libVLC 3.0.24 and creates
       an instance.
-- [ ] **DLL search path.** `libvlc.dll` needs `libvlccore.dll` from its own
-      folder. The app must add the bundled folder to the search path before
-      loading. The smoke test does this itself; the app loader must do the same.
+- [x] **DLL search path.** `libvlc::load` puts the DLL's folder first on `PATH`
+      before loading, so `libvlccore.dll` is found.
 - [ ] **Settings format.** Settings currently live in a plain-text prefs file
       with three keys. Decide whether to move to a structured format (TOML or
       JSON) before adding more settings.
@@ -48,9 +47,14 @@ track handling, filters and file formats. Items that need the engine are marked
 
 ## Phase 0: Foundations
 
-- [ ] **Engine wrapper.** Init and release libVLC, create one media player, and
-      forward its events (position, length, state, end of media) to the UI.
-      **(libVLC)**
+- [x] **Engine wrapper.** `crates/libvlc` is the safe layer over `libvlc-sys`:
+      `load`, `Instance`, `Media`, `Player`, and events forwarded over a channel
+      from `catch_unwind`-wrapped callbacks. `src/engine.rs` loads libVLC at
+      startup, from next to the exe or the installed VLC, and keeps one player
+      as a global. Verified by `cargo run -p libvlc --example play -- <file>`,
+      which plays a tone and receives Opening, Playing, time, length and Ended.
+- [ ] **Engine startup message.** If libVLC can't be found, the app only writes
+      to stderr. Show the message in the window when the UI for it is designed.
 - [ ] **Shared app state.** One model for playback, library and settings, read
       by the player, the settings window and the dialogs. Changes notify every
       window through the existing `refresh_windows`.

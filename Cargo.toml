@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/libvlc-sys"]
+members = ["crates/libvlc-sys", "crates/libvlc"]
 
 [package]
 name = "jlc"
@@ -10,6 +10,7 @@ repository = "https://github.com/danielkosgei/JLC"
 
 [dependencies]
 gpui = "0.2.2"
+libvlc = { path = "crates/libvlc" }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 raw-window-handle = "0.6"

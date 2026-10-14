@@ -52,6 +52,8 @@ pub struct Engine {
     resume_at: Option<i64>,
     /// The position last saved for the current video, in milliseconds.
     last_saved: i64,
+    /// Files queued to play after the current one, first to last.
+    queue: Vec<PathBuf>,
 }
 
 impl Global for Engine {}
@@ -130,6 +132,7 @@ pub fn init(cx: &mut App) -> Result<(), String> {
         retired: Vec::new(),
         resume_at: None,
         last_saved: 0,
+        queue: Vec::new(),
     });
     Ok(())
 }
@@ -236,7 +239,7 @@ pub fn pump(cx: &mut App) {
         if let Some(path) = now.current.as_deref() {
             progress::set(cx, path, now.length, now.length);
         }
-        step(cx, 1);
+        advance(cx);
     }
     cx.refresh_windows();
 }
@@ -439,6 +442,56 @@ fn next_track(tracks: &[Track], current: i32) -> Option<i32> {
     }
     let index = tracks.iter().position(|track| track.id == current).unwrap_or(0);
     Some(tracks[(index + 1) % tracks.len()].id)
+}
+
+/// The files queued to play, in order.
+pub fn queue(cx: &App) -> Vec<PathBuf> {
+    cx.try_global::<Engine>()
+        .map(|engine| engine.queue.clone())
+        .unwrap_or_default()
+}
+
+/// Adds the current file to the end of the queue.
+pub fn add_to_queue(cx: &mut App) {
+    let Some(engine) = engine_mut(cx) else {
+        return;
+    };
+    if let Some(path) = engine.now.current.clone() {
+        engine.queue.push(path);
+    }
+    cx.refresh_windows();
+}
+
+/// Plays the queued file at `index` now, and takes it off the queue.
+pub fn play_queued(cx: &mut App, index: usize) {
+    let Some(engine) = engine_mut(cx) else {
+        return;
+    };
+    if index >= engine.queue.len() {
+        return;
+    }
+    let path = engine.queue.remove(index);
+    let _ = open(cx, &path);
+}
+
+/// Starts what follows a file that has ended: the first queued file, or else
+/// the next file in the media folder.
+fn advance(cx: &mut App) {
+    let queued = engine_mut(cx).and_then(|engine| {
+        if engine.queue.is_empty() {
+            None
+        } else {
+            Some(engine.queue.remove(0))
+        }
+    });
+    match queued {
+        Some(path) => {
+            let _ = open(cx, &path);
+        }
+        None => {
+            step(cx, 1);
+        }
+    }
 }
 
 /// Loads a subtitle file for the current file and shows it.

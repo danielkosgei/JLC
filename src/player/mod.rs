@@ -266,6 +266,11 @@ impl Render for PlayerView {
         } else {
             engine::Tracks::default()
         };
+        let queue_items = if self.panel.is_some() {
+            engine::queue(cx)
+        } else {
+            Vec::new()
+        };
         let playlist_addresses = self
             .open_playlist
             .as_ref()
@@ -357,6 +362,7 @@ impl Render for PlayerView {
                     self.effect,
                     self.open_select,
                     &tracks,
+                    &queue_items,
                     cx,
                 )
             }))

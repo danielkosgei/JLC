@@ -56,6 +56,8 @@ enum Action {
     Sort(crate::media::Order),
     /// Plays or pauses the current file.
     TogglePlay,
+    /// Adds the current file to the queue.
+    AddToQueue,
     Stop,
     Previous,
     Next,
@@ -191,7 +193,9 @@ impl Kind {
                     Item::new("Favorite").svg("favorite"),
                     Item::new("Stream").svg("rail-stream"),
                     Item::new("Convert").svg("convert"),
-                    Item::new("Add to Queue").svg("ctl-queue"),
+                    Item::new("Add to Queue")
+                        .svg("ctl-queue")
+                        .acts(Action::AddToQueue),
                     Item::new("Add to Playlist").svg("rail-playlist"),
                     Item::new("Show in File Explorer").svg("folder"),
                     Item::new("Go to Source").svg("arrow-right"),
@@ -222,7 +226,9 @@ impl Kind {
                     Item::new("Favorite").svg("favorite"),
                     Item::new("Shuffle").svg("shuffle"),
                     Item::new("Export Playlist").svg("folder"),
-                    Item::new("Add to Queue").svg("ctl-queue"),
+                    Item::new("Add to Queue")
+                        .svg("ctl-queue")
+                        .acts(Action::AddToQueue),
                     Item::new("Add Subtitle Tracks")
                         .svg("settings-subtitles")
                         .opens(Dialog::AddSubtitles),
@@ -481,6 +487,11 @@ fn row(
         Action::Settings => row.on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
             this.menu = None;
             crate::settings::open_window(cx);
+            cx.notify();
+        })),
+        Action::AddToQueue => row.on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+            crate::engine::add_to_queue(cx);
+            this.menu = None;
             cx.notify();
         })),
         Action::Quit => row.on_click(cx.listener(|_, _: &ClickEvent, _, cx| cx.quit())),

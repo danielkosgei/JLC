@@ -188,6 +188,7 @@ pub fn panel(
     effect: Option<Effect>,
     open_select: Option<Select>,
     tracks: &crate::engine::Tracks,
+    queue_items: &[std::path::PathBuf],
     cx: &Context<PlayerView>,
 ) -> impl IntoElement {
     let mut root = div()
@@ -215,7 +216,7 @@ pub fn panel(
         ),
         Panel::Queue(queue) => (
             queue_tabs(theme, queue),
-            queue_body(theme, queue).into_any_element(),
+            queue_body(theme, queue, queue_items, cx).into_any_element(),
             None,
         ),
         Panel::Settings(tab) => (
@@ -515,7 +516,7 @@ fn track_body(
 /// small action buttons on the right.
 fn list_toolbar(
     theme: &Theme,
-    summary: &'static str,
+    summary: impl Into<SharedString>,
     actions: &[&'static str],
 ) -> impl IntoElement {
     let mut right = div().flex().items_center().gap(px(12.));
@@ -528,7 +529,7 @@ fn list_toolbar(
         .justify_between()
         .h(px(40.))
         .px(px(24.))
-        .child(div().text_sm().text_color(theme.fg_tertiary).child(summary))
+        .child(div().text_sm().text_color(theme.fg_tertiary).child(summary.into()))
         .child(right)
 }
 
@@ -536,8 +537,8 @@ fn list_toolbar(
 fn list_row(
     theme: &Theme,
     leading: impl IntoElement,
-    label: &'static str,
-    trailing: &'static str,
+    label: impl Into<SharedString>,
+    trailing: impl Into<SharedString>,
 ) -> impl IntoElement {
     div()
         .flex()
@@ -552,37 +553,49 @@ fn list_row(
                 .min_w_0()
                 .text_sm()
                 .text_color(theme.fg_secondary)
-                .child(label),
+                .child(label.into()),
         )
         .child(
             div()
                 .text_sm()
                 .text_color(theme.fg_tertiary)
-                .child(trailing),
+                .child(trailing.into()),
         )
 }
 
-fn queue_body(theme: &Theme, queue: Queue) -> impl IntoElement {
+fn queue_body(
+    theme: &Theme,
+    queue: Queue,
+    queued: &[std::path::PathBuf],
+    cx: &Context<PlayerView>,
+) -> impl IntoElement {
     match queue {
         Queue::Queue => {
-            let items = [
-                ("The_Wand_S01E11.mp4", "23:06"),
-                ("The_Wand_S01E12.mp4", "24:18"),
-                ("The_Wand_S01E13.mp4", "25:00"),
-                ("The_Wand_S01E14.mp4", "22:35"),
-            ];
             let mut body = div().flex().flex_col().child(list_toolbar(
                 theme,
-                "4 items - 2h 3m",
+                format!("{} items", queued.len()),
                 &["↓↑", "⟳", "⤮", "−", "+"],
             ));
-            for (name, time) in items {
-                body = body.child(list_row(
-                    theme,
-                    div().text_color(theme.fg_tertiary).child("="),
-                    name,
-                    time,
-                ));
+            for (index, path) in queued.iter().enumerate() {
+                let name = path
+                    .file_name()
+                    .map(|name| name.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                body = body.child(
+                    div()
+                        .id(SharedString::from(format!("queued-{index}")))
+                        .cursor_pointer()
+                        .on_click(cx.listener(move |_, _: &ClickEvent, _, cx| {
+                            crate::engine::play_queued(cx, index);
+                            cx.notify();
+                        }))
+                        .child(list_row(
+                            theme,
+                            div().text_color(theme.fg_tertiary).child("="),
+                            name,
+                            "",
+                        )),
+                );
             }
             body.into_any_element()
         }

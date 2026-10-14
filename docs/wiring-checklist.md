@@ -114,7 +114,7 @@ track handling, filters and file formats. Items that need the engine are marked
 ## Phase 4: Side panels
 
 - [ ] **Track panel (partly).** Audio and subtitle lists come from the engine, and pressing one switches the track. Video tracks, the output device and external subtitle files are still mock. An added subtitle file appears as a track, but is not selected automatically yet.
-- [ ] **Queue panel.** Lists the queue, and items can be removed or reordered.
+- [ ] **Queue panel (partly).** Add to Queue (File and Video menus) queues the current file. The queue lists in the panel, pressing a row plays it, and a finished file starts the first queued file before the next one in the media folder. The toolbar buttons, Bookmarks and Chapters are still mock. Not yet checked on screen.
 - [ ] **Equalizer.** Bands and preset drive the engine's equalizer. **(libVLC)**
 - [ ] **Essential (video adjustments).** Brightness, contrast, saturation and
       similar sliders map to engine video adjustments. **(libVLC)**

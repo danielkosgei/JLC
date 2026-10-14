@@ -10,6 +10,8 @@ repository = "https://github.com/danielkosgei/JLC"
 
 [dependencies]
 gpui = "0.2.2"
+# The same version gpui uses, so video frames can be drawn as gpui images.
+image = "0.25"
 libvlc = { path = "crates/libvlc" }
 
 [target.'cfg(target_os = "windows")'.dependencies]

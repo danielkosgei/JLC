@@ -7,7 +7,7 @@
 use gpui::{prelude::*, *};
 
 use super::{PlayerView, icon::icon, sidebar::Place};
-use crate::{media, theme::Theme};
+use crate::{engine, media, theme::Theme};
 
 /// One thing in a browser list.
 #[derive(Clone)]
@@ -179,18 +179,19 @@ fn press(
     item: Item,
     cx: &Context<PlayerView>,
 ) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
-    let folder = match item {
-        Item::Folder(_, place) => place,
-        _ => None,
-    };
-    let plays = !matches!(item, Item::Folder(..));
     cx.listener(move |this, _: &ClickEvent, _, cx| {
-        if plays {
-            this.browse = false;
-            this.loaded = true;
-            this.playing = true;
-        } else if let Some(place) = folder {
-            this.sidebar.push(place);
+        match &item {
+            // A video opens in the player. Only files in the media folder play.
+            Item::Episode(name, ..) => {
+                if let Some(path) = media::file_path(cx, name)
+                    && engine::open(cx, &path).is_ok()
+                {
+                    this.browse = false;
+                    this.loaded = true;
+                }
+            }
+            Item::Folder(_, Some(place)) => this.sidebar.push(*place),
+            _ => {}
         }
         cx.notify();
     })
@@ -316,6 +317,7 @@ pub fn mini(
     queue: bool,
     audio: bool,
     playing: bool,
+    title: &str,
     left: bool,
     cx: &Context<PlayerView>,
 ) -> impl IntoElement {
@@ -360,11 +362,7 @@ pub fn mini(
                 .pt(px(12.))
                 .text_sm()
                 .text_color(theme.fg_secondary)
-                .child(if audio {
-                    "untangle - juxtopposed"
-                } else {
-                    "The_Wand_S01E11.mp4"
-                }),
+                .child(title.to_string()),
         )
         .child(mini_footer(theme, queue, cx))
 }
@@ -378,6 +376,7 @@ fn mini_video(
     cx: &Context<PlayerView>,
 ) -> impl IntoElement {
     let close = cx.listener(|this, _: &ClickEvent, _, cx| {
+        engine::stop(cx);
         this.loaded = false;
         cx.notify();
     });
@@ -385,8 +384,8 @@ fn mini_video(
         this.browse = false;
         cx.notify();
     });
-    let toggle = cx.listener(|this, _: &ClickEvent, _, cx| {
-        this.playing = !this.playing;
+    let toggle = cx.listener(|_, _: &ClickEvent, _, cx| {
+        engine::toggle_play(cx);
         cx.notify();
     });
 

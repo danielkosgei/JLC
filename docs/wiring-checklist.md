@@ -62,19 +62,27 @@ track handling, filters and file formats. Items that need the engine are marked
 
 ## Phase 1: Playback core
 
-- [ ] **Play / pause.** The bottom button and the miniplayer button call the
+- [x] **Video output.** libVLC decodes into one BGRA buffer through its video
+      callbacks. Each display copies the frame into a slot, which the pump takes
+      about 60 times a second and draws in the video area as a gpui image.
+      Checked by `cargo run -p libvlc --example frames -- <file>`, which drew 75
+      frames for a 3-second clip. The decoder needs three picture buffers, which
+      are rotated, so `get_buffer() failed` is gone. Checked on screen: video
+      plays in the player area. libVLC still logs `Failed to set on top`, which
+      has no visible effect so far.
+- [x] **Play / pause.** The bottom button and the miniplayer button call the
       engine instead of flipping `playing`. **(libVLC)**
-- [ ] **Stop and end of media.** Stop resets the timeline; end of media moves to
+- [x] **Stop and end of media.** Stop resets the timeline; end of media moves to
       the next item in the queue. **(libVLC)**
-- [ ] **Timeline and time labels.** Show the engine's position and length, and
+- [x] **Timeline and time labels.** Show the engine's position and length, and
       seek on click or drag. **(libVLC)**
-- [ ] **Volume and mute.** Drive the engine's volume and mute state, and reflect
+- [x] **Volume and mute.** Drive the engine's volume and mute state, and reflect
       changes made elsewhere. **(libVLC)**
-- [ ] **Skip ±15 seconds, previous and next.** The buttons in the bottom bar.
+- [x] **Skip ±15 seconds, previous and next.** The buttons in the bottom bar.
       Skip uses relative seek; previous and next use the queue. **(libVLC)**
-- [ ] **Miniplayer.** Title, progress and play state follow the current item.
+- [ ] **Miniplayer (partly).** Title, play state and the close button follow the engine. The miniplayer's progress bar is still fixed. Title, progress and play state follow the current item.
       Previous and next work here too.
-- [ ] **Keyboard shortcuts.** Bind the keys listed in the onboarding page
+- [ ] **Keyboard shortcuts (partly).** Space, F, arrows, M, < and >, and L work. Still to do: Q, V, B, `,` and `.`, and snapshot and record. Bind the keys listed in the onboarding page
       (Space, F, arrows, `<` `>`, Q, L, `,` `.`, V, B, Shift+S, Shift+R). Snapshot
       and record need the engine. **(libVLC for snapshot and record)**
 

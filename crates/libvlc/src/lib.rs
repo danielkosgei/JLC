@@ -10,12 +10,12 @@
 //! stop and release from inside a callback can deadlock.
 
 use std::{
-    ffi::{CString, c_char, c_int, c_void},
+    ffi::{CString, c_char, c_int, c_uint, c_void},
     fmt,
     panic::{AssertUnwindSafe, catch_unwind},
     path::{Path, PathBuf},
-    ptr::NonNull,
-    sync::{Arc, mpsc},
+    ptr::{self, NonNull},
+    sync::{Arc, Mutex, mpsc},
 };
 
 use libvlc_sys::{self as sys, LibVlc};
@@ -176,6 +176,110 @@ pub enum Event {
     VolumeChanged(f32),
 }
 
+/// One decoded video frame, as BGRA pixels with rows one after another.
+pub struct VideoFrame {
+    pub width: u32,
+    pub height: u32,
+    pub pixels: Vec<u8>,
+}
+
+/// The newest video frame a player has drawn. The UI takes it when it draws.
+#[derive(Default)]
+pub struct VideoOutput {
+    latest: Mutex<Option<VideoFrame>>,
+}
+
+impl VideoOutput {
+    /// The newest frame drawn since the last call, or none if nothing new came.
+    pub fn take_latest(&self) -> Option<VideoFrame> {
+        self.latest.lock().ok()?.take()
+    }
+
+    fn publish(&self, frame: VideoFrame) {
+        if let Ok(mut latest) = self.latest.lock() {
+            *latest = Some(frame);
+        }
+    }
+}
+
+/// How many picture buffers libVLC may decode into at once. The decoder needs
+/// several to hold reference frames, so one is not enough.
+const PICTURE_COUNT: usize = 3;
+
+/// The picture buffers libVLC decodes into. It is boxed, and its address is
+/// given to libVLC as callback data, so it lives until the callbacks are cleared.
+struct VideoState {
+    output: Arc<VideoOutput>,
+    width: u32,
+    height: u32,
+    pictures: Vec<Vec<u8>>,
+    /// The buffer the next lock hands out, rotating through `pictures`.
+    next: usize,
+}
+
+/// libVLC asks for the format here. We ask for BGRA, which is what gpui draws,
+/// and size the picture buffers to match.
+unsafe extern "C" fn video_setup(
+    opaque: *mut *mut c_void,
+    chroma: *mut c_char,
+    width: *mut c_uint,
+    height: *mut c_uint,
+    pitches: *mut c_uint,
+    lines: *mut c_uint,
+) -> c_uint {
+    catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: libVLC passes the state registered with the callbacks and
+        // valid pointers to the format fields.
+        unsafe {
+            let state = &mut *(*opaque as *mut VideoState);
+            // RV32 is BGRA in memory.
+            ptr::copy_nonoverlapping(b"RV32".as_ptr(), chroma as *mut u8, 4);
+            state.width = *width;
+            state.height = *height;
+            let pitch = state.width * 4;
+            state.pictures = (0..PICTURE_COUNT)
+                .map(|_| vec![0; (pitch * state.height) as usize])
+                .collect();
+            state.next = 0;
+            *pitches = pitch;
+            *lines = state.height;
+        }
+        PICTURE_COUNT as c_uint
+    }))
+    .unwrap_or(0)
+}
+
+/// Gives libVLC the next picture buffer to decode into. The identifier returned
+/// is the buffer's index plus one, and comes back to the display callback.
+unsafe extern "C" fn video_lock(opaque: *mut c_void, planes: *mut *mut c_void) -> *mut c_void {
+    catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: opaque is the VideoState registered with the callbacks.
+        unsafe {
+            let state = &mut *(opaque as *mut VideoState);
+            let index = state.next;
+            state.next = (index + 1) % PICTURE_COUNT;
+            *planes = state.pictures[index].as_mut_ptr().cast();
+            (index + 1) as *mut c_void
+        }
+    }))
+    .unwrap_or(ptr::null_mut())
+}
+
+/// The frame is ready. Copy it out, so the buffer can take a later frame.
+unsafe extern "C" fn video_display(opaque: *mut c_void, picture: *mut c_void) {
+    let _ = catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: opaque is the VideoState registered with the callbacks, and
+        // picture is an identifier that video_lock returned.
+        let state = unsafe { &*(opaque as *const VideoState) };
+        let index = picture as usize - 1;
+        state.output.publish(VideoFrame {
+            width: state.width,
+            height: state.height,
+            pixels: state.pictures[index].clone(),
+        });
+    }));
+}
+
 /// The events a player forwards. Each one has a libVLC event type.
 const EVENT_TYPES: &[c_int] = &[
     sys::libvlc_MediaPlayerOpening,
@@ -201,6 +305,9 @@ pub struct Player {
     /// Owned by this player. libVLC gets its address as the callback data.
     sender: *mut mpsc::Sender<Event>,
     events: mpsc::Receiver<Event>,
+    video: Arc<VideoOutput>,
+    /// Owned by this player. libVLC gets its address as the video callback data.
+    video_state: *mut VideoState,
 }
 
 // SAFETY: libVLC handles can be used from any thread, and the sender is Send.
@@ -230,17 +337,45 @@ impl Player {
             }
         }
 
+        // Video is drawn into our own buffer, not a window libVLC opens.
+        let video = Arc::new(VideoOutput::default());
+        let video_state = Box::into_raw(Box::new(VideoState {
+            output: video.clone(),
+            width: 0,
+            height: 0,
+            pictures: Vec::new(),
+            next: 0,
+        }));
+        // SAFETY: the state lives until Drop clears the callbacks.
+        unsafe {
+            lib.libvlc_video_set_format_callbacks(ptr.as_ptr(), Some(video_setup), None);
+            lib.libvlc_video_set_callbacks(
+                ptr.as_ptr(),
+                Some(video_lock),
+                None,
+                Some(video_display),
+                video_state.cast(),
+            );
+        }
+
         Ok(Self {
             instance: instance.clone(),
             ptr,
             sender,
             events,
+            video,
+            video_state,
         })
     }
 
     /// The events from this player, in the order libVLC sent them.
     pub fn events(&self) -> &mpsc::Receiver<Event> {
         &self.events
+    }
+
+    /// Where the player's video frames arrive.
+    pub fn video(&self) -> Arc<VideoOutput> {
+        self.video.clone()
     }
 
     fn lib(&self) -> &LibVlc {
@@ -353,8 +488,12 @@ impl Drop for Player {
             for &kind in EVENT_TYPES {
                 lib.libvlc_event_detach(manager, kind, Some(on_event), self.sender.cast());
             }
+            // The video callbacks are cleared before their state is freed.
+            lib.libvlc_video_set_callbacks(self.ptr.as_ptr(), None, None, None, ptr::null_mut());
+            lib.libvlc_video_set_format_callbacks(self.ptr.as_ptr(), None, None);
             lib.libvlc_media_player_release(self.ptr.as_ptr());
             drop(Box::from_raw(self.sender));
+            drop(Box::from_raw(self.video_state));
         }
     }
 }

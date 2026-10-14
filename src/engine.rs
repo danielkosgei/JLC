@@ -3,22 +3,100 @@
 //! libVLC is looked for next to the exe first, where a release build ships it.
 //! In development it falls back to an installed VLC, so `cargo run` works
 //! without copying files around.
+//!
+//! The UI reads [`Snapshot`] and calls the commands here. A timer calls
+//! [`pump`] a few times a second, which applies the player's events to the
+//! snapshot and redraws the windows.
 
-use std::path::{Path, PathBuf};
+use std::{
+    path::{Path, PathBuf},
+    time::Duration,
+};
 
-use gpui::{App, Global};
-use libvlc::{Instance, Player};
+use std::sync::Arc;
+
+use gpui::{App, AsyncApp, Global, RenderImage};
+use libvlc::{Event, Instance, Media, Player, State, VideoFrame};
+
+use crate::media;
 
 /// Where a development build finds an installed VLC.
 const INSTALLED_VLC_DLL: &str = r"C:\Program Files\VideoLAN\VLC\libvlc.dll";
 
+/// How often the player's events and video frames are applied to the UI. About
+/// one frame at 60 Hz, so video isn't held back by the timer.
+const PUMP_INTERVAL: Duration = Duration::from_millis(16);
+
+/// The volume a new player starts at, as a percentage.
+const START_VOLUME: i32 = 50;
+
+/// How far the arrow keys and the skip buttons move, in milliseconds.
+pub const SHORT_SEEK: i64 = 10_000;
+pub const SKIP_SEEK: i64 = 15_000;
+
 pub struct Engine {
-    // Read by the playback wiring in phase 1 of docs/wiring-checklist.md.
-    #[allow(dead_code)]
-    pub player: Player,
+    instance: Instance,
+    player: Player,
+    now: Snapshot,
+    /// The video frame to draw now.
+    frame: Option<Arc<RenderImage>>,
+    /// Frames replaced or stopped. The window that drew them drops them.
+    retired: Vec<Arc<RenderImage>>,
 }
 
 impl Global for Engine {}
+
+/// The playback values the UI shows. Each command updates it straight away,
+/// and the player's events correct it.
+#[derive(Clone)]
+pub struct Snapshot {
+    pub state: State,
+    /// The file that is loaded, if any.
+    pub current: Option<PathBuf>,
+    /// Milliseconds into the file. Negative when nothing is loaded.
+    pub time: i64,
+    /// Milliseconds. Negative when unknown.
+    pub length: i64,
+    /// From 0.0 to 1.0 through the file.
+    pub position: f32,
+    /// From 0 to 100.
+    pub volume: i32,
+    pub muted: bool,
+}
+
+impl Default for Snapshot {
+    fn default() -> Self {
+        Self {
+            state: State::Idle,
+            current: None,
+            time: -1,
+            length: -1,
+            position: 0.0,
+            volume: START_VOLUME,
+            muted: false,
+        }
+    }
+}
+
+impl Snapshot {
+    pub fn playing(&self) -> bool {
+        self.state == State::Playing
+    }
+
+    /// The file name shown in the player, or a placeholder when nothing is loaded.
+    pub fn title(&self) -> String {
+        self.current
+            .as_ref()
+            .and_then(|path| path.file_name())
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "Nothing playing".into())
+    }
+}
+
+/// The engine, or nothing if libVLC didn't load. Commands do nothing without it.
+fn engine_mut(cx: &mut App) -> Option<&mut Engine> {
+    cx.has_global::<Engine>().then(|| cx.global_mut::<Engine>())
+}
 
 /// Loads libVLC and creates the player. Call once at startup.
 pub fn init(cx: &mut App) -> Result<(), String> {
@@ -27,11 +105,34 @@ pub fn init(cx: &mut App) -> Result<(), String> {
     })?;
 
     let lib = libvlc::load(&dll).map_err(|err| err.to_string())?;
-    let instance = Instance::new(&lib, &["--no-video-title-show"]).map_err(|err| err.to_string())?;
+    // Hardware decoding (D3D11VA) failed to get frame buffers on the test
+    // machine, so decoding runs in software until that is investigated.
+    let instance = Instance::new(&lib, &["--no-video-title-show", "--avcodec-hw=none"])
+        .map_err(|err| err.to_string())?;
     let player = Player::new(&instance).map_err(|err| err.to_string())?;
+    player.set_volume(START_VOLUME).map_err(|err| err.to_string())?;
 
-    cx.set_global(Engine { player });
+    cx.set_global(Engine {
+        instance,
+        player,
+        now: Snapshot::default(),
+        frame: None,
+        retired: Vec::new(),
+    });
     Ok(())
+}
+
+/// Starts the timer that applies the player's events to the UI.
+pub fn start_pump(cx: &mut App) {
+    cx.spawn(async move |cx: &mut AsyncApp| {
+        loop {
+            cx.background_executor().timer(PUMP_INTERVAL).await;
+            if cx.update(pump).is_err() {
+                break;
+            }
+        }
+    })
+    .detach();
 }
 
 /// The bundled `libvlc.dll` if it exists, else the installed VLC.
@@ -46,4 +147,199 @@ fn find_libvlc() -> Option<PathBuf> {
 
     let installed = Path::new(INSTALLED_VLC_DLL);
     installed.exists().then(|| installed.to_path_buf())
+}
+
+/// What the UI should show. With no engine, nothing is playing.
+pub fn snapshot(cx: &App) -> Snapshot {
+    cx.try_global::<Engine>()
+        .map(|engine| engine.now.clone())
+        .unwrap_or_default()
+}
+
+/// The video frame to draw, if one has arrived.
+pub fn frame(cx: &App) -> Option<Arc<RenderImage>> {
+    cx.try_global::<Engine>()?.frame.clone()
+}
+
+/// Frames that are no longer drawn. The window must drop each one with
+/// `drop_image`, so its texture is freed.
+pub fn take_retired(cx: &mut App) -> Vec<Arc<RenderImage>> {
+    engine_mut(cx)
+        .map(|engine| std::mem::take(&mut engine.retired))
+        .unwrap_or_default()
+}
+
+/// Applies the events and video frames the player has produced since the last
+/// call. When playback reaches the end of a file, the next file starts.
+pub fn pump(cx: &mut App) {
+    let Some(engine) = cx.try_global::<Engine>() else {
+        return;
+    };
+    let events: Vec<Event> = engine.player.events().try_iter().collect();
+    let video = engine.player.video().take_latest();
+    if events.is_empty() && video.is_none() {
+        return;
+    }
+
+    let mut ended = false;
+    {
+        let engine = cx.global_mut::<Engine>();
+        if let Some(frame) = video.and_then(render_image) {
+            engine.retired.extend(engine.frame.replace(frame));
+        }
+        for event in events {
+            let now = &mut engine.now;
+            match event {
+                Event::Opening => now.state = State::Opening,
+                Event::Buffering(_) => now.state = State::Buffering,
+                Event::Playing => now.state = State::Playing,
+                Event::Paused => now.state = State::Paused,
+                Event::Stopped => now.state = State::Stopped,
+                Event::EndReached => {
+                    now.state = State::Ended;
+                    ended = true;
+                }
+                Event::EncounteredError => now.state = State::Error,
+                Event::TimeChanged(ms) => now.time = ms,
+                Event::PositionChanged(position) => now.position = position,
+                Event::LengthChanged(ms) => now.length = ms,
+                Event::Muted(muted) => now.muted = muted,
+                Event::VolumeChanged(volume) => now.volume = (volume * 100.0).round() as i32,
+            }
+        }
+    }
+
+    if ended {
+        step(cx, 1);
+    }
+    cx.refresh_windows();
+}
+
+/// Wraps a decoded frame for gpui. Its pixels are BGRA, which gpui draws.
+fn render_image(frame: VideoFrame) -> Option<Arc<RenderImage>> {
+    let pixels = image::RgbaImage::from_raw(frame.width, frame.height, frame.pixels)?;
+    Some(Arc::new(RenderImage::new(vec![image::Frame::new(pixels)])))
+}
+
+/// Loads a file and starts it.
+pub fn open(cx: &mut App, path: &Path) -> Result<(), String> {
+    let Some(engine) = engine_mut(cx) else {
+        return Err("playback is unavailable".into());
+    };
+    let media = Media::from_path(&engine.instance, path).map_err(|err| err.to_string())?;
+    engine.player.set_media(&media);
+    engine.player.play().map_err(|err| err.to_string())?;
+
+    engine.now.current = Some(path.to_owned());
+    engine.now.state = State::Opening;
+    engine.now.time = 0;
+    engine.now.position = 0.0;
+    cx.refresh_windows();
+    Ok(())
+}
+
+/// Plays if paused or stopped, and pauses if playing.
+pub fn toggle_play(cx: &mut App) {
+    let Some(engine) = engine_mut(cx) else {
+        return;
+    };
+    match engine.player.state() {
+        State::Playing | State::Opening | State::Buffering => engine.player.set_paused(true),
+        State::Paused => engine.player.set_paused(false),
+        _ if engine.now.current.is_some() => {
+            // Errors here leave the player stopped; the state event shows why.
+            let _ = engine.player.play();
+        }
+        _ => {}
+    }
+    cx.refresh_windows();
+}
+
+/// Moves by `millis` from the current time, within the file.
+pub fn seek_by(cx: &mut App, millis: i64) {
+    let Some(engine) = engine_mut(cx) else {
+        return;
+    };
+    if engine.now.current.is_none() {
+        return;
+    }
+    let mut target = (engine.player.time() + millis).max(0);
+    if engine.player.length() > 0 {
+        target = target.min(engine.player.length());
+    }
+    engine.player.set_time(target);
+    engine.now.time = target;
+    cx.refresh_windows();
+}
+
+/// Moves to a point through the file, from 0.0 to 1.0.
+pub fn seek_to(cx: &mut App, position: f32) {
+    let Some(engine) = engine_mut(cx) else {
+        return;
+    };
+    if engine.now.current.is_none() {
+        return;
+    }
+    let position = position.clamp(0.0, 1.0);
+    engine.player.set_position(position);
+    engine.now.position = position;
+    cx.refresh_windows();
+}
+
+/// Sets the volume from 0 to 100.
+pub fn set_volume(cx: &mut App, percent: i32) {
+    let percent = percent.clamp(0, 100);
+    let Some(engine) = engine_mut(cx) else {
+        return;
+    };
+    if engine.player.set_volume(percent).is_ok() {
+        engine.now.volume = percent;
+    }
+    cx.refresh_windows();
+}
+
+pub fn set_muted(cx: &mut App, muted: bool) {
+    let Some(engine) = engine_mut(cx) else {
+        return;
+    };
+    engine.player.set_muted(muted);
+    engine.now.muted = muted;
+    cx.refresh_windows();
+}
+
+/// Stops playback and forgets the file.
+pub fn stop(cx: &mut App) {
+    let Some(engine) = engine_mut(cx) else {
+        return;
+    };
+    engine.player.stop();
+    engine.retired.extend(engine.frame.take());
+    engine.now = Snapshot {
+        volume: engine.now.volume,
+        muted: engine.now.muted,
+        ..Snapshot::default()
+    };
+    cx.refresh_windows();
+}
+
+/// Moves to the previous (`delta` -1) or next (`delta` 1) video in the media
+/// folder, and starts it. Returns whether there was one to move to.
+pub fn step(cx: &mut App, delta: isize) -> bool {
+    let current = snapshot(cx).current;
+    let files: Vec<PathBuf> = media::library(cx)
+        .entries
+        .iter()
+        .filter(|entry| !entry.is_dir)
+        .map(|entry| entry.path.clone())
+        .collect();
+
+    let next = match current.and_then(|path| files.iter().position(|file| *file == path)) {
+        Some(index) => index as isize + delta,
+        None if delta > 0 => 0,
+        None => files.len() as isize - 1,
+    };
+    if next < 0 || next >= files.len() as isize {
+        return false;
+    }
+    open(cx, &files[next as usize]).is_ok()
 }

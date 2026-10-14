@@ -11,9 +11,12 @@ mod top_bar;
 
 use gpui::{prelude::*, *};
 
-use std::{cell::Cell, rc::Rc};
+use std::{cell::Cell, rc::Rc, sync::Arc};
 
-use crate::theme::{ActiveTheme, Theme};
+use crate::{
+    engine,
+    theme::{ActiveTheme, Theme},
+};
 use menu::{Kind, Opened};
 use sidebar::Place;
 
@@ -22,11 +25,7 @@ use sidebar::Place;
 pub struct PlayerView {
     sidebar: Vec<Place>,
     menu: Option<Opened>,
-    /// Volume from 0.0 (silent) to 1.0 (full).
     bar: controls::Bar,
-    playing: bool,
-    volume: f32,
-    muted: bool,
     /// Whether the seek bar shows the subtitle timeline.
     subtitle_timeline: bool,
     /// The panel open above the controls bar, if any.
@@ -48,24 +47,36 @@ pub struct PlayerView {
     /// Whether the browser lists rows instead of cards.
     list_mode: bool,
     volume_track: controls::TrackBounds,
+    /// Where the seek bar was last painted, for turning clicks into positions.
+    seek_track: controls::TrackBounds,
+    /// Takes the keyboard shortcuts while the player is shown.
+    focus: FocusHandle,
 }
 
 impl PlayerView {
     /// Sets the volume from a pointer position along the volume bar.
-    fn set_volume_from(&mut self, x: Pixels, bounds: Bounds<Pixels>) {
-        self.volume = ((x - bounds.left()) / bounds.size.width).clamp(0.0, 1.0);
-        self.muted = false;
+    fn set_volume_from(&mut self, x: Pixels, bounds: Bounds<Pixels>, cx: &mut Context<Self>) {
+        let fraction = ((x - bounds.left()) / bounds.size.width).clamp(0.0, 1.0);
+        engine::set_volume(cx, (fraction * 100.0).round() as i32);
+    }
+
+    /// Sets the position from a pointer position along the seek bar.
+    fn seek_to_from(&mut self, x: Pixels, bounds: Bounds<Pixels>, cx: &mut Context<Self>) {
+        let fraction = ((x - bounds.left()) / bounds.size.width).clamp(0.0, 1.0);
+        engine::seek_to(cx, fraction);
+    }
+
+    /// The handle that takes keyboard focus for the shortcuts.
+    pub fn focus_handle(&self) -> FocusHandle {
+        self.focus.clone()
     }
 
     /// Opens on the Playlists view, as in the main design.
-    pub fn new() -> Self {
+    pub fn new(cx: &mut Context<Self>) -> Self {
         Self {
             sidebar: vec![Place::Playlists],
             menu: None,
             bar: controls::Bar::Standard,
-            playing: false,
-            volume: 0.5,
-            muted: false,
             subtitle_timeline: false,
             panel: None,
             effect: None,
@@ -77,12 +88,49 @@ impl PlayerView {
             mini_queue: false,
             list_mode: false,
             volume_track: Rc::new(Cell::new(None)),
+            seek_track: Rc::new(Cell::new(None)),
+            focus: cx.focus_handle(),
         }
+    }
+
+    /// The keyboard shortcuts from the onboarding page, plus mute.
+    fn on_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let modifiers = event.keystroke.modifiers;
+        if modifiers.control || modifiers.alt || modifiers.platform {
+            return;
+        }
+
+        let playback = engine::snapshot(cx);
+        match event.keystroke.key.as_str() {
+            "space" => engine::toggle_play(cx),
+            "left" => engine::seek_by(cx, -engine::SHORT_SEEK),
+            "right" => engine::seek_by(cx, engine::SHORT_SEEK),
+            "up" => engine::set_volume(cx, playback.volume + 5),
+            "down" => engine::set_volume(cx, playback.volume - 5),
+            "m" => engine::set_muted(cx, !playback.muted),
+            "f" => window.toggle_fullscreen(),
+            "l" => self.browse = !self.browse,
+            _ => match event.keystroke.key_char.as_deref() {
+                Some("<") => {
+                    engine::step(cx, -1);
+                }
+                Some(">") => {
+                    engine::step(cx, 1);
+                }
+                _ => return,
+            },
+        }
+        cx.notify();
     }
 }
 
 impl Render for PlayerView {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // Frames the engine replaced are freed here, since only a window can free them.
+        for old in engine::take_retired(cx) {
+            let _ = window.drop_image(old);
+        }
+        let frame = engine::frame(cx);
         let theme = cx.theme();
 
         // With the interface hidden, only the video fills the window. A click
@@ -101,11 +149,15 @@ impl Render for PlayerView {
                 );
         }
 
+        let playback = engine::snapshot(cx);
+
         div()
             .relative()
             .flex()
             .flex_col()
             .size_full()
+            .track_focus(&self.focus)
+            .on_key_down(cx.listener(Self::on_key))
             .child(top_bar::top_bar(theme, cx))
             .child(
                 div()
@@ -119,7 +171,7 @@ impl Render for PlayerView {
                         let place = self.sidebar[self.sidebar.len() - 1];
                         browser::browser(theme, place, self.list_mode, cx).into_any_element()
                     } else {
-                        video_area(theme, self.bar, cx).into_any_element()
+                        video_area(theme, self.bar, frame, cx).into_any_element()
                     }),
             )
             .when(!self.browse, |root| {
@@ -127,13 +179,17 @@ impl Render for PlayerView {
                     theme,
                     controls::BarState {
                         bar: self.bar,
-                        playing: self.playing,
-                        volume: self.volume,
-                        muted: self.muted,
+                        playing: playback.playing(),
+                        volume: playback.volume as f32 / 100.0,
+                        muted: playback.muted,
                         timeline: self.subtitle_timeline,
                         panel: self.panel,
+                        position: playback.position,
+                        time: playback.time,
+                        length: playback.length,
                     },
                     &self.volume_track,
+                    &self.seek_track,
                     cx,
                 ))
             })
@@ -152,7 +208,8 @@ impl Render for PlayerView {
                     theme,
                     self.mini_queue,
                     self.bar == controls::Bar::Music,
-                    self.playing,
+                    playback.playing(),
+                    &playback.title(),
                     self.list_mode,
                     cx,
                 ))
@@ -166,7 +223,12 @@ impl Render for PlayerView {
 
 /// The area beside the sidebar. In music mode it shows the album art and the
 /// track name. Right-clicking it opens the video menu.
-fn video_area(theme: &Theme, bar: controls::Bar, cx: &Context<PlayerView>) -> impl IntoElement {
+fn video_area(
+    theme: &Theme,
+    bar: controls::Bar,
+    frame: Option<Arc<RenderImage>>,
+    cx: &Context<PlayerView>,
+) -> impl IntoElement {
     let mut area = div()
         .flex_1()
         .min_w_0()
@@ -197,6 +259,8 @@ fn video_area(theme: &Theme, bar: controls::Bar, cx: &Context<PlayerView>) -> im
                     .text_color(theme.fg_primary)
                     .child("untangle - juxtopposed"),
             );
+    } else if let Some(frame) = frame {
+        area = area.child(img(frame).size_full().object_fit(ObjectFit::Contain));
     }
     area
 }

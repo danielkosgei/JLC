@@ -21,9 +21,10 @@ impl Workspace {
     pub fn open_window(cx: &mut App) -> Result<WindowHandle<Self>> {
         cx.open_window(window_options(cx), |window, cx| {
             set_native_border_color(window, cx);
-            cx.new(|cx| Self {
-                player: cx.new(|_| PlayerView::new()),
-            })
+            let player = cx.new(PlayerView::new);
+            // The keyboard shortcuts need the player to have focus from the start.
+            window.focus(&player.read(cx).focus_handle());
+            cx.new(|_| Self { player })
         })
     }
 }

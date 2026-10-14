@@ -16,6 +16,7 @@ const VIDEO_EXTENSIONS: &[&str] = &[
 #[derive(Clone)]
 pub struct Entry {
     pub name: String,
+    pub path: PathBuf,
     pub is_dir: bool,
 }
 
@@ -53,6 +54,15 @@ pub fn library(cx: &App) -> &MediaLibrary {
     cx.global::<MediaLibrary>()
 }
 
+/// The full path of a video in the media folder, by its file name.
+pub fn file_path(cx: &App, name: &str) -> Option<PathBuf> {
+    library(cx)
+        .entries
+        .iter()
+        .find(|entry| !entry.is_dir && entry.name == name)
+        .map(|entry| entry.path.clone())
+}
+
 /// Folders first, then video files, each sorted by name.
 fn scan(folder: &Path) -> Vec<Entry> {
     let Ok(read) = std::fs::read_dir(folder) else {
@@ -70,6 +80,7 @@ fn scan(folder: &Path) -> Vec<Entry> {
                 .is_some_and(|ext| VIDEO_EXTENSIONS.contains(&ext.to_lowercase().as_str()));
             (is_dir || is_video).then(|| Entry {
                 name: entry.file_name().to_string_lossy().into_owned(),
+                path,
                 is_dir,
             })
         })

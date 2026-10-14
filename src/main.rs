@@ -29,6 +29,8 @@ fn main() {
             if let Err(reason) = engine::init(cx) {
                 // Shown as a message in the window once the UI for it is designed.
                 eprintln!("{APP_NAME}: playback is unavailable: {reason}");
+            } else {
+                engine::start_pump(cx);
             }
             quit_when_last_window_closes(cx);
 

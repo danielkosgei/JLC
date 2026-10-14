@@ -11,7 +11,7 @@ use super::{
     icon::icon,
     panels::{self, Panel, Queue, Settings, Track},
 };
-use crate::theme::Theme;
+use crate::{engine, theme::Theme};
 
 const HEIGHT: Pixels = px(54.);
 
@@ -64,14 +64,20 @@ pub struct BarState {
     pub muted: bool,
     pub timeline: bool,
     pub panel: Option<Panel>,
+    /// From 0.0 to 1.0 through the file.
+    pub position: f32,
+    /// Milliseconds into the file, negative when nothing is loaded.
+    pub time: i64,
+    /// Milliseconds, negative when unknown.
+    pub length: i64,
 }
 
 /// Transport controls, seek bar and volume at the bottom of the window.
-/// The seek position and times are placeholders until playback is wired up.
 pub fn controls(
     theme: &Theme,
     state: BarState,
     track: &TrackBounds,
+    seek: &TrackBounds,
     cx: &Context<PlayerView>,
 ) -> impl IntoElement {
     div()
@@ -85,7 +91,7 @@ pub fn controls(
         .py(px(11.))
         .bg(theme.controls_background)
         .child(transport(theme, state.bar, state.playing, cx))
-        .child(seek_bar(theme, state.bar, state.timeline, cx))
+        .child(seek_bar(theme, state, seek, cx))
         .child(volume_and_extras(theme, state, track, cx))
 }
 
@@ -95,25 +101,25 @@ fn transport(theme: &Theme, bar: Bar, playing: bool, cx: &Context<PlayerView>) -
         .items_center()
         .gap(px(8.))
         .flex_none()
-        .child(icon("prev", px(24.), theme.fg_primary));
+        .child(step_button(theme, "prev", -1, cx));
 
     if bar == Bar::Music {
-        row = row.child(skip_button(theme, "skip-back-15"));
+        row = row.child(seek_button(theme, "skip-back-15", -engine::SKIP_SEEK, cx));
     }
     row = row.child(
         div()
             .id("play-pause")
             .cursor_pointer()
-            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                this.playing = !this.playing;
+            .on_click(cx.listener(|_, _: &ClickEvent, _, cx| {
+                engine::toggle_play(cx);
                 cx.notify();
             }))
             .child(play_button(theme, playing)),
     );
     if bar == Bar::Music {
-        row = row.child(skip_button(theme, "skip-forward-15"));
+        row = row.child(seek_button(theme, "skip-forward-15", engine::SKIP_SEEK, cx));
     }
-    row.child(icon("next", px(24.), theme.fg_primary))
+    row.child(step_button(theme, "next", 1, cx))
 }
 
 /// The play and pause button, drawn in theme colours so it follows the chosen
@@ -141,25 +147,70 @@ fn play_button(theme: &Theme, playing: bool) -> impl IntoElement {
 }
 
 /// A 15-second skip button.
-fn skip_button(theme: &Theme, name: &'static str) -> impl IntoElement {
-    icon(name, px(24.), theme.fg_primary)
+/// A transport icon that moves to the previous (-1) or next (1) file.
+fn step_button(
+    theme: &Theme,
+    name: &'static str,
+    delta: isize,
+    cx: &Context<PlayerView>,
+) -> impl IntoElement {
+    div()
+        .id(name)
+        .cursor_pointer()
+        .on_click(cx.listener(move |_, _: &ClickEvent, _, cx| {
+            engine::step(cx, delta);
+            cx.notify();
+        }))
+        .child(icon(name, px(24.), theme.fg_primary))
+}
+
+/// A transport icon that skips `millis` through the file.
+fn seek_button(
+    theme: &Theme,
+    name: &'static str,
+    millis: i64,
+    cx: &Context<PlayerView>,
+) -> impl IntoElement {
+    div()
+        .id(name)
+        .cursor_pointer()
+        .on_click(cx.listener(move |_, _: &ClickEvent, _, cx| {
+            engine::seek_by(cx, millis);
+            cx.notify();
+        }))
+        .child(icon(name, px(24.), theme.fg_primary))
+}
+
+/// Formats milliseconds as hh:mm:ss, or dashes when the time isn't known.
+fn clock(millis: i64) -> String {
+    if millis < 0 {
+        return "--:--:--".into();
+    }
+    let seconds = millis / 1000;
+    format!("{:02}:{:02}:{:02}", seconds / 3600, seconds / 60 % 60, seconds % 60)
 }
 
 /// The seek bar. Right-clicking it changes the bar's layout.
-fn seek_bar(theme: &Theme, bar: Bar, timeline: bool, cx: &Context<PlayerView>) -> impl IntoElement {
+fn seek_bar(
+    theme: &Theme,
+    state: BarState,
+    seek: &TrackBounds,
+    cx: &Context<PlayerView>,
+) -> impl IntoElement {
+    let bar = state.bar;
     // The subtitle timeline only replaces the standard bar.
-    let subtitles = timeline && bar == Bar::Standard;
+    let subtitles = state.timeline && bar == Bar::Standard;
     let (start, end) = if subtitles {
-        ("00:01:50*", "00:02:40*")
+        ("00:01:50*".to_string(), "00:02:40*".to_string())
     } else {
-        ("00:02:10", "00:25:40")
+        (clock(state.time), clock(state.length))
     };
 
     let track = if subtitles {
         timeline_track(theme).into_any_element()
     } else {
         match bar {
-            Bar::Standard => standard_track(theme).into_any_element(),
+            Bar::Standard => standard_track(theme, state.position, seek, cx).into_any_element(),
             Bar::Waveform | Bar::Music => waveform_track(theme).into_any_element(),
         }
     };
@@ -182,21 +233,41 @@ fn seek_bar(theme: &Theme, bar: Bar, timeline: bool, cx: &Context<PlayerView>) -
         .child(time_label(theme, end))
 }
 
-/// The plain seek bar: a dark track with the played part filled.
-fn standard_track(theme: &Theme) -> impl IntoElement {
+/// The plain seek bar: a dark track with the played part filled. Pressing or
+/// dragging on it seeks to the pointer's position along the bar.
+fn standard_track(
+    theme: &Theme,
+    position: f32,
+    seek: &TrackBounds,
+    cx: &Context<PlayerView>,
+) -> impl IntoElement {
+    let measured = Rc::clone(seek);
+    let pressed = Rc::clone(seek);
+    let dragged = Rc::clone(seek);
+
     div()
         .relative()
         .flex_1()
         .h(px(28.))
         .rounded(px(6.))
         .bg(theme.seek_track)
+        .cursor_pointer()
+        // Records the bar's bounds each frame, so the handlers know where it is.
+        .child(
+            canvas(
+                move |bounds, _, _| measured.set(Some(bounds)),
+                |_, _, _, _| {},
+            )
+            .absolute()
+            .size_full(),
+        )
         .child(
             div()
                 .absolute()
                 .top(px(2.))
                 .left(px(2.))
                 .h(px(24.))
-                .w(relative(0.3))
+                .w(relative(position))
                 .rounded(px(4.))
                 .bg(theme.seek_played),
         )
@@ -204,12 +275,29 @@ fn standard_track(theme: &Theme) -> impl IntoElement {
             div()
                 .absolute()
                 .top(px(2.))
-                .left(relative(0.3))
+                .left(relative(position))
                 .h(px(24.))
                 .w(px(8.))
                 .rounded(px(4.))
                 .bg(theme.accent),
         )
+        .on_mouse_down(
+            MouseButton::Left,
+            cx.listener(move |this, event: &MouseDownEvent, _, cx| {
+                if let Some(bounds) = pressed.get() {
+                    this.seek_to_from(event.position.x, bounds, cx);
+                    cx.notify();
+                }
+            }),
+        )
+        .on_mouse_move(cx.listener(move |this, event: &MouseMoveEvent, _, cx| {
+            if event.pressed_button == Some(MouseButton::Left)
+                && let Some(bounds) = dragged.get()
+            {
+                this.seek_to_from(event.position.x, bounds, cx);
+                cx.notify();
+            }
+        }))
 }
 
 /// The subtitle timeline: the seek bar split into subtitle segments, with
@@ -325,7 +413,7 @@ fn waveform_track(theme: &Theme) -> impl IntoElement {
         .child(waveform)
 }
 
-fn time_label(theme: &Theme, text: &'static str) -> impl IntoElement {
+fn time_label(theme: &Theme, text: impl Into<SharedString>) -> impl IntoElement {
     div()
         .flex()
         .items_center()
@@ -337,7 +425,7 @@ fn time_label(theme: &Theme, text: &'static str) -> impl IntoElement {
         .rounded(px(6.))
         .text_sm()
         .text_color(theme.fg_secondary)
-        .child(text)
+        .child(text.into())
 }
 
 fn volume_and_extras(
@@ -425,8 +513,8 @@ fn mute_button(theme: &Theme, muted: bool, cx: &Context<PlayerView>) -> impl Int
         .child(icon("volume", px(24.), color))
         .on_mouse_down(
             MouseButton::Left,
-            cx.listener(|this, _: &MouseDownEvent, _, cx| {
-                this.muted = !this.muted;
+            cx.listener(move |_, _: &MouseDownEvent, _, cx| {
+                engine::set_muted(cx, !muted);
                 cx.notify();
             }),
         )
@@ -482,7 +570,7 @@ fn volume_slider(
             MouseButton::Left,
             cx.listener(move |this, event: &MouseDownEvent, _, cx| {
                 if let Some(bounds) = pressed.get() {
-                    this.set_volume_from(event.position.x, bounds);
+                    this.set_volume_from(event.position.x, bounds, cx);
                     cx.notify();
                 }
             }),
@@ -491,7 +579,7 @@ fn volume_slider(
             if event.pressed_button == Some(MouseButton::Left)
                 && let Some(bounds) = dragged.get()
             {
-                this.set_volume_from(event.position.x, bounds);
+                this.set_volume_from(event.position.x, bounds, cx);
                 cx.notify();
             }
         }))

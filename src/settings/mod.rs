@@ -3,12 +3,18 @@
 
 mod audio;
 mod controls;
+mod extensions;
 mod general;
 mod interface;
+mod library;
 mod nav;
+mod network;
+mod performance;
 mod playback;
 mod privacy;
+mod recording;
 mod slider;
+mod subtitles;
 mod video;
 mod widgets;
 
@@ -20,10 +26,16 @@ use crate::{
 };
 use audio::AudioSettings;
 use controls::ControlsSettings;
+use extensions::ExtensionSettings;
 use general::GeneralSettings;
 use interface::InterfaceSettings;
+use library::LibrarySettings;
+use network::NetworkSettings;
+use performance::PerformanceSettings;
 use playback::PlaybackSettings;
 use privacy::PrivacySettings;
+use recording::RecordingSettings;
+use subtitles::SubtitleSettings;
 use video::VideoSettings;
 
 const WINDOW_SIZE: Size<Pixels> = size(px(1048.), px(865.));
@@ -76,6 +88,12 @@ pub struct SettingsWindow {
     video: VideoSettings,
     audio: AudioSettings,
     controls: ControlsSettings,
+    subtitles: SubtitleSettings,
+    library: LibrarySettings,
+    network: NetworkSettings,
+    performance: PerformanceSettings,
+    recording: RecordingSettings,
+    extensions: ExtensionSettings,
 }
 
 impl Default for SettingsWindow {
@@ -89,6 +107,12 @@ impl Default for SettingsWindow {
             video: VideoSettings::default(),
             audio: AudioSettings::default(),
             controls: ControlsSettings::default(),
+            subtitles: SubtitleSettings::default(),
+            library: LibrarySettings::default(),
+            network: NetworkSettings::default(),
+            performance: PerformanceSettings::default(),
+            recording: RecordingSettings::default(),
+            extensions: ExtensionSettings::default(),
         }
     }
 }
@@ -105,8 +129,16 @@ impl Render for SettingsWindow {
             Category::Video => video::page(theme, &self.video, cx).into_any_element(),
             Category::Audio => audio::page(theme, &self.audio, cx).into_any_element(),
             Category::Controls => controls::page(theme, &self.controls, cx).into_any_element(),
-            // Other categories are not built yet.
-            _ => div().into_any_element(),
+            Category::Subtitles => subtitles::page(theme, &self.subtitles, cx).into_any_element(),
+            Category::Library => library::page(theme, &self.library, cx).into_any_element(),
+            Category::Network => network::page(theme, &self.network, cx).into_any_element(),
+            Category::Performance => {
+                performance::page(theme, &self.performance, cx).into_any_element()
+            }
+            Category::Recording => recording::page(theme, &self.recording, cx).into_any_element(),
+            Category::Extensions => {
+                extensions::page(theme, &self.extensions, cx).into_any_element()
+            }
         };
 
         div()
@@ -180,6 +212,12 @@ fn title(category: Category) -> &'static str {
         Category::Video => "Video Defaults",
         Category::Audio => "Audio Defaults",
         Category::Controls => "Mouse, Keyboard & Remote Controls",
+        Category::Subtitles => "Subtitle Defaults",
+        Category::Library => "Playlists, Folders & Files",
+        Category::Network => "Network Connections & Security",
+        Category::Performance => "Performance Settings",
+        Category::Recording => "Recording, Casting & Streaming Out",
+        Category::Extensions => "Add-ons & Scripts",
         _ => "Global Settings",
     }
 }

@@ -37,6 +37,9 @@ pub struct Theme {
     pub settings_option: Hsla,
     pub settings_button: Hsla,
     pub toggle_off_knob: Hsla,
+    /// Swatches for colour fields, such as subtitle text and outline.
+    pub white: Hsla,
+    pub black: Hsla,
 }
 
 impl Global for Theme {}
@@ -88,6 +91,8 @@ impl Theme {
             settings_option: hex(0x191919),
             settings_button: rgba(0x191919f2).into(),
             toggle_off_knob: hex(0x404040),
+            white: hex(0xffffff),
+            black: hex(0x000000),
         }
     }
 }

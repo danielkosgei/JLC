@@ -20,7 +20,6 @@ pub struct Theme {
     pub hover: Hsla,
     pub accent: Hsla,
     pub accent_dim: Hsla,
-    pub accent_text: Hsla,
     pub accent_swatches: [Hsla; 9],
     pub fg_bright: Hsla,
     pub fg_heading: Hsla,
@@ -64,7 +63,6 @@ impl Theme {
             hover: hex(0x252525),
             accent: hex(0xd37918),
             accent_dim: hex(0xab6314),
-            accent_text: hex(0x161616),
             accent_swatches: [
                 hex(0xd37918),
                 hex(0xe15032),

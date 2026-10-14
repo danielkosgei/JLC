@@ -1,6 +1,10 @@
 use gpui::{prelude::*, *};
 
-use super::{PlayerView, icon::icon};
+use super::{
+    PlayerView,
+    icon::icon,
+    menu::{self, Kind, Opened},
+};
 use crate::theme::Theme;
 
 const RAIL_WIDTH: Pixels = px(50.);
@@ -128,7 +132,7 @@ fn panel(theme: &Theme, path: &[Place], cx: &Context<PlayerView>) -> impl IntoEl
         .p(px(20.))
         .bg(theme.sidebar_background)
         .child(header(theme, path, cx))
-        .child(sub_header(theme, current))
+        .child(sub_header(theme, current, cx))
         .child(div().h(px(1.)).w_full().bg(theme.divider))
         .child(
             div()
@@ -136,6 +140,18 @@ fn panel(theme: &Theme, path: &[Place], cx: &Context<PlayerView>) -> impl IntoEl
                 .flex_1()
                 .min_h_0()
                 .overflow_y_scroll()
+                .on_mouse_down(
+                    MouseButton::Right,
+                    cx.listener(|this, event: &MouseDownEvent, _, cx| {
+                        if let Some(place) = this.sidebar.last().copied() {
+                            this.menu = Some(Opened {
+                                kind: menu::kind_for_place(place),
+                                position: event.position,
+                            });
+                            cx.notify();
+                        }
+                    }),
+                )
                 .child(content(theme, current, cx)),
         )
 }
@@ -213,7 +229,7 @@ fn separator(theme: &Theme) -> impl IntoElement {
         .child("▸")
 }
 
-fn sub_header(theme: &Theme, current: Place) -> impl IntoElement {
+fn sub_header(theme: &Theme, current: Place, cx: &Context<PlayerView>) -> impl IntoElement {
     div()
         .flex()
         .items_center()
@@ -231,8 +247,16 @@ fn sub_header(theme: &Theme, current: Place) -> impl IntoElement {
                 .flex()
                 .items_center()
                 .gap(px(12.))
-                .child(icon("sidebar-sort", px(24.), theme.fg_secondary))
-                .child(icon("sidebar-view", px(24.), theme.fg_secondary))
+                .child(menu_button(
+                    icon("sidebar-sort", px(24.), theme.fg_secondary),
+                    Kind::Sort,
+                    cx,
+                ))
+                .child(menu_button(
+                    icon("sidebar-view", px(24.), theme.fg_secondary),
+                    Kind::View,
+                    cx,
+                ))
                 .child(icon("sidebar-search", px(24.), theme.fg_secondary)),
         )
 }
@@ -293,11 +317,25 @@ fn content(theme: &Theme, current: Place, cx: &Context<PlayerView>) -> AnyElemen
                 theme.fg_tertiary,
             )
             .into_any_element(),
-            leading_row(theme, "Cool Songs", "rail-playlist"),
-            leading_row(theme, "Anime to Watch", "rail-playlist"),
+            playlist_row(theme, "Cool Songs"),
+            playlist_row(theme, "Anime to Watch"),
         ])
         .into_any_element(),
     }
+}
+
+/// An icon that opens a menu where it was pressed.
+fn menu_button(glyph: impl IntoElement, kind: Kind, cx: &Context<PlayerView>) -> impl IntoElement {
+    div().cursor_pointer().child(glyph).on_mouse_down(
+        MouseButton::Left,
+        cx.listener(move |this, event: &MouseDownEvent, _, cx| {
+            this.menu = Some(Opened {
+                kind,
+                position: event.position,
+            });
+            cx.notify();
+        }),
+    )
 }
 
 /// A vertical list of rows with even spacing.
@@ -440,12 +478,53 @@ fn media_row(
     };
 
     div()
+        .group(name)
         .flex()
         .items_center()
         .gap(px(10.))
         .w_full()
         .child(thumbnail(theme, None, progress))
-        .child(div().text_sm().text_color(text).child(name))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .text_sm()
+                .text_color(text)
+                .child(name),
+        )
+        .child(more_button(theme, name))
+}
+
+/// The "..." that appears on a row while it is hovered.
+fn more_button(theme: &Theme, group: &'static str) -> impl IntoElement {
+    div()
+        .invisible()
+        .group_hover(group, |style| style.visible())
+        .child(icon("header-more", px(24.), theme.fg_secondary))
+}
+
+/// A playlist row, with "..." on hover.
+fn playlist_row(theme: &Theme, label: &'static str) -> AnyElement {
+    div()
+        .group(label)
+        .flex()
+        .items_center()
+        .gap(px(10.))
+        .w_full()
+        .h(px(32.))
+        .px(px(8.))
+        .rounded(px(4.))
+        .hover(|style| style.bg(theme.hover))
+        .child(icon("rail-playlist", px(24.), theme.fg_primary))
+        .child(
+            div()
+                .flex_1()
+                .text_sm()
+                .text_color(theme.fg_primary)
+                .child(label),
+        )
+        .child(more_button(theme, label))
+        .into_any_element()
 }
 
 /// A music row: a square cover with a note, then the track name.

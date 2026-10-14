@@ -54,6 +54,17 @@ enum Action {
     Dialog(Dialog),
     /// Sorts the media folder's videos.
     Sort(crate::media::Order),
+    /// Plays or pauses the current file.
+    TogglePlay,
+    Stop,
+    Previous,
+    Next,
+    /// Asks for files to play.
+    OpenFiles,
+    /// Asks for a folder to use as the media folder.
+    OpenFolder,
+    Settings,
+    Quit,
 }
 
 #[derive(Clone, Copy)]
@@ -224,10 +235,10 @@ impl Kind {
             ],
             Kind::Video => vec![
                 [
-                    Item::new("Play").svg("play").shortcut("Space"),
-                    Item::new("Stop").svg("stop").shortcut("S"),
-                    Item::new("Previous Item").svg("prev").shortcut("P"),
-                    Item::new("Next Item").svg("next").shortcut("N"),
+                    Item::new("Play").svg("play").shortcut("Space").acts(Action::TogglePlay),
+                    Item::new("Stop").svg("stop").shortcut("S").acts(Action::Stop),
+                    Item::new("Previous Item").svg("prev").shortcut("P").acts(Action::Previous),
+                    Item::new("Next Item").svg("next").shortcut("N").acts(Action::Next),
                     Item::new("Record").svg("settings-recording").shortcut("R"),
                     Item::new("Hide UI")
                         .svg("win-fullscreen")
@@ -251,13 +262,20 @@ impl Kind {
                 [Item::new(concat!("Quit ", env!("APP_NAME")))
                     .svg("arrow-right")
                     .muted()
-                    .shortcut("Ctrl + Q")]
+                    .shortcut("Ctrl + Q")
+                    .acts(Action::Quit)]
                 .to_vec(),
             ],
             Kind::App => vec![
                 [
-                    Item::new("Open File(s)").svg("file").shortcut("Ctrl + O"),
-                    Item::new("Open Folder").svg("folder").shortcut("Ctrl + F"),
+                    Item::new("Open File(s)")
+                        .svg("file")
+                        .shortcut("Ctrl + O")
+                        .acts(Action::OpenFiles),
+                    Item::new("Open Folder")
+                        .svg("folder")
+                        .shortcut("Ctrl + F")
+                        .acts(Action::OpenFolder),
                     Item::new("Open Network Stream")
                         .svg("rail-stream")
                         .shortcut("Ctrl + N")
@@ -284,7 +302,8 @@ impl Kind {
                     Item::new("Customize Player").svg("paint"),
                     Item::new("Settings")
                         .svg("ctl-settings")
-                        .shortcut("Ctrl + P"),
+                        .shortcut("Ctrl + P")
+                        .acts(Action::Settings),
                 ]
                 .to_vec(),
                 [Item::new(concat!("About ", env!("APP_NAME")))
@@ -429,6 +448,42 @@ fn row(
             this.menu = None;
             cx.notify();
         })),
+        Action::TogglePlay => row.on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+            crate::engine::toggle_play(cx);
+            this.menu = None;
+            cx.notify();
+        })),
+        Action::Stop => row.on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+            crate::engine::stop(cx);
+            this.menu = None;
+            cx.notify();
+        })),
+        Action::Previous => row.on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+            crate::engine::step(cx, -1);
+            this.menu = None;
+            cx.notify();
+        })),
+        Action::Next => row.on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+            crate::engine::step(cx, 1);
+            this.menu = None;
+            cx.notify();
+        })),
+        Action::OpenFiles => row.on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+            this.menu = None;
+            this.open_files(cx);
+            cx.notify();
+        })),
+        Action::OpenFolder => row.on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+            this.menu = None;
+            this.open_folder_picker(cx);
+            cx.notify();
+        })),
+        Action::Settings => row.on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+            this.menu = None;
+            crate::settings::open_window(cx);
+            cx.notify();
+        })),
+        Action::Quit => row.on_click(cx.listener(|_, _: &ClickEvent, _, cx| cx.quit())),
         Action::Profiles => row.on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
             // The profile list opens just to the right of the menu.
             this.menu = Some(Opened {

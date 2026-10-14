@@ -77,6 +77,56 @@ impl PlayerView {
         engine::seek_to(cx, fraction);
     }
 
+    /// Asks for media files, and plays the first one picked.
+    fn open_files(&mut self, cx: &mut Context<Self>) {
+        let picked = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: true,
+            prompt: None,
+        });
+        cx.spawn(async move |this, cx| {
+            if let Ok(Ok(Some(paths))) = picked.await {
+                this.update(cx, |view, cx| {
+                    if let Some(first) = paths.first()
+                        && engine::open(cx, first).is_ok()
+                    {
+                        view.browse = false;
+                        view.loaded = true;
+                    }
+                    cx.notify();
+                })
+                .ok();
+            }
+        })
+        .detach();
+    }
+
+    /// Asks for a folder, and makes it the media folder shown in Videos.
+    fn open_folder_picker(&mut self, cx: &mut Context<Self>) {
+        let picked = cx.prompt_for_paths(PathPromptOptions {
+            files: false,
+            directories: true,
+            multiple: false,
+            prompt: None,
+        });
+        cx.spawn(async move |this, cx| {
+            if let Ok(Ok(Some(paths))) = picked.await {
+                if let Some(folder) = paths.into_iter().next() {
+                    this.update(cx, |view, cx| {
+                        media::choose_folder(cx, folder);
+                        view.folder_listings.clear();
+                        view.sidebar = vec![Place::Videos];
+                        view.browse = true;
+                        cx.notify();
+                    })
+                    .ok();
+                }
+            }
+        })
+        .detach();
+    }
+
     /// Asks for the music folder, and reads it once the user picks one.
     fn choose_music_folder(&mut self, cx: &mut Context<Self>) {
         let picked = cx.prompt_for_paths(PathPromptOptions {

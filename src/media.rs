@@ -56,6 +56,14 @@ pub fn default_folder() -> PathBuf {
     home.join("Videos")
 }
 
+/// Changes the media folder from the menu, and saves it in the prefs.
+pub fn choose_folder(cx: &mut App, folder: PathBuf) {
+    let mut saved = prefs::load().unwrap_or_default();
+    saved.media_folder = folder.clone();
+    prefs::save(saved);
+    set_folder(cx, folder);
+}
+
 /// Loads the saved media folder when the app starts.
 pub fn init(cx: &mut App) {
     let folder = prefs::load()

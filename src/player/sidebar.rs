@@ -6,6 +6,8 @@ use super::{
     menu::{self, Kind, Opened},
 };
 use crate::dialog::{self, Dialog};
+use std::path::PathBuf;
+
 use crate::{media, theme::Theme};
 
 const RAIL_WIDTH: Pixels = px(50.);
@@ -59,13 +61,18 @@ impl Place {
 
 /// Icon rail on the left, plus the panel for the current place.
 /// `path` is never empty: its first entry is a root from the rail.
-pub fn sidebar(theme: &Theme, path: &[Place], cx: &Context<PlayerView>) -> impl IntoElement {
+pub fn sidebar(
+    theme: &Theme,
+    path: &[Place],
+    can_go_back: bool,
+    cx: &Context<PlayerView>,
+) -> impl IntoElement {
     div()
         .flex()
         .flex_none()
         .h_full()
         .child(rail(theme, path, cx))
-        .child(panel(theme, path, cx))
+        .child(panel(theme, path, can_go_back, cx))
 }
 
 fn rail(theme: &Theme, path: &[Place], cx: &Context<PlayerView>) -> impl IntoElement {
@@ -114,6 +121,7 @@ fn rail(theme: &Theme, path: &[Place], cx: &Context<PlayerView>) -> impl IntoEle
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.browse = true;
                         this.sidebar = vec![target];
+                        this.folder_listings.clear();
                         cx.notify();
                     }));
             }
@@ -121,7 +129,12 @@ fn rail(theme: &Theme, path: &[Place], cx: &Context<PlayerView>) -> impl IntoEle
         }))
 }
 
-fn panel(theme: &Theme, path: &[Place], cx: &Context<PlayerView>) -> impl IntoElement {
+fn panel(
+    theme: &Theme,
+    path: &[Place],
+    can_go_back: bool,
+    cx: &Context<PlayerView>,
+) -> impl IntoElement {
     let current = path[path.len() - 1];
 
     div()
@@ -133,7 +146,7 @@ fn panel(theme: &Theme, path: &[Place], cx: &Context<PlayerView>) -> impl IntoEl
         .gap(px(17.))
         .p(px(20.))
         .bg(theme.sidebar_background)
-        .child(header(theme, path, cx))
+        .child(header(theme, path, can_go_back, cx))
         .child(sub_header(theme, current, cx))
         .child(div().h(px(1.)).w_full().bg(theme.divider))
         .child(
@@ -158,19 +171,27 @@ fn panel(theme: &Theme, path: &[Place], cx: &Context<PlayerView>) -> impl IntoEl
         )
 }
 
-fn header(theme: &Theme, path: &[Place], cx: &Context<PlayerView>) -> impl IntoElement {
+fn header(
+    theme: &Theme,
+    path: &[Place],
+    can_go_back: bool,
+    cx: &Context<PlayerView>,
+) -> impl IntoElement {
     // Back goes up one level. At a root there is nowhere to go.
     let mut back = div().id("sidebar-back").flex().items_center().child(icon(
         "arrow-left",
         px(24.),
         theme.fg_secondary,
     ));
-    if path.len() > 1 {
+    if can_go_back {
         back = back
             .cursor_pointer()
             .on_click(cx.listener(|this, _, _, cx| {
                 this.browse = true;
-                this.sidebar.pop();
+                // Leave an opened folder first, then go up a sidebar level.
+                if this.folder_listings.pop().is_none() {
+                    this.sidebar.pop();
+                }
                 cx.notify();
             }));
     }
@@ -271,7 +292,7 @@ fn content(theme: &Theme, current: Place, cx: &Context<PlayerView>) -> AnyElemen
             let mut rows = vec![add_row(theme)];
             for entry in &media::library(cx).entries {
                 rows.push(if entry.is_dir {
-                    folder_row(theme, cx, entry.name.clone(), None)
+                    media_folder_row(theme, cx, entry.name.clone(), entry.path.clone())
                 } else {
                     list_row(
                         theme,
@@ -382,6 +403,28 @@ fn add_row_labelled(theme: &Theme, label: &'static str) -> AnyElement {
         icon("plus", px(24.), theme.fg_tertiary),
         theme.fg_tertiary,
     )
+    .into_any_element()
+}
+
+/// A row for a folder in the media folder. Pressing it opens the folder in the browser.
+fn media_folder_row(
+    theme: &Theme,
+    cx: &Context<PlayerView>,
+    label: String,
+    path: PathBuf,
+) -> AnyElement {
+    list_row(
+        theme,
+        label,
+        icon("folder", px(24.), theme.fg_secondary),
+        theme.fg_primary,
+    )
+    .cursor_pointer()
+    .on_click(cx.listener(move |this, _, _, cx| {
+        this.browse = true;
+        this.open_folder(path.clone());
+        cx.notify();
+    }))
     .into_any_element()
 }
 

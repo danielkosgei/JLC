@@ -64,7 +64,7 @@ pub fn file_path(cx: &App, name: &str) -> Option<PathBuf> {
 }
 
 /// Folders first, then video files, each sorted by name.
-fn scan(folder: &Path) -> Vec<Entry> {
+pub fn scan(folder: &Path) -> Vec<Entry> {
     let Ok(read) = std::fs::read_dir(folder) else {
         return Vec::new();
     };

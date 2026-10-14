@@ -14,7 +14,7 @@ use gpui::{prelude::*, *};
 use std::{cell::Cell, rc::Rc, sync::Arc};
 
 use crate::{
-    engine,
+    engine, media,
     theme::{ActiveTheme, Theme},
 };
 use menu::{Kind, Opened};
@@ -50,6 +50,8 @@ pub struct PlayerView {
     /// Whether the browser lists rows instead of cards.
     list_mode: bool,
     volume_track: controls::TrackBounds,
+    /// The entries of each folder opened in the media folder, outermost first.
+    folder_listings: Vec<Vec<media::Entry>>,
     /// Where the seek bar was last painted, for turning clicks into positions.
     seek_track: controls::TrackBounds,
     /// Takes the keyboard shortcuts while the player is shown.
@@ -67,6 +69,12 @@ impl PlayerView {
     fn seek_to_from(&mut self, x: Pixels, bounds: Bounds<Pixels>, cx: &mut Context<Self>) {
         let fraction = ((x - bounds.left()) / bounds.size.width).clamp(0.0, 1.0);
         engine::seek_to(cx, fraction);
+    }
+
+    /// Opens a folder in the media folder. Its entries are read once, here,
+    /// so redrawing the browser doesn't read the disk.
+    fn open_folder(&mut self, path: std::path::PathBuf) {
+        self.folder_listings.push(media::scan(&path));
     }
 
     /// The handle that takes keyboard focus for the shortcuts.
@@ -91,6 +99,7 @@ impl PlayerView {
             mini_queue: false,
             list_mode: false,
             volume_track: Rc::new(Cell::new(None)),
+            folder_listings: Vec::new(),
             seek_track: Rc::new(Cell::new(None)),
             focus: cx.focus_handle(),
         }
@@ -181,11 +190,23 @@ impl Render for PlayerView {
                     .flex_1()
                     .min_h_0()
                     .when(self.sidebar_open, |row| {
-                        row.child(sidebar::sidebar(theme, &self.sidebar, cx))
+                        row.child(sidebar::sidebar(
+                            theme,
+                            &self.sidebar,
+                            self.sidebar.len() > 1 || !self.folder_listings.is_empty(),
+                            cx,
+                        ))
                     })
                     .child(if self.browse {
                         let place = self.sidebar[self.sidebar.len() - 1];
-                        browser::browser(theme, place, self.list_mode, cx).into_any_element()
+                        browser::browser(
+                            theme,
+                            place,
+                            self.folder_listings.last().map(Vec::as_slice),
+                            self.list_mode,
+                            cx,
+                        )
+                        .into_any_element()
                     } else {
                         video_area(theme, self.bar, frame, cx).into_any_element()
                     }),

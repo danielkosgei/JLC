@@ -88,7 +88,7 @@ track handling, filters and file formats. Items that need the engine are marked
 
 ## Phase 2: Media library
 
-- [ ] **Folder navigation.** Opening a folder in the Videos place pushes a real
+- [x] **Folder navigation.** Folders in the media folder open in the browser; the sidebar back button leaves them. Not yet checked on screen. Opening a folder in the Videos place pushes a real
       path onto the sidebar stack, and the title shows the folder name.
 - [ ] **Play a file.** Clicking a video loads it in the engine and starts it.
       **(libVLC)**

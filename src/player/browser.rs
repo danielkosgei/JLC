@@ -6,6 +6,8 @@
 
 use gpui::{prelude::*, *};
 
+use std::path::PathBuf;
+
 use super::{PlayerView, icon::icon, sidebar::Place};
 use crate::{engine, media, theme::Theme};
 
@@ -18,6 +20,10 @@ enum Item {
     Episode(SharedString, Option<f32>, bool),
     /// A music track.
     Track(SharedString),
+    /// A folder inside the media folder, opened by its path.
+    MediaFolder(SharedString, PathBuf),
+    /// A video inside the media folder, played from its path.
+    MediaFile(SharedString, PathBuf),
 }
 
 const EPISODES: [(&str, Option<f32>, bool); 15] = [
@@ -39,23 +45,16 @@ const EPISODES: [(&str, Option<f32>, bool); 15] = [
 ];
 
 /// What the browser lists for each place. Home is split into sections below.
-fn items(place: Place, cx: &App) -> Vec<Item> {
+fn items(place: Place, cx: &App, folder: Option<&[media::Entry]>) -> Vec<Item> {
     match place {
         Place::Home => home_items()
             .iter()
             .flat_map(|(_, items)| items.clone())
             .collect(),
-        Place::Videos => media::library(cx)
-            .entries
-            .iter()
-            .map(|entry| {
-                if entry.is_dir {
-                    Item::Folder(entry.name.clone().into(), None)
-                } else {
-                    Item::Episode(entry.name.clone().into(), None, false)
-                }
-            })
-            .collect(),
+        Place::Videos => match folder {
+            Some(entries) => media_items(entries),
+            None => media_items(&media::library(cx).entries),
+        },
         Place::Shows => vec![Item::Folder("The Wand".into(), Some(Place::TheWand))],
         Place::TheWand => vec![
             Item::Folder("S01".into(), Some(Place::Season1)),
@@ -83,6 +82,20 @@ fn items(place: Place, cx: &App) -> Vec<Item> {
             Item::Folder("Anime to Watch".into(), None),
         ],
     }
+}
+
+/// The browser items for the entries of a media folder.
+fn media_items(entries: &[media::Entry]) -> Vec<Item> {
+    entries
+        .iter()
+        .map(|entry| {
+            if entry.is_dir {
+                Item::MediaFolder(entry.name.clone().into(), entry.path.clone())
+            } else {
+                Item::MediaFile(entry.name.clone().into(), entry.path.clone())
+            }
+        })
+        .collect()
 }
 
 /// The sections of the Home screen, each with its heading.
@@ -120,6 +133,7 @@ fn home_items() -> Vec<(&'static str, Vec<Item>)> {
 pub fn browser(
     theme: &Theme,
     place: Place,
+    folder: Option<&[media::Entry]>,
     list: bool,
     cx: &Context<PlayerView>,
 ) -> impl IntoElement {
@@ -130,7 +144,7 @@ pub fn browser(
         }
         sections.into_any_element()
     } else {
-        section_block(theme, "", &items(place, cx), list, cx).into_any_element()
+        section_block(theme, "", &items(place, cx, folder), list, cx).into_any_element()
     };
 
     div()
@@ -190,6 +204,13 @@ fn press(
                     this.loaded = true;
                 }
             }
+            Item::MediaFile(_, path) => {
+                if engine::open(cx, path).is_ok() {
+                    this.browse = false;
+                    this.loaded = true;
+                }
+            }
+            Item::MediaFolder(_, path) => this.open_folder(path.clone()),
             Item::Folder(_, Some(place)) => this.sidebar.push(*place),
             _ => {}
         }
@@ -201,6 +222,8 @@ fn press(
 fn parts(item: Item) -> (SharedString, Option<f32>, bool) {
     match item {
         Item::Folder(name, _) => (name, None, false),
+        Item::MediaFolder(name, _) => (name, None, false),
+        Item::MediaFile(name, _) => (name, None, false),
         Item::Episode(name, progress, watched) => (name, progress, watched),
         Item::Track(name) => (name, None, false),
     }
@@ -226,13 +249,13 @@ fn card(theme: &Theme, item: Item, cx: &Context<PlayerView>) -> impl IntoElement
         .bg(theme.settings_search);
 
     match item {
-        Item::Folder(..) => {
+        Item::Folder(..) | Item::MediaFolder(..) => {
             thumb = thumb.child(icon("folder", px(48.), theme.fg_secondary));
         }
         Item::Track(_) => {
             thumb = thumb.child(icon("rail-music", px(48.), theme.fg_secondary));
         }
-        Item::Episode(..) => {}
+        Item::Episode(..) | Item::MediaFile(..) => {}
     }
     if let Some(progress) = progress {
         thumb = thumb.child(

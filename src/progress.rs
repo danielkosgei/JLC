@@ -1,0 +1,127 @@
+//! Where each video was left: its position, its length, and when it was last
+//! played. It lets a video resume, shows how far through it the user got, and
+//! fills Continue Watching.
+//!
+//! Stored as one line per video in the app's data folder, so it survives
+//! restarts: `updated<TAB>time<TAB>length<TAB>path`, all in milliseconds except
+//! `updated`, which is seconds since the Unix epoch.
+
+use std::{
+    collections::HashMap,
+    path::{Path, PathBuf},
+    time::{SystemTime, UNIX_EPOCH},
+};
+
+use gpui::{App, Global};
+
+/// A video counts as watched from this fraction of its length.
+pub const WATCHED_FRACTION: f32 = 0.95;
+
+#[derive(Clone, Copy)]
+pub struct Mark {
+    /// Milliseconds into the video when it was left.
+    pub time: i64,
+    /// Milliseconds.
+    pub length: i64,
+    /// Seconds since the Unix epoch when it was last played.
+    pub updated: u64,
+}
+
+impl Mark {
+    /// How far through the video, from 0.0 to 1.0.
+    pub fn fraction(&self) -> f32 {
+        if self.length <= 0 {
+            return 0.0;
+        }
+        (self.time as f32 / self.length as f32).clamp(0.0, 1.0)
+    }
+
+    pub fn watched(&self) -> bool {
+        self.fraction() >= WATCHED_FRACTION
+    }
+}
+
+#[derive(Default)]
+pub struct Progress {
+    marks: HashMap<PathBuf, Mark>,
+}
+
+impl Global for Progress {}
+
+fn file() -> Option<PathBuf> {
+    let base = std::env::var_os("APPDATA").or_else(|| std::env::var_os("HOME"))?;
+    Some(PathBuf::from(base).join(env!("CARGO_PKG_NAME")).join("progress"))
+}
+
+/// Loads the saved progress. Lines that don't parse are skipped.
+pub fn init(cx: &mut App) {
+    let mut marks = HashMap::new();
+    if let Some(text) = file().and_then(|path| std::fs::read_to_string(path).ok()) {
+        for line in text.lines() {
+            let mut fields = line.splitn(4, '\t');
+            let (Some(updated), Some(time), Some(length), Some(path)) =
+                (fields.next(), fields.next(), fields.next(), fields.next())
+            else {
+                continue;
+            };
+            if let (Ok(updated), Ok(time), Ok(length)) =
+                (updated.parse(), time.parse(), length.parse())
+            {
+                marks.insert(PathBuf::from(path), Mark { time, length, updated });
+            }
+        }
+    }
+    cx.set_global(Progress { marks });
+}
+
+/// The saved mark for a video, if it has one.
+pub fn get(cx: &App, path: &Path) -> Option<Mark> {
+    cx.try_global::<Progress>()?.marks.get(path).copied()
+}
+
+/// Every video with a mark, most recently played first.
+pub fn recent(cx: &App) -> Vec<(PathBuf, Mark)> {
+    let Some(progress) = cx.try_global::<Progress>() else {
+        return Vec::new();
+    };
+    let mut marks: Vec<(PathBuf, Mark)> = progress
+        .marks
+        .iter()
+        .map(|(path, mark)| (path.clone(), *mark))
+        .collect();
+    marks.sort_by(|a, b| b.1.updated.cmp(&a.1.updated));
+    marks
+}
+
+/// Records where a video was left, and saves the file.
+pub fn set(cx: &mut App, path: &Path, time: i64, length: i64) {
+    let updated = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_secs())
+        .unwrap_or_default();
+    let Some(progress) = cx.try_global::<Progress>() else {
+        return;
+    };
+    let mut marks = progress.marks.clone();
+    marks.insert(path.to_owned(), Mark { time, length, updated });
+
+    let text: String = marks
+        .iter()
+        .map(|(path, mark)| {
+            format!(
+                "{}\t{}\t{}\t{}\n",
+                mark.updated,
+                mark.time,
+                mark.length,
+                path.display()
+            )
+        })
+        .collect();
+    if let Some(file) = file() {
+        if let Some(dir) = file.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        let _ = std::fs::write(file, text);
+    }
+    cx.set_global(Progress { marks });
+}

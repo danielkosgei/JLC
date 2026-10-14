@@ -9,7 +9,7 @@ use gpui::{prelude::*, *};
 use std::path::PathBuf;
 
 use super::{PlayerView, icon::icon, sidebar::Place};
-use crate::{engine, media, theme::Theme};
+use crate::{engine, media, progress, theme::Theme};
 
 /// One thing in a browser list.
 #[derive(Clone)]
@@ -22,8 +22,10 @@ enum Item {
     Track(SharedString),
     /// A folder inside the media folder, opened by its path.
     MediaFolder(SharedString, PathBuf),
-    /// A video inside the media folder, played from its path.
-    MediaFile(SharedString, PathBuf),
+    /// A video inside the media folder, played from its path. It has its
+    /// progress through it, from 0.0 to 1.0, if it has been started, and
+    /// whether it has been watched.
+    MediaFile(SharedString, PathBuf, Option<f32>, bool),
 }
 
 const EPISODES: [(&str, Option<f32>, bool); 15] = [
@@ -47,13 +49,13 @@ const EPISODES: [(&str, Option<f32>, bool); 15] = [
 /// What the browser lists for each place. Home is split into sections below.
 fn items(place: Place, cx: &App, folder: Option<&[media::Entry]>) -> Vec<Item> {
     match place {
-        Place::Home => home_items()
+        Place::Home => home_items(cx)
             .iter()
             .flat_map(|(_, items)| items.clone())
             .collect(),
         Place::Videos => match folder {
-            Some(entries) => media_items(entries),
-            None => media_items(&media::library(cx).entries),
+            Some(entries) => media_items(entries, cx),
+            None => media_items(&media::library(cx).entries, cx),
         },
         Place::Shows => vec![Item::Folder("The Wand".into(), Some(Place::TheWand))],
         Place::TheWand => vec![
@@ -85,31 +87,44 @@ fn items(place: Place, cx: &App, folder: Option<&[media::Entry]>) -> Vec<Item> {
 }
 
 /// The browser items for the entries of a media folder.
-fn media_items(entries: &[media::Entry]) -> Vec<Item> {
+fn media_items(entries: &[media::Entry], cx: &App) -> Vec<Item> {
     entries
         .iter()
         .map(|entry| {
             if entry.is_dir {
                 Item::MediaFolder(entry.name.clone().into(), entry.path.clone())
             } else {
-                Item::MediaFile(entry.name.clone().into(), entry.path.clone())
+                let mark = progress::get(cx, &entry.path);
+                let fraction = mark.filter(|mark| mark.time > 0).map(|mark| mark.fraction());
+                let watched = mark.is_some_and(|mark| mark.watched());
+                Item::MediaFile(entry.name.clone().into(), entry.path.clone(), fraction, watched)
             }
         })
         .collect()
 }
 
 /// The sections of the Home screen, each with its heading.
-fn home_items() -> Vec<(&'static str, Vec<Item>)> {
+/// How many videos Continue Watching lists.
+const CONTINUE_LIMIT: usize = 8;
+
+/// The sections of the Home screen, each with its heading. Continue Watching
+/// lists the unfinished videos from real progress. Empty sections are left out.
+fn home_items(cx: &App) -> Vec<(&'static str, Vec<Item>)> {
+    let continue_watching: Vec<Item> = progress::recent(cx)
+        .into_iter()
+        .filter(|(_, mark)| !mark.watched() && mark.time > 0)
+        .take(CONTINUE_LIMIT)
+        .map(|(path, mark)| {
+            let name = path
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            Item::MediaFile(name.into(), path, Some(mark.fraction()), false)
+        })
+        .collect();
+
     vec![
-        (
-            "Continue Watching",
-            vec![
-                Item::Episode("The_Wand_S01E05.mp4".into(), Some(0.3), false),
-                Item::Episode("The_Wand_S01E06.mp4".into(), Some(0.3), false),
-                Item::Episode("The_Wand_S01E07.mp4".into(), Some(0.3), false),
-                Item::Episode("DON'T BLINK.mp4".into(), None, false),
-            ],
-        ),
+        ("Continue Watching", continue_watching),
         (
             "Listen Again",
             vec![
@@ -127,6 +142,9 @@ fn home_items() -> Vec<(&'static str, Vec<Item>)> {
             ],
         ),
     ]
+    .into_iter()
+    .filter(|(_, items)| !items.is_empty())
+    .collect()
 }
 
 /// The browser for the current place. `list` shows small rows instead of cards.
@@ -139,7 +157,7 @@ pub fn browser(
 ) -> impl IntoElement {
     let body = if place == Place::Home {
         let mut sections = div().flex().flex_col().gap(px(24.)).w_full();
-        for (title, section) in home_items() {
+        for (title, section) in home_items(cx) {
             sections = sections.child(section_block(theme, title, &section, list, cx));
         }
         sections.into_any_element()
@@ -204,7 +222,7 @@ fn press(
                     this.loaded = true;
                 }
             }
-            Item::MediaFile(_, path) => {
+            Item::MediaFile(_, path, ..) => {
                 if engine::open(cx, path).is_ok() {
                     this.browse = false;
                     this.loaded = true;
@@ -223,7 +241,7 @@ fn parts(item: Item) -> (SharedString, Option<f32>, bool) {
     match item {
         Item::Folder(name, _) => (name, None, false),
         Item::MediaFolder(name, _) => (name, None, false),
-        Item::MediaFile(name, _) => (name, None, false),
+        Item::MediaFile(name, _, fraction, watched) => (name, fraction, watched),
         Item::Episode(name, progress, watched) => (name, progress, watched),
         Item::Track(name) => (name, None, false),
     }

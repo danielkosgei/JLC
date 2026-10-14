@@ -8,6 +8,7 @@ mod media;
 mod onboarding;
 mod player;
 mod prefs;
+mod progress;
 mod settings;
 mod theme;
 mod window_frame;
@@ -26,6 +27,7 @@ fn main() {
         .run(|cx: &mut App| {
             theme::init(cx);
             media::init(cx);
+            progress::init(cx);
             if let Err(reason) = engine::init(cx) {
                 // Shown as a message in the window once the UI for it is designed.
                 eprintln!("{APP_NAME}: playback is unavailable: {reason}");

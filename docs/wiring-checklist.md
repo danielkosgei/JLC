@@ -92,10 +92,10 @@ track handling, filters and file formats. Items that need the engine are marked
       path onto the sidebar stack, and the title shows the folder name.
 - [ ] **Play a file.** Clicking a video loads it in the engine and starts it.
       **(libVLC)**
-- [ ] **Resume and watch progress.** Store each file's position and show it as
+- [x] **Resume and watch progress.** Positions are saved every 5 seconds, when a video is left and when it ends, in the app data folder. A video resumes from its saved point unless it was watched. Cards show the progress bar. Not yet checked on screen. Store each file's position and show it as
       the progress bar on cards. Mark files watched near the end. **(libVLC for
       position and length)**
-- [ ] **Continue Watching.** Build the Home section from real progress, not the
+- [x] **Continue Watching.** Built from real progress: unfinished videos, most recently played first. Not yet checked on screen. Build the Home section from real progress, not the
       fixed list.
 - [ ] **Sort and view.** The sidebar sort and view buttons change the order and
       the grid or list layout.

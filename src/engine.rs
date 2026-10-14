@@ -18,7 +18,7 @@ use std::sync::Arc;
 use gpui::{App, AsyncApp, Global, RenderImage};
 use libvlc::{Event, Instance, Media, Player, State, VideoFrame};
 
-use crate::media;
+use crate::{media, progress};
 
 /// Where a development build finds an installed VLC.
 const INSTALLED_VLC_DLL: &str = r"C:\Program Files\VideoLAN\VLC\libvlc.dll";
@@ -26,6 +26,12 @@ const INSTALLED_VLC_DLL: &str = r"C:\Program Files\VideoLAN\VLC\libvlc.dll";
 /// How often the player's events and video frames are applied to the UI. About
 /// one frame at 60 Hz, so video isn't held back by the timer.
 const PUMP_INTERVAL: Duration = Duration::from_millis(16);
+
+/// How often the playing position is saved, in milliseconds.
+const SAVE_INTERVAL_MS: i64 = 5_000;
+
+/// A video resumes from its saved position only past this point.
+const RESUME_MIN_MS: i64 = 5_000;
 
 /// The volume a new player starts at, as a percentage.
 const START_VOLUME: i32 = 50;
@@ -42,6 +48,10 @@ pub struct Engine {
     frame: Option<Arc<RenderImage>>,
     /// Frames replaced or stopped. The window that drew them drops them.
     retired: Vec<Arc<RenderImage>>,
+    /// Where the current video resumes once it starts playing.
+    resume_at: Option<i64>,
+    /// The position last saved for the current video, in milliseconds.
+    last_saved: i64,
 }
 
 impl Global for Engine {}
@@ -118,6 +128,8 @@ pub fn init(cx: &mut App) -> Result<(), String> {
         now: Snapshot::default(),
         frame: None,
         retired: Vec::new(),
+        resume_at: None,
+        last_saved: 0,
     });
     Ok(())
 }
@@ -182,6 +194,8 @@ pub fn pump(cx: &mut App) {
     }
 
     let mut ended = false;
+    let started = events.iter().any(|event| matches!(event, Event::Playing));
+    let timed = events.iter().any(|event| matches!(event, Event::TimeChanged(_)));
     {
         let engine = cx.global_mut::<Engine>();
         if let Some(frame) = video.and_then(render_image) {
@@ -207,12 +221,40 @@ pub fn pump(cx: &mut App) {
                 Event::VolumeChanged(volume) => now.volume = (volume * 100.0).round() as i32,
             }
         }
+        // A video resumes where it was left, once it is playing.
+        if started && let Some(ms) = engine.resume_at.take() {
+            engine.player.set_time(ms);
+        }
     }
 
+    let last_saved = cx.try_global::<Engine>().map_or(0, |engine| engine.last_saved);
+    if timed && snapshot(cx).time - last_saved >= SAVE_INTERVAL_MS {
+        remember(cx);
+    }
     if ended {
+        let now = snapshot(cx);
+        if let Some(path) = now.current.as_deref() {
+            progress::set(cx, path, now.length, now.length);
+        }
         step(cx, 1);
     }
     cx.refresh_windows();
+}
+
+/// Saves where the current video was left, so it can resume later.
+fn remember(cx: &mut App) {
+    let Some(engine) = cx.try_global::<Engine>() else {
+        return;
+    };
+    let now = engine.now.clone();
+    let (Some(path), time, length) = (now.current, now.time, now.length) else {
+        return;
+    };
+    if time < 0 || length <= 0 {
+        return;
+    }
+    progress::set(cx, &path, time, length);
+    cx.global_mut::<Engine>().last_saved = time;
 }
 
 /// Wraps a decoded frame for gpui. Its pixels are BGRA, which gpui draws.
@@ -223,6 +265,10 @@ fn render_image(frame: VideoFrame) -> Option<Arc<RenderImage>> {
 
 /// Loads a file and starts it.
 pub fn open(cx: &mut App, path: &Path) -> Result<(), String> {
+    remember(cx);
+    let resume = progress::get(cx, path)
+        .filter(|mark| !mark.watched() && mark.time > RESUME_MIN_MS)
+        .map(|mark| mark.time);
     let Some(engine) = engine_mut(cx) else {
         return Err("playback is unavailable".into());
     };
@@ -234,6 +280,8 @@ pub fn open(cx: &mut App, path: &Path) -> Result<(), String> {
     engine.now.state = State::Opening;
     engine.now.time = 0;
     engine.now.position = 0.0;
+    engine.resume_at = resume;
+    engine.last_saved = 0;
     cx.refresh_windows();
     Ok(())
 }
@@ -345,6 +393,7 @@ pub fn set_muted(cx: &mut App, muted: bool) {
 
 /// Stops playback and forgets the file.
 pub fn stop(cx: &mut App) {
+    remember(cx);
     let Some(engine) = engine_mut(cx) else {
         return;
     };

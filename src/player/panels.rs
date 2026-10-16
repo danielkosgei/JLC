@@ -219,7 +219,7 @@ pub fn panel(
         Panel::Track(track) => (
             track_tabs(theme, track),
             track_body(theme, track, tracks, cx).into_any_element(),
-            None,
+            Some(show_preferences(theme, cx).into_any_element()),
         ),
         Panel::Queue(queue) => (
             queue_tabs(theme, queue),
@@ -229,7 +229,7 @@ pub fn panel(
         Panel::Settings(tab) => (
             settings_tabs(theme, tab),
             settings_body(theme, tab, timeline, effect, open_select, cx).into_any_element(),
-            Some(settings_footer(theme, open_select, cx)),
+            Some(settings_footer(theme, open_select, cx).into_any_element()),
         ),
     };
 
@@ -476,6 +476,49 @@ fn file_row(theme: &Theme, name: &'static str, selected: bool) -> impl IntoEleme
     row
 }
 
+/// A small heading in a track panel, with action icons on the right if given.
+fn track_heading(
+    theme: &Theme,
+    label: &'static str,
+    actions: Option<&[&'static str]>,
+) -> impl IntoElement {
+    let mut icons = div().flex().items_center().gap(px(20.));
+    for name in actions.unwrap_or_default() {
+        icons = icons.child(icon(name, px(24.), theme.fg_tertiary));
+    }
+    div()
+        .flex()
+        .items_center()
+        .justify_between()
+        .h(px(60.))
+        .px(px(28.))
+        .text_sm()
+        .text_color(theme.fg_tertiary)
+        .child(label)
+        .child(icons)
+}
+
+/// The button at the bottom of a track panel that opens the full settings.
+fn show_preferences(theme: &Theme, cx: &Context<PlayerView>) -> impl IntoElement {
+    div().p(px(20.)).child(
+        div()
+            .id("show-preferences")
+            .flex()
+            .items_center()
+            .justify_center()
+            .h(px(32.))
+            .rounded(px(6.))
+            .bg(theme.settings_header)
+            .cursor_pointer()
+            .text_sm()
+            .text_color(theme.fg_tertiary)
+            .child("Show Preferences")
+            .on_click(cx.listener(|_, _: &ClickEvent, _, cx| {
+                crate::settings::open_window(cx);
+            })),
+    )
+}
+
 fn track_body(
     theme: &Theme,
     track: Track,
@@ -486,15 +529,16 @@ fn track_body(
         Track::Video => div()
             .flex()
             .flex_col()
-            .child(subheading(theme, "Embedded Tracks"))
+            .child(track_heading(theme, "Embedded Tracks", None))
             .child(choice(theme, "None", false))
             .child(choice(theme, "Track 1", true))
             .into_any_element(),
         Track::Audio => {
-            let mut list = div()
-                .flex()
-                .flex_col()
-                .child(subheading(theme, "Embedded Tracks"));
+            let mut list =
+                div()
+                    .flex()
+                    .flex_col()
+                    .child(track_heading(theme, "Embedded Tracks", None));
             for entry in &tracks.audio {
                 list = list.child(track_choice(
                     theme,
@@ -506,16 +550,17 @@ fn track_body(
                 ));
             }
             list.child(div().h(px(12.)))
-                .child(subheading(theme, "Output Device"))
+                .child(track_heading(theme, "Output Device", Some(&["resync"])))
                 .child(choice(theme, "Speakers", false))
                 .child(choice(theme, "Headphones", true))
                 .into_any_element()
         }
         Track::Subtitles => {
-            let mut list = div()
-                .flex()
-                .flex_col()
-                .child(subheading(theme, "Embedded Tracks"));
+            let mut list =
+                div()
+                    .flex()
+                    .flex_col()
+                    .child(track_heading(theme, "Embedded Tracks", None));
             for entry in &tracks.subtitles {
                 list = list.child(track_choice(
                     theme,
@@ -527,7 +572,11 @@ fn track_body(
                 ));
             }
             list.child(div().h(px(12.)))
-                .child(subheading(theme, "External Tracks"))
+                .child(track_heading(
+                    theme,
+                    "External Tracks",
+                    Some(&["edit", "plus"]),
+                ))
                 .child(file_row(theme, "The_Wand_S01_EN.srt", false))
                 .into_any_element()
         }

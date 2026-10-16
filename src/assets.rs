@@ -470,6 +470,10 @@ const ICONS: &[(&str, &[u8])] = &[
         "icons/vlc/active-video.svg",
         include_bytes!("../assets/icons/vlc/active-video.svg"),
     ),
+    (
+        "icons/vlc/link.svg",
+        include_bytes!("../assets/icons/vlc/link.svg"),
+    ),
 ];
 
 pub struct Assets;

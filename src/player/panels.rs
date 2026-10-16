@@ -746,6 +746,11 @@ fn expand_button(theme: &Theme, target: Effect, cx: &Context<PlayerView>) -> imp
         .id(match target {
             Effect::Equalizer => "expand-equalizer",
             Effect::Essential => "expand-essential",
+            Effect::Compressor => "expand-compressor",
+            Effect::Spatializer => "expand-spatializer",
+            Effect::Widener => "expand-widener",
+            Effect::Crop => "expand-crop",
+            Effect::Colors => "expand-colors",
         })
         .flex()
         .items_center()
@@ -1008,18 +1013,74 @@ fn video_settings(
         .child(field(theme, "Crop", select(theme, "Default", px(218.))))
         .child(field(theme, "Render", select(theme, "Local", px(218.))))
         .child(subheading(theme, "Filters"))
+        .child(effect_group(
+            theme,
+            "Essential",
+            Effect::Essential,
+            effect,
+            cx,
+        ))
+        .child(effect_group(theme, "Crop", Effect::Crop, effect, cx))
+        .child(effect_group(theme, "Colors", Effect::Colors, effect, cx))
+}
+
+/// A label over an effect section: its "Expand Settings" button, or the open
+/// section when it is the one that is open.
+fn effect_group(
+    theme: &Theme,
+    label: &'static str,
+    target: Effect,
+    open: Option<Effect>,
+    cx: &Context<PlayerView>,
+) -> impl IntoElement {
+    let body = if open == Some(target) {
+        match target {
+            Effect::Essential => effects::essential(theme, cx).into_any_element(),
+            Effect::Crop => effects::crop(theme, cx).into_any_element(),
+            Effect::Colors => effects::colors(theme, cx).into_any_element(),
+            Effect::Compressor => effects::compressor(theme, cx).into_any_element(),
+            Effect::Spatializer => effects::spatializer(theme, cx).into_any_element(),
+            Effect::Widener => effects::widener(theme, cx).into_any_element(),
+            Effect::Equalizer => effects::equalizer(theme, cx).into_any_element(),
+        }
+    } else {
+        expand_button(theme, target, cx).into_any_element()
+    };
+    div()
+        .flex()
+        .flex_col()
+        .pb(px(8.))
         .child(
             div()
                 .px(px(24.))
-                .pb(px(4.))
+                .py(px(8.))
                 .text_sm()
                 .text_color(theme.fg_tertiary)
-                .child("Essential"),
+                .child(label),
         )
-        .child(match effect {
-            Some(Effect::Essential) => effects::essential(theme, cx).into_any_element(),
-            _ => expand_button(theme, Effect::Essential, cx).into_any_element(),
-        })
+        .child(body)
+}
+
+/// An audio filter: a rule, its name with an on/off switch, and its section.
+fn filter_section(
+    theme: &Theme,
+    label: &'static str,
+    id: &'static str,
+    target: Effect,
+    open: Option<Effect>,
+    cx: &Context<PlayerView>,
+) -> impl IntoElement {
+    div()
+        .flex()
+        .flex_col()
+        .mt(px(8.))
+        .child(div().h(px(1.)).w_full().bg(theme.divider))
+        .child(field(
+            theme,
+            label,
+            widgets::toggle(theme, id, false, |_, _, _| {}),
+        ))
+        .child(effect_group(theme, "", target, open, cx))
 }
 
 fn audio_settings(
@@ -1091,6 +1152,45 @@ fn audio_settings(
             "2 Pass",
             widgets::toggle(theme, "panel-two-pass", false, |_, _, _| {}),
         ))
+        .child(filter_section(
+            theme,
+            "Compressor",
+            "panel-compressor",
+            Effect::Compressor,
+            effect,
+            cx,
+        ))
+        .child(filter_section(
+            theme,
+            "Spatializer",
+            "panel-spatializer",
+            Effect::Spatializer,
+            effect,
+            cx,
+        ))
+        .child(filter_section(
+            theme,
+            "Stereo Widener",
+            "panel-widener",
+            Effect::Widener,
+            effect,
+            cx,
+        ))
+        .child(div().h(px(1.)).w_full().mt(px(8.)).bg(theme.divider))
+        .child(field(
+            theme,
+            "Adjust Pitch",
+            div()
+                .text_sm()
+                .text_color(theme.fg_tertiary)
+                .child("4.0 semitones"),
+        ))
+        .child(
+            div()
+                .px(px(20.))
+                .pb(px(16.))
+                .child(effects::pitch_slider(theme)),
+        )
 }
 
 fn subtitle_settings(theme: &Theme, cx: &Context<PlayerView>) -> impl IntoElement {

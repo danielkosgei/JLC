@@ -106,7 +106,7 @@ pub fn controls(
             .h(HEIGHT)
             .px(px(20.))
             .py(px(11.))
-            .bg(theme.controls_background)
+            .bg(theme.background)
             .child(transport(theme, state.bar, state.playing, cx))
             .child(seek_bar(theme, state, seek, cx))
             .child(volume_and_extras(theme, state, track, cx))
@@ -120,7 +120,7 @@ pub fn controls(
         .flex_col()
         .flex_none()
         .w_full()
-        .bg(theme.controls_background)
+        .bg(theme.background)
         .child(
             div()
                 .flex()

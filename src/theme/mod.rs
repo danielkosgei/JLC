@@ -47,6 +47,8 @@ pub struct Theme {
     pub settings_nav_selected: Hsla,
     pub settings_field: Hsla,
     pub settings_option: Hsla,
+    /// The background of the context menus.
+    pub menu_background: Hsla,
     pub settings_button: Hsla,
     pub toggle_off_knob: Hsla,
     pub white: Hsla,
@@ -67,7 +69,7 @@ impl Theme {
             Self {
                 background: hex(0xf9f5d7),
                 border: hex(0xbdae93),
-                top_bar_background: hex(0xebdbb2),
+                top_bar_background: hex(0xf9f5d7),
                 controls_background: hex(0xebdbb2),
                 rail_background: hex(0xebdbb2),
                 sidebar_background: rgba(0xd5c4a1f2).into(),
@@ -99,6 +101,7 @@ impl Theme {
                 settings_nav_selected: hex(0xd5c4a1),
                 settings_field: hex(0xfbf1c7),
                 settings_option: hex(0xebdbb2),
+                menu_background: hex(0xebdbb2),
                 settings_button: rgba(0xebdbb2f2).into(),
                 toggle_off_knob: hex(0xa89984),
                 white: hex(0xffffff),
@@ -108,14 +111,15 @@ impl Theme {
             Self {
                 background: hex(0x1d2021),
                 border: hex(0x504945),
-                top_bar_background: hex(0x282828),
+                top_bar_background: hex(0x1d2021),
                 controls_background: hex(0x282828),
                 rail_background: hex(0x1d2021),
                 sidebar_background: rgba(0x1d2021f2).into(),
                 video_background: hex(0x000000),
-                seek_track: hex(0x1d2021),
-                // A deep tint of the accent for the played part of the bar.
-                seek_played: Hsla { l: 0.12, ..accent },
+                seek_track: hex(0x282828),
+                // The accent itself for the played part of the bar, so it stands out
+                // from the track.
+                seek_played: accent,
                 // The design uses a green-to-yellow gradient here; a flat colour
                 // until the gradient stops are read from Figma.
                 // Not in the design's variables. Picked to sit between the
@@ -123,7 +127,7 @@ impl Theme {
                 hover: hex(0x3c3836),
                 accent,
                 light: false,
-                volume_track: hex(0x1d2021),
+                volume_track: hex(0x282828),
                 accent_dim,
                 accent_text: hex(0x1d2021),
                 accent_swatches: swatches(),
@@ -140,6 +144,7 @@ impl Theme {
                 settings_nav_selected: hex(0x3c3836),
                 settings_field: hex(0x1d2021),
                 settings_option: hex(0x282828),
+                menu_background: hex(0x1d2021),
                 settings_button: rgba(0x282828f2).into(),
                 toggle_off_knob: hex(0x665c54),
                 white: hex(0xffffff),

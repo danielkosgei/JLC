@@ -12,6 +12,7 @@ const MIRRORED: &[&str] = &[
     "rail-media",
     "rail-music",
     "rail-stream",
+    "rail-history",
     "header-more",
     "header-open",
     "arrow-left",

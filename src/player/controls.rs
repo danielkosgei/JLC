@@ -556,6 +556,21 @@ fn mute_button(theme: &Theme, muted: bool, cx: &Context<PlayerView>) -> impl Int
         )
 }
 
+/// The volume colour at a position along the bar: the theme's green at the low
+/// end, moving to red at the top.
+fn heat(start: Hsla, position: f32) -> Hsla {
+    let end = rgb(0xd5402d);
+    let from: Rgba = start.into();
+    let t = position.clamp(0.0, 1.0);
+    Rgba {
+        r: from.r + (end.r - from.r) * t,
+        g: from.g + (end.g - from.g) * t,
+        b: from.b + (end.b - from.b) * t,
+        a: 1.0,
+    }
+    .into()
+}
+
 /// The volume bar: a wedge of bars that grow from left to right. Pressing or
 /// dragging on it sets the volume from the pointer's position along the bar.
 fn volume_slider(
@@ -565,7 +580,8 @@ fn volume_slider(
     track: &TrackBounds,
     cx: &Context<PlayerView>,
 ) -> impl IntoElement {
-    const BARS: usize = 16;
+    // Narrow bars in a taper, so the wedge reads as one shape, as in the design.
+    const BARS: usize = 40;
     const SHORTEST: f32 = 6.0;
     const TALLEST: f32 = 26.0;
 
@@ -574,17 +590,17 @@ fn volume_slider(
     let pressed = Rc::clone(track);
     let dragged = Rc::clone(track);
 
-    let mut wedge = div().flex().items_end().gap(px(1.)).size_full();
+    let mut wedge = div().flex().items_end().size_full();
 
     for index in 0..BARS {
         let height = SHORTEST + (TALLEST - SHORTEST) * index as f32 / (BARS - 1) as f32;
-        let filled = (index as f32 + 0.5) / BARS as f32 <= fill;
-        let color = if filled {
-            theme.volume_fill
+        let position = (index as f32 + 0.5) / BARS as f32;
+        let color = if position <= fill {
+            heat(theme.volume_fill, position)
         } else {
             theme.seek_track
         };
-        wedge = wedge.child(div().flex_1().h(px(height)).rounded(px(1.)).bg(color));
+        wedge = wedge.child(div().flex_1().h(px(height)).bg(color));
     }
 
     div()

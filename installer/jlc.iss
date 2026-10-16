@@ -3,7 +3,7 @@
 ; The release workflow stages the app in dist\staging (jlc.exe, libVLC and its
 ; plugins, and the licence notices) and compiles this script with:
 ;
-;   ISCC /DAppVersion=0.0.1 installer\jlc.iss
+;   ISCC /DAppVersion=0.0.2 installer\jlc.iss
 ;
 ; The installer asks for administrator rights to install into Program Files. It
 ; can also run per user, which needs no rights:  jlc-setup.exe /CURRENTUSER

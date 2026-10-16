@@ -83,12 +83,6 @@ pub(crate) fn adjust_row<T: 'static>(
     index: usize,
     label: &'static str,
 ) -> impl IntoElement {
-    let fraction = engine::adjustment(cx, index);
-    let bounds = engine::adjust_bounds(cx, index).unwrap_or_default();
-    let measured = Rc::clone(&bounds);
-    let pressed = Rc::clone(&bounds);
-    let dragged = Rc::clone(&bounds);
-
     div()
         .flex()
         .flex_col()
@@ -96,43 +90,58 @@ pub(crate) fn adjust_row<T: 'static>(
         .px(px(14.))
         .py(px(8.))
         .child(div().text_sm().text_color(theme.fg_tertiary).child(label))
+        .child(adjust_bar(theme, cx, index, false))
+}
+
+/// The slider of an Essential video adjustment, without its label. The settings
+/// pages draw it as their own slider.
+pub(crate) fn adjust_bar<T: 'static>(
+    theme: &Theme,
+    cx: &Context<T>,
+    index: usize,
+    settings: bool,
+) -> impl IntoElement {
+    let fraction = engine::adjustment(cx, index);
+    let bounds = engine::adjust_bounds(cx, index).unwrap_or_default();
+    let measured = Rc::clone(&bounds);
+    let pressed = Rc::clone(&bounds);
+    let dragged = Rc::clone(&bounds);
+
+    div()
+        .relative()
+        .w_full()
+        .cursor_pointer()
+        // Records the slider's bounds each frame, for the handlers.
         .child(
-            div()
-                .relative()
-                .w_full()
-                .cursor_pointer()
-                // Records the slider's bounds each frame, for the handlers.
-                .child(
-                    canvas(
-                        move |bounds, _, _| measured.set(Some(bounds)),
-                        |_, _, _, _| {},
-                    )
-                    .absolute()
-                    .size_full(),
-                )
-                .child(bar(theme, fraction))
-                .on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener(move |_, event: &MouseDownEvent, _, cx| {
-                        if let Some(bounds) = pressed.get() {
-                            engine::set_adjustment(
-                                cx,
-                                index,
-                                fraction_at(event.position.x, bounds),
-                            );
-                            cx.notify();
-                        }
-                    }),
-                )
-                .on_mouse_move(cx.listener(move |_, event: &MouseMoveEvent, _, cx| {
-                    if event.pressed_button == Some(MouseButton::Left)
-                        && let Some(bounds) = dragged.get()
-                    {
-                        engine::set_adjustment(cx, index, fraction_at(event.position.x, bounds));
-                        cx.notify();
-                    }
-                })),
+            canvas(
+                move |bounds, _, _| measured.set(Some(bounds)),
+                |_, _, _, _| {},
+            )
+            .absolute()
+            .size_full(),
         )
+        .child(if settings {
+            crate::settings::slider::track(theme, fraction).into_any_element()
+        } else {
+            bar(theme, fraction).into_any_element()
+        })
+        .on_mouse_down(
+            MouseButton::Left,
+            cx.listener(move |_, event: &MouseDownEvent, _, cx| {
+                if let Some(bounds) = pressed.get() {
+                    engine::set_adjustment(cx, index, fraction_at(event.position.x, bounds));
+                    cx.notify();
+                }
+            }),
+        )
+        .on_mouse_move(cx.listener(move |_, event: &MouseMoveEvent, _, cx| {
+            if event.pressed_button == Some(MouseButton::Left)
+                && let Some(bounds) = dragged.get()
+            {
+                engine::set_adjustment(cx, index, fraction_at(event.position.x, bounds));
+                cx.notify();
+            }
+        }))
 }
 
 /// The position along a slider for a pointer x, from 0.0 to 1.0.

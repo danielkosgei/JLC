@@ -204,8 +204,8 @@ impl Render for DialogView {
                     .flex_1()
                     .min_h_0()
                     .overflow_y_scroll()
-                    .px(px(24.))
-                    .py(px(16.))
+                    .px(px(20.))
+                    .py(px(22.))
                     .child(body(theme, dialog, self, cx)),
             )
             .child(footer(theme, dialog, self, cx))
@@ -268,7 +268,7 @@ fn footer(
                 .w(px(100.))
                 .h(px(32.))
                 .rounded(px(6.))
-                .bg(theme.settings_option)
+                .bg(theme.controls_background)
                 .cursor_pointer()
                 .text_sm()
                 .font_weight(FontWeight::SEMIBOLD)
@@ -356,15 +356,50 @@ fn section(theme: &Theme, title: &'static str, help: &'static str) -> impl IntoE
     div()
         .flex()
         .flex_col()
-        .gap(px(4.))
+        .gap(px(5.))
         .child(
             div()
                 .text_size(px(16.))
-                .font_weight(FontWeight::MEDIUM)
+                .line_height(px(28.))
                 .text_color(theme.fg_heading)
                 .child(title),
         )
-        .child(div().text_sm().text_color(theme.fg_tertiary).child(help))
+        .child(
+            div()
+                .text_sm()
+                .line_height(px(24.5))
+                .text_color(theme.fg_tertiary)
+                .child(help),
+        )
+}
+
+/// Like [`section`], with a dimmer note after the title, such as "(optional)".
+fn section_note(
+    theme: &Theme,
+    title: &'static str,
+    note: &'static str,
+    help: &'static str,
+) -> impl IntoElement {
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(5.))
+        .child(
+            div()
+                .flex()
+                .gap(px(5.))
+                .text_size(px(16.))
+                .line_height(px(28.))
+                .child(div().text_color(theme.fg_heading).child(title))
+                .child(div().text_color(theme.fg_tertiary).child(note)),
+        )
+        .child(
+            div()
+                .text_sm()
+                .line_height(px(24.5))
+                .text_color(theme.fg_tertiary)
+                .child(help),
+        )
 }
 
 fn add_subtitles(theme: &Theme, view: &DialogView, cx: &Context<DialogView>) -> impl IntoElement {
@@ -433,31 +468,39 @@ fn add_subtitles(theme: &Theme, view: &DialogView, cx: &Context<DialogView>) -> 
                 .flex()
                 .items_center()
                 .gap(px(12.))
-                .h(px(28.))
+                .h(px(26.))
+                .pl(px(8.))
+                .child(file_name(theme, "videos", video, px(245.)))
                 .child(
                     div()
-                        .w(px(260.))
-                        .text_sm()
-                        .text_color(theme.fg_tertiary)
-                        .child(video),
-                )
-                .child(
-                    div()
-                        .flex_1()
+                        .w(px(284.))
                         .text_sm()
                         .text_color(theme.fg_disabled)
+                        .overflow_hidden()
                         .child("- - - - - - - - - - - - - - - - - - - - - - - - - - - -"),
                 )
-                .child(
-                    div()
-                        .w(px(260.))
-                        .text_sm()
-                        .text_color(theme.fg_tertiary)
-                        .child(subtitle),
-                ),
+                .child(file_name(theme, "subtitle-file", subtitle, px(245.))),
         );
     }
     column
+}
+
+/// A file's icon and name, in a block of fixed width.
+fn file_name(
+    theme: &Theme,
+    icon_name: &'static str,
+    name: &'static str,
+    width: Pixels,
+) -> impl IntoElement {
+    div()
+        .flex()
+        .items_center()
+        .gap(px(10.))
+        .w(width)
+        .text_sm()
+        .text_color(theme.fg_tertiary)
+        .child(icon(icon_name, px(20.), theme.fg_tertiary))
+        .child(name)
 }
 
 /// A dropdown with its option list. Picking an option sets it and closes the list.
@@ -563,13 +606,13 @@ fn keyboard(theme: &Theme) -> impl IntoElement {
         div()
             .flex()
             .items_center()
-            .gap(px(12.))
-            .h(px(40.))
+            .gap(px(90.))
+            .h(px(48.))
             .child(
                 div()
                     .flex_1()
                     .text_sm()
-                    .text_color(theme.fg_tertiary)
+                    .text_color(theme.fg_primary)
                     .child(label),
             )
             .child(
@@ -578,7 +621,7 @@ fn keyboard(theme: &Theme) -> impl IntoElement {
                     .items_center()
                     .justify_between()
                     .w(px(270.))
-                    .h(px(32.))
+                    .h(px(36.))
                     .px(px(12.))
                     .rounded(px(4.))
                     .bg(theme.seek_track)
@@ -590,7 +633,7 @@ fn keyboard(theme: &Theme) -> impl IntoElement {
             .child(
                 div()
                     .w(px(270.))
-                    .h(px(32.))
+                    .h(px(36.))
                     .rounded(px(4.))
                     .bg(theme.seek_track),
             )
@@ -612,10 +655,12 @@ fn keyboard(theme: &Theme) -> impl IntoElement {
                         .px(px(12.))
                         .flex()
                         .items_center()
+                        .gap(px(10.))
                         .rounded(px(6.))
                         .bg(theme.settings_search)
                         .text_sm()
                         .text_color(theme.fg_disabled)
+                        .child(icon("settings-search", px(24.), theme.fg_tertiary))
                         .child("Search Keyboard Shortcuts..."),
                 )
                 .child(
@@ -625,19 +670,21 @@ fn keyboard(theme: &Theme) -> impl IntoElement {
                         .px(px(12.))
                         .flex()
                         .items_center()
+                        .justify_between()
                         .rounded(px(6.))
                         .bg(theme.settings_option)
                         .text_sm()
                         .text_color(theme.fg_secondary)
-                        .child("All Fields"),
+                        .child("All Fields")
+                        .child(icon("settings-chevron-down", px(16.), theme.fg_secondary)),
                 ),
         )
         .child(
             div()
                 .flex()
                 .items_center()
-                .gap(px(12.))
-                .h(px(36.))
+                .gap(px(90.))
+                .h(px(44.))
                 .text_sm()
                 .text_color(theme.fg_tertiary)
                 .child(div().flex_1().child("Action"))
@@ -649,7 +696,9 @@ fn keyboard(theme: &Theme) -> impl IntoElement {
     for (label, hotkey) in basic {
         column = column.child(key(label, hotkey));
     }
-    column = column.child(section_heading(theme, "Playback"));
+    column = column
+        .child(div().h(px(1.)).w_full().bg(theme.divider))
+        .child(section_heading(theme, "Playback"));
     for (label, hotkey) in playback {
         column = column.child(key(label, hotkey));
     }
@@ -658,9 +707,9 @@ fn keyboard(theme: &Theme) -> impl IntoElement {
 
 fn section_heading(theme: &Theme, title: &'static str) -> impl IntoElement {
     div()
-        .py(px(12.))
+        .py(px(14.))
         .text_size(px(16.))
-        .text_color(theme.fg_heading)
+        .text_color(theme.fg_tertiary)
         .child(title)
 }
 
@@ -668,7 +717,7 @@ fn network(theme: &Theme, view: &DialogView) -> impl IntoElement {
     div()
         .flex()
         .flex_col()
-        .gap(px(14.))
+        .gap(px(20.))
         .child(section(
             theme,
             "Network URL",
@@ -677,8 +726,10 @@ fn network(theme: &Theme, view: &DialogView) -> impl IntoElement {
         .child(
             div()
                 .w_full()
-                .h(px(190.))
-                .p(px(12.))
+                .h(px(194.))
+                .pl(px(12.))
+                .pr(px(18.))
+                .py(px(8.))
                 .rounded(px(6.))
                 .border_2()
                 .border_color(theme.rail_background)
@@ -696,9 +747,10 @@ fn network(theme: &Theme, view: &DialogView) -> impl IntoElement {
                 }),
         )
         .child(div().h(px(1.)).w_full().bg(theme.divider))
-        .child(section(
+        .child(section_note(
             theme,
-            "Playlist Name (optional)",
+            "Playlist Name",
+            "(optional)",
             "The playlist will be saved and displayed with this title.",
         ))
         .child(field(theme, "e.g., Favorite TV Channels", true))
@@ -708,19 +760,19 @@ fn playlist(theme: &Theme, view: &DialogView) -> impl IntoElement {
     div()
         .flex()
         .flex_col()
-        .gap(px(14.))
+        .gap(px(20.))
         .child(
             div()
                 .flex()
-                .items_start()
+                .items_end()
                 .justify_between()
-                .gap(px(16.))
+                .gap(px(20.))
                 .child(
                     div()
                         .flex_1()
                         .flex()
                         .flex_col()
-                        .gap(px(10.))
+                        .gap(px(20.))
                         .child(section(
                             theme,
                             "Playlist Details",
@@ -738,9 +790,7 @@ fn playlist(theme: &Theme, view: &DialogView) -> impl IntoElement {
                         .border_2()
                         .border_color(theme.rail_background)
                         .bg(theme.seek_track)
-                        .text_size(px(24.))
-                        .text_color(theme.fg_tertiary)
-                        .child("+"),
+                        .child(plus_button(theme, px(3.))),
                 ),
         )
         .child(div().h(px(1.)).w_full().bg(theme.divider))
@@ -756,10 +806,11 @@ fn playlist(theme: &Theme, view: &DialogView) -> impl IntoElement {
                 .items_center()
                 .justify_center()
                 .gap(px(12.))
-                .h(px(200.))
+                .h(px(186.))
                 .rounded(px(6.))
                 .border_2()
-                .border_color(theme.rail_background)
+                .border_dashed()
+                .border_color(rgb(0x2d2d2d))
                 .bg(theme.seek_track)
                 .child(
                     div()
@@ -767,19 +818,20 @@ fn playlist(theme: &Theme, view: &DialogView) -> impl IntoElement {
                         .text_color(theme.fg_disabled)
                         .child("Drag files into the box or click here to select files."),
                 )
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .w(px(80.))
-                        .h(px(28.))
-                        .rounded(px(4.))
-                        .bg(theme.settings_option)
-                        .text_color(theme.fg_tertiary)
-                        .child("+"),
-                ),
+                .child(plus_button(theme, px(30.))),
         )
+}
+
+/// The dark plus button of the playlist dialog. `across` is its side padding.
+fn plus_button(theme: &Theme, across: Pixels) -> impl IntoElement {
+    div()
+        .flex()
+        .items_center()
+        .px(across)
+        .py(px(3.))
+        .rounded(px(5.))
+        .bg(rgb(0x161616))
+        .child(icon("plus", px(24.), theme.fg_secondary))
 }
 
 /// The preview that follows the pointer while a control is dragged.
@@ -862,6 +914,14 @@ fn customize(theme: &Theme, view: &DialogView, cx: &Context<DialogView>) -> impl
         .flex_col()
         .gap(px(18.))
         .w_full()
+        .child(
+            div()
+                .text_sm()
+                .text_color(theme.fg_tertiary)
+                .child(
+                    "Drag a control onto a strip of the bottom bar to place it. Drag it off the \n                     strip, or back onto the controls, to remove it.",
+                ),
+        )
         .child(palette)
         .child(
             div()

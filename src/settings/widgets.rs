@@ -8,7 +8,7 @@ use crate::{player::icon::icon, theme::Theme};
 pub fn section(theme: &Theme, title: &'static str) -> Div {
     div().flex().flex_col().w_full().child(
         div()
-            .py(px(10.))
+            .py(px(8.))
             .text_size(px(16.))
             .font_weight(FontWeight::MEDIUM)
             .text_color(theme.fg_heading)

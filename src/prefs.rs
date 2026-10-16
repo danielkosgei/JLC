@@ -44,6 +44,9 @@ pub struct Prefs {
     /// The text size.
     #[serde(skip_serializing_if = "is_default")]
     pub typography: Typography,
+    /// Whether a file picks up where it was left off.
+    #[serde(skip_serializing_if = "is_true")]
+    pub resume_playback: bool,
     /// The playback speed a file starts at: 1.0 is normal.
     #[serde(skip_serializing_if = "is_default")]
     pub default_rate: f32,
@@ -76,6 +79,7 @@ impl Default for Prefs {
             sizes: Sizes::default(),
             shapes: Shapes::default(),
             typography: Typography::default(),
+            resume_playback: true,
             default_rate: 1.0,
             start_playing: true,
             short_skip_seconds: SHORT_SKIP_SECONDS,
@@ -83,6 +87,18 @@ impl Default for Prefs {
             font: Font::default(),
         }
     }
+}
+
+/// Whether a file picks up where it was left off. On unless turned off.
+pub fn resume_playback() -> bool {
+    load().is_none_or(|saved| saved.resume_playback)
+}
+
+/// Saves whether a file picks up where it was left off.
+pub fn set_resume_playback(on: bool) {
+    let mut saved = load().unwrap_or_default();
+    saved.resume_playback = on;
+    save(saved);
 }
 
 /// The playback speed a file starts at.

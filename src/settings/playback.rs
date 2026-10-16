@@ -87,7 +87,20 @@ fn startup(
         .child(row_with_info(
             theme,
             "Continue where you left off",
-            dropdown(theme, "Always"),
+            // Shown Always, Never; saved as on and off.
+            segmented(
+                theme,
+                &["Always", "Never"],
+                if crate::prefs::resume_playback() {
+                    0
+                } else {
+                    1
+                },
+                |index, window, _| {
+                    crate::prefs::set_resume_playback(index == 0);
+                    window.refresh();
+                },
+            ),
         ))
         .child(row_with_info(
             theme,

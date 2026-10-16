@@ -359,6 +359,7 @@ pub fn open(cx: &mut App, path: &Path) -> Result<(), String> {
     remember(cx);
     let resume = progress::get(cx, path)
         .filter(|mark| !mark.watched() && mark.time > RESUME_MIN_MS)
+        .filter(|_| crate::prefs::resume_playback())
         .map(|mark| mark.time);
     let Some(engine) = engine_mut(cx) else {
         return Err("playback is unavailable".into());

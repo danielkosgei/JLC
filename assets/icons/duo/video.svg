@@ -1,0 +1,6 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Frame">
+<path id="Subtract" d="M15.2734 4L14.1807 6.79199H9.04102L9.99609 4H15.2734ZM19 4C20.1046 4 21 4.89543 21 6C21 6.2815 20.9409 6.54902 20.8359 6.79199H15.9707L17.0635 4H19ZM8.23438 4L7.2793 6.79199H3.16406C3.05911 6.54902 3 6.2815 3 6C3 4.89543 3.89543 4 5 4H8.23438Z" fill="#D37918"/>
+<path id="Rectangle 16" d="M20 9.25H4C3.86193 9.25 3.75 9.36193 3.75 9.5V17C3.75 18.2426 4.75736 19.25 6 19.25H18C19.2426 19.25 20.25 18.2426 20.25 17V9.5C20.25 9.36193 20.1381 9.25 20 9.25Z" stroke="#8F8F8F" stroke-width="1.5"/>
+</g>
+</svg>

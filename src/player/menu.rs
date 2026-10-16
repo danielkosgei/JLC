@@ -5,6 +5,8 @@
 //! Built from exported PNGs. Icons with no matching file in `assets/icons/vlc`
 //! use a text glyph instead, so their look is approximate.
 
+use std::sync::Arc;
+
 use gpui::{prelude::*, *};
 
 use super::{PlayerView, icon::icon};
@@ -36,6 +38,8 @@ pub struct Opened {
 enum Mark {
     /// An icon from `assets/icons/vlc`.
     Svg(&'static str),
+    /// A two-tone icon from `assets/icons/duo`, drawn in the accent colours.
+    Duo(&'static str),
 }
 
 /// What pressing an item does, beyond closing the menu.
@@ -98,6 +102,11 @@ impl Item {
 
     fn svg(mut self, name: &'static str) -> Self {
         self.mark = Some(Mark::Svg(name));
+        self
+    }
+
+    fn duo(mut self, name: &'static str) -> Self {
+        self.mark = Some(Mark::Duo(name));
         self
     }
 
@@ -248,44 +257,43 @@ impl Kind {
             Kind::Video => vec![
                 [
                     Item::new("Play")
-                        .svg("play")
+                        .duo("play")
                         .shortcut("Space")
                         .acts(Action::TogglePlay),
                     Item::new("Stop")
-                        .svg("stop")
+                        .duo("stop")
                         .shortcut("S")
                         .acts(Action::Stop),
                     Item::new("Previous Item")
-                        .svg("prev")
+                        .duo("prev")
                         .shortcut("P")
                         .acts(Action::Previous),
                     Item::new("Next Item")
-                        .svg("next")
+                        .duo("next")
                         .shortcut("N")
                         .acts(Action::Next),
-                    Item::new("Record").svg("settings-recording").shortcut("R"),
+                    Item::new("Record").duo("record").shortcut("R"),
                     Item::new("Hide UI")
-                        .svg("win-fullscreen")
+                        .duo("hide-ui")
                         .shortcut("Ctrl + \\")
                         .hides_ui(),
                 ]
                 .to_vec(),
                 [
-                    Item::new("Playback").svg("settings-playback").submenu(),
-                    Item::new("Video").svg("settings-video").submenu(),
-                    Item::new("Audio").svg("ctl-audio").submenu(),
-                    Item::new("Subtitle").svg("settings-subtitles").submenu(),
-                    Item::new("More Settings").svg("ctl-settings").submenu(),
+                    Item::new("Playback").duo("playback").submenu(),
+                    Item::new("Video").duo("video").submenu(),
+                    Item::new("Audio").duo("audio").submenu(),
+                    Item::new("Subtitle").duo("subtitles").submenu(),
+                    Item::new("More Settings").duo("settings").submenu(),
                 ]
                 .to_vec(),
                 [
-                    Item::new("Playlist").svg("rail-playlist").submenu(),
-                    Item::new("Open Media").svg("folder").submenu(),
+                    Item::new("Playlist").duo("playlist").submenu(),
+                    Item::new("Open Media").duo("open-media").submenu(),
                 ]
                 .to_vec(),
                 [Item::new(concat!("Quit ", env!("APP_NAME")))
-                    .svg("arrow-right")
-                    .muted()
+                    .duo("quit")
                     .shortcut("Ctrl + Q")
                     .acts(Action::Quit)]
                 .to_vec(),
@@ -537,6 +545,7 @@ fn row(
     if let Some(mark) = item.mark {
         row = row.child(match mark {
             Mark::Svg(name) => icon(name, px(24.), mark_color).into_any_element(),
+            Mark::Duo(name) => duo_icon(theme, name),
         });
     }
 
@@ -568,4 +577,42 @@ fn close_on_click(
 ) {
     this.menu = None;
     cx.notify();
+}
+
+/// A two-tone icon from the design. Its colours are fixed in the file, so they
+/// are swapped for the theme's: the main accent, the dimmer accent, and grey.
+fn duo_icon(theme: &Theme, name: &'static str) -> AnyElement {
+    let source = match name {
+        "play" => include_str!("../../assets/icons/duo/play.svg"),
+        "stop" => include_str!("../../assets/icons/duo/stop.svg"),
+        "prev" => include_str!("../../assets/icons/duo/prev.svg"),
+        "next" => include_str!("../../assets/icons/duo/next.svg"),
+        "record" => include_str!("../../assets/icons/duo/record.svg"),
+        "hide-ui" => include_str!("../../assets/icons/duo/hide-ui.svg"),
+        "playback" => include_str!("../../assets/icons/duo/playback.svg"),
+        "video" => include_str!("../../assets/icons/duo/video.svg"),
+        "audio" => include_str!("../../assets/icons/duo/audio.svg"),
+        "subtitles" => include_str!("../../assets/icons/duo/subtitles.svg"),
+        "settings" => include_str!("../../assets/icons/duo/settings.svg"),
+        "playlist" => include_str!("../../assets/icons/duo/playlist.svg"),
+        "open-media" => include_str!("../../assets/icons/duo/open-media.svg"),
+        _ => include_str!("../../assets/icons/duo/quit.svg"),
+    };
+    // SVG images are drawn with red and blue swapped, so the colours are written
+    // that way round.
+    let hex = |color: Hsla| {
+        let color: Rgba = color.into();
+        format!(
+            "#{:02X}{:02X}{:02X}",
+            (color.b * 255.0).round() as u8,
+            (color.g * 255.0).round() as u8,
+            (color.r * 255.0).round() as u8
+        )
+    };
+    let svg = source
+        .replace("#D37918", &hex(theme.accent))
+        .replace("#AB6314", &hex(theme.accent_dim))
+        .replace("#8F8F8F", &hex(theme.fg_secondary));
+    let image = Arc::new(Image::from_bytes(ImageFormat::Svg, svg.into_bytes()));
+    img(image).size(px(24.)).into_any_element()
 }

@@ -397,8 +397,16 @@ impl Render for PlayerView {
                         )
                         .into_any_element()
                     } else {
-                        video_area(theme, self.bar, frame, notice, &playback.title(), cx)
-                            .into_any_element()
+                        video_area(
+                            theme,
+                            self.bar,
+                            frame,
+                            notice,
+                            &playback.title(),
+                            window.viewport_size().height,
+                            cx,
+                        )
+                        .into_any_element()
                     }),
             )
             .when(!self.browse, |root| {
@@ -465,8 +473,11 @@ fn video_area(
     frame: Option<Arc<RenderImage>>,
     notice: Option<String>,
     title: &str,
+    window_height: Pixels,
     cx: &Context<PlayerView>,
 ) -> impl IntoElement {
+    // The album art takes about three quarters of the height between the bars.
+    let art = ((window_height - px(94.)) * 0.75).max(px(160.));
     let mut area = div()
         .flex_1()
         .min_w_0()
@@ -489,15 +500,10 @@ fn video_area(
 
     if bar == controls::Bar::Music {
         area = area
+            .child(div().size(art).rounded(px(14.)).bg(gpui::rgb(0x000000)))
             .child(
                 div()
-                    .size(px(392.))
-                    .rounded(px(14.))
-                    .bg(gpui::rgb(0x000000)),
-            )
-            .child(
-                div()
-                    .pt(px(48.))
+                    .pt(px(64.))
                     .text_size(px(18.))
                     .text_color(theme.fg_primary)
                     .child(

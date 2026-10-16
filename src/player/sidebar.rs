@@ -69,6 +69,18 @@ pub fn sidebar(
         .child(panel(theme, path, can_go_back, cx))
 }
 
+/// The orange, filled variant of a rail icon, shown for the place that is open.
+fn active_name(name: &'static str) -> &'static str {
+    match name {
+        "rail-home" => "active-home",
+        "rail-media" => "active-videos",
+        "rail-music" => "active-music",
+        "rail-stream" => "active-network",
+        "rail-playlist" => "active-playlist",
+        other => other,
+    }
+}
+
 /// The labelled navigation of the browser: the places of the icon rail with
 /// their names, in a panel beside the content.
 pub fn nav(theme: &Theme, path: &[Place], cx: &Context<PlayerView>) -> impl IntoElement {
@@ -111,7 +123,7 @@ pub fn nav(theme: &Theme, path: &[Place], cx: &Context<PlayerView>) -> impl Into
             })
             .hover(move |style| style.bg(hover))
             .child(icon(
-                name,
+                if active { active_name(name) } else { name },
                 px(24.),
                 if active {
                     theme.accent
@@ -308,6 +320,7 @@ fn rail(theme: &Theme, path: &[Place], cx: &Context<PlayerView>) -> impl IntoEle
         .children(items.into_iter().map(|(name, target)| {
             let active = at_root && target == Some(path[0]);
             let color = if active { accent } else { inactive };
+            let name = if active { active_name(name) } else { name };
             let mut item = div()
                 .id(name)
                 .flex()

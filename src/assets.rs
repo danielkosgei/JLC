@@ -203,10 +203,6 @@ const ICONS: &[(&str, &[u8])] = &[
         include_bytes!("../assets/icons/vlc/settings-info.svg"),
     ),
     (
-        "icons/vlc/settings-interface-active.svg",
-        include_bytes!("../assets/icons/vlc/settings-interface-active.svg"),
-    ),
-    (
         "icons/vlc/settings-interface.svg",
         include_bytes!("../assets/icons/vlc/settings-interface.svg"),
     ),
@@ -223,16 +219,8 @@ const ICONS: &[(&str, &[u8])] = &[
         include_bytes!("../assets/icons/vlc/settings-performance.svg"),
     ),
     (
-        "icons/vlc/settings-playback-active.svg",
-        include_bytes!("../assets/icons/vlc/settings-playback-active.svg"),
-    ),
-    (
         "icons/vlc/settings-playback.svg",
         include_bytes!("../assets/icons/vlc/settings-playback.svg"),
-    ),
-    (
-        "icons/vlc/settings-privacy-active.svg",
-        include_bytes!("../assets/icons/vlc/settings-privacy-active.svg"),
     ),
     (
         "icons/vlc/settings-privacy.svg",
@@ -249,10 +237,6 @@ const ICONS: &[(&str, &[u8])] = &[
     (
         "icons/vlc/settings-subtitles.svg",
         include_bytes!("../assets/icons/vlc/settings-subtitles.svg"),
-    ),
-    (
-        "icons/vlc/settings-video-active.svg",
-        include_bytes!("../assets/icons/vlc/settings-video-active.svg"),
     ),
     (
         "icons/vlc/settings-video.svg",
@@ -413,6 +397,78 @@ const ICONS: &[(&str, &[u8])] = &[
     (
         "icons/vlc/lists.svg",
         include_bytes!("../assets/icons/vlc/lists.svg"),
+    ),
+    (
+        "icons/vlc/active-audio.svg",
+        include_bytes!("../assets/icons/vlc/active-audio.svg"),
+    ),
+    (
+        "icons/vlc/active-subtitles.svg",
+        include_bytes!("../assets/icons/vlc/active-subtitles.svg"),
+    ),
+    (
+        "icons/vlc/active-controls.svg",
+        include_bytes!("../assets/icons/vlc/active-controls.svg"),
+    ),
+    (
+        "icons/vlc/active-library.svg",
+        include_bytes!("../assets/icons/vlc/active-library.svg"),
+    ),
+    (
+        "icons/vlc/active-network.svg",
+        include_bytes!("../assets/icons/vlc/active-network.svg"),
+    ),
+    (
+        "icons/vlc/active-general.svg",
+        include_bytes!("../assets/icons/vlc/active-general.svg"),
+    ),
+    (
+        "icons/vlc/active-recording.svg",
+        include_bytes!("../assets/icons/vlc/active-recording.svg"),
+    ),
+    (
+        "icons/vlc/active-extensions.svg",
+        include_bytes!("../assets/icons/vlc/active-extensions.svg"),
+    ),
+    (
+        "icons/vlc/active-home.svg",
+        include_bytes!("../assets/icons/vlc/active-home.svg"),
+    ),
+    (
+        "icons/vlc/active-videos.svg",
+        include_bytes!("../assets/icons/vlc/active-videos.svg"),
+    ),
+    (
+        "icons/vlc/active-music.svg",
+        include_bytes!("../assets/icons/vlc/active-music.svg"),
+    ),
+    (
+        "icons/vlc/active-playlist.svg",
+        include_bytes!("../assets/icons/vlc/active-playlist.svg"),
+    ),
+    (
+        "icons/vlc/active-queue.svg",
+        include_bytes!("../assets/icons/vlc/active-queue.svg"),
+    ),
+    (
+        "icons/vlc/active-gear.svg",
+        include_bytes!("../assets/icons/vlc/active-gear.svg"),
+    ),
+    (
+        "icons/vlc/active-interface.svg",
+        include_bytes!("../assets/icons/vlc/active-interface.svg"),
+    ),
+    (
+        "icons/vlc/active-privacy.svg",
+        include_bytes!("../assets/icons/vlc/active-privacy.svg"),
+    ),
+    (
+        "icons/vlc/active-playback.svg",
+        include_bytes!("../assets/icons/vlc/active-playback.svg"),
+    ),
+    (
+        "icons/vlc/active-video.svg",
+        include_bytes!("../assets/icons/vlc/active-video.svg"),
     ),
 ];
 

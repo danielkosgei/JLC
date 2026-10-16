@@ -759,11 +759,17 @@ fn panel_button(
     cx: &Context<PlayerView>,
 ) -> impl IntoElement {
     let color = if open { theme.accent } else { theme.fg_primary };
+    let shown = match (open, name) {
+        (true, "ctl-audio") => "active-audio",
+        (true, "ctl-subtitles") => "active-subtitles",
+        (true, "ctl-queue") => "active-queue",
+        _ => name,
+    };
 
     div()
         .id(name)
         .cursor_pointer()
-        .child(icon(name, px(24.), color))
+        .child(icon(shown, px(24.), color))
         .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
             this.panel = panels::toggle(this.panel, target);
             cx.notify();

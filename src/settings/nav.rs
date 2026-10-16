@@ -123,22 +123,21 @@ fn category_item(
 
 /// The orange variant of a category icon, shown when it is selected.
 fn active_icon(category: Category) -> Option<&'static str> {
-    match category {
-        Category::Interface => Some("settings-interface-active"),
-        Category::Privacy => Some("settings-privacy-active"),
-        Category::Playback => Some("settings-playback-active"),
-        Category::Video => Some("settings-video-active"),
-        // The Audio icon is the same shape in both states; only its colour changes.
-        Category::Audio => Some("settings-audio"),
-        Category::Controls => Some("settings-controls"),
-        Category::Subtitles => Some("settings-subtitles"),
-        Category::Library => Some("settings-library"),
-        Category::Network => Some("settings-network"),
-        Category::Performance => Some("settings-performance"),
-        Category::Recording => Some("settings-recording"),
-        Category::Extensions => Some("settings-extensions"),
-        _ => None,
-    }
+    Some(match category {
+        Category::General => "active-general",
+        Category::Interface => "active-interface",
+        Category::Privacy => "active-privacy",
+        Category::Controls => "active-controls",
+        Category::Playback => "active-playback",
+        Category::Video => "active-video",
+        Category::Audio => "active-audio",
+        Category::Subtitles => "active-subtitles",
+        Category::Library => "active-library",
+        Category::Network => "active-network",
+        Category::Performance => "active-general",
+        Category::Recording => "active-recording",
+        Category::Extensions => "active-extensions",
+    })
 }
 
 fn category_info(category: Category) -> (&'static str, &'static str) {

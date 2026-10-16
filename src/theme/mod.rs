@@ -24,7 +24,6 @@ pub struct Theme {
     pub video_background: Hsla,
     pub seek_track: Hsla,
     pub seek_played: Hsla,
-    pub volume_fill: Hsla,
     pub hover: Hsla,
     pub accent: Hsla,
     pub accent_dim: Hsla,
@@ -71,7 +70,6 @@ impl Theme {
                 seek_track: hex(0xd4d4d4),
                 // A pale tint of the accent for the played part of the bar.
                 seek_played: Hsla { l: 0.85, ..accent },
-                volume_fill: hex(0x7a9a2a),
                 hover: hex(0xd6d6d6),
                 accent,
                 accent_dim,
@@ -109,7 +107,6 @@ impl Theme {
                 seek_played: Hsla { l: 0.12, ..accent },
                 // The design uses a green-to-yellow gradient here; a flat colour
                 // until the gradient stops are read from Figma.
-                volume_fill: hex(0x9bb84a),
                 // Not in the design's variables. Picked to sit between the
                 // sidebar and rail backgrounds.
                 hover: hex(0x252525),

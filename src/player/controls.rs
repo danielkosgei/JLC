@@ -512,7 +512,7 @@ fn volume_and_extras(
         .gap(px(8.))
         .flex_none()
         .child(mute_button(theme, state.muted, cx))
-        .child(volume_slider(theme, state.volume, state.muted, track, cx))
+        .child(volume_slider(state.volume, state.muted, track, cx))
         .child(extras)
 }
 
@@ -556,57 +556,122 @@ fn mute_button(theme: &Theme, muted: bool, cx: &Context<PlayerView>) -> impl Int
         )
 }
 
-/// The volume colour at a position along the bar: the theme's green at the low
-/// end, moving to red at the top.
-fn heat(start: Hsla, position: f32) -> Hsla {
-    let end = rgb(0xd5402d);
-    let from: Rgba = start.into();
+/// How far along the wedge each volume reaches, from the design's states:
+/// 10% fills 8% of the width, 100% fills 73%, and 200% fills it all.
+const VOLUME_CURVE: [(f32, f32); 5] = [
+    (0.0, 0.0),
+    (10.0, 0.08),
+    (50.0, 0.38),
+    (100.0, 0.73),
+    (200.0, 1.0),
+];
+
+/// The fraction of the wedge a volume percentage fills.
+fn volume_to_fraction(percent: f32) -> f32 {
+    for pair in VOLUME_CURVE.windows(2) {
+        let ((v0, f0), (v1, f1)) = (pair[0], pair[1]);
+        if percent <= v1 {
+            return f0 + (f1 - f0) * ((percent - v0) / (v1 - v0)).clamp(0.0, 1.0);
+        }
+    }
+    1.0
+}
+
+/// The volume percentage a position along the wedge stands for.
+pub fn fraction_to_volume(fraction: f32) -> f32 {
+    for pair in VOLUME_CURVE.windows(2) {
+        let ((v0, f0), (v1, f1)) = (pair[0], pair[1]);
+        if fraction <= f1 {
+            return v0 + (v1 - v0) * ((fraction - f0) / (f1 - f0)).clamp(0.0, 1.0);
+        }
+    }
+    200.0
+}
+
+/// The fill's colour at a position along the wedge: green through yellow and
+/// orange to red, darkened by the design's 20% black overlay.
+fn heat(position: f32) -> Hsla {
+    const STOPS: [(f32, u32); 4] = [
+        (0.0, 0x95d318),
+        (0.5788, 0xb2a918),
+        (0.7924, 0xd37918),
+        (1.0, 0xff3737),
+    ];
     let t = position.clamp(0.0, 1.0);
+    let mut color = rgb(STOPS[3].1);
+    for pair in STOPS.windows(2) {
+        let ((p0, c0), (p1, c1)) = (pair[0], pair[1]);
+        if t <= p1 {
+            let (c0, c1) = (rgb(c0), rgb(c1));
+            let k = (t - p0) / (p1 - p0);
+            color = Rgba {
+                r: c0.r + (c1.r - c0.r) * k,
+                g: c0.g + (c1.g - c0.g) * k,
+                b: c0.b + (c1.b - c0.b) * k,
+                a: 1.0,
+            };
+            break;
+        }
+    }
     Rgba {
-        r: from.r + (end.r - from.r) * t,
-        g: from.g + (end.g - from.g) * t,
-        b: from.b + (end.b - from.b) * t,
+        r: color.r * 0.8,
+        g: color.g * 0.8,
+        b: color.b * 0.8,
         a: 1.0,
     }
     .into()
 }
 
-/// The volume bar: a wedge of bars that grow from left to right. Pressing or
-/// dragging on it sets the volume from the pointer's position along the bar.
+/// The volume bar: a wedge centred on the bar's middle line, thin and rounded
+/// at the left and tallest at the right, filled from the left with a green to
+/// red gradient. Pressing or dragging on it sets the volume from the pointer's
+/// position along the bar.
 fn volume_slider(
-    theme: &Theme,
     volume: f32,
     muted: bool,
     track: &TrackBounds,
     cx: &Context<PlayerView>,
 ) -> impl IntoElement {
-    // Narrow bars in a taper, so the wedge reads as one shape, as in the design.
-    const BARS: usize = 40;
-    const SHORTEST: f32 = 6.0;
-    const TALLEST: f32 = 26.0;
+    // Sized from the design: 88 by 28, 10.7 tall at the left and 27.4 at the right.
+    const WIDTH: usize = 88;
+    const HEIGHT: f32 = 28.0;
+    const LEFT: f32 = 10.7;
+    const RIGHT: f32 = 27.4;
+    const ROUNDING: f32 = 4.0;
 
-    let fill = if muted { 0.0 } else { volume };
+    let filled = if muted {
+        0.0
+    } else {
+        volume_to_fraction(volume)
+    };
+    let base = rgb(0x090909);
     let measured = Rc::clone(track);
     let pressed = Rc::clone(track);
     let dragged = Rc::clone(track);
 
-    let mut wedge = div().flex().items_end().size_full();
+    let mut wedge = div().flex().items_center().size_full();
 
-    for index in 0..BARS {
-        let height = SHORTEST + (TALLEST - SHORTEST) * index as f32 / (BARS - 1) as f32;
-        let position = (index as f32 + 0.5) / BARS as f32;
-        let color = if position <= fill {
-            heat(theme.volume_fill, position)
+    for column in 0..WIDTH {
+        let position = (column as f32 + 0.5) / WIDTH as f32;
+        let mut height = LEFT + (RIGHT - LEFT) * position;
+        // Round the two ends.
+        let from_end = (column as f32 + 0.5).min(WIDTH as f32 - column as f32 - 0.5);
+        if from_end < ROUNDING {
+            let across = ROUNDING - from_end;
+            height -= 2.0 * (ROUNDING - (ROUNDING * ROUNDING - across * across).sqrt());
+        }
+        let color: Hsla = if position <= filled {
+            heat(position)
         } else {
-            theme.seek_track
+            base.into()
         };
-        wedge = wedge.child(div().flex_1().h(px(height)).bg(color));
+        wedge = wedge.child(div().w(px(1.)).h(px(height)).bg(color));
     }
 
     div()
         .relative()
-        .w(px(88.))
-        .h(px(TALLEST))
+        .w(px(WIDTH as f32))
+        .h(px(HEIGHT))
         .cursor_pointer()
         // Records the bar's bounds each frame, so the handlers know where it is.
         .child(

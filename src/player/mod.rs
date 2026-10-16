@@ -69,7 +69,7 @@ impl PlayerView {
     /// Sets the volume from a pointer position along the volume bar.
     fn set_volume_from(&mut self, x: Pixels, bounds: Bounds<Pixels>, cx: &mut Context<Self>) {
         let fraction = ((x - bounds.left()) / bounds.size.width).clamp(0.0, 1.0);
-        engine::set_volume(cx, (fraction * 100.0).round() as i32);
+        engine::set_volume(cx, controls::fraction_to_volume(fraction).round() as i32);
     }
 
     /// Sets the position from a pointer position along the seek bar.
@@ -374,7 +374,7 @@ impl Render for PlayerView {
                     controls::BarState {
                         bar: self.bar,
                         playing: playback.playing(),
-                        volume: playback.volume as f32 / 100.0,
+                        volume: playback.volume as f32,
                         muted: playback.muted,
                         timeline: self.subtitle_timeline,
                         panel: self.panel,

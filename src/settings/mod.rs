@@ -39,7 +39,6 @@ use subtitles::SubtitleSettings;
 use video::VideoSettings;
 
 const WINDOW_SIZE: Size<Pixels> = size(px(1048.), px(865.));
-const HEADER_HEIGHT: Pixels = px(50.);
 
 /// Opens the settings window. Each call opens a new window.
 pub fn open_window(cx: &mut App) {
@@ -176,7 +175,7 @@ fn header(theme: &Theme, title: &'static str) -> impl IntoElement {
         .items_center()
         .justify_between()
         .w_full()
-        .h(HEADER_HEIGHT)
+        .h(px(theme.sizes.settings_header_height))
         .pl(px(8.))
         .pr(px(14.))
         .bg(theme.settings_header)

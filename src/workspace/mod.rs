@@ -65,6 +65,9 @@ fn window_decorations() -> WindowDecorations {
 impl Render for Workspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
+        // Text sizes are in rems, and `text_sm` is 0.875 rem, so this makes the small
+        // text the configured font size.
+        window.set_rem_size(px(theme.typography.font_size / 0.875));
 
         let content = div()
             .relative()
@@ -73,6 +76,9 @@ impl Render for Workspace {
             .size_full()
             .bg(theme.background)
             .text_color(theme.fg_primary)
+            .when(!theme.font.family.is_empty(), |content| {
+                content.font_family(theme.font.family.clone())
+            })
             // Windows drags the window from this strip over the title bar, as in the
             // template. It is painted first, so the player's controls sit above it and
             // block it: they click, and everything else in the bar drags.
@@ -83,7 +89,7 @@ impl Render for Workspace {
                         .top_0()
                         .left_0()
                         .right_0()
-                        .h(crate::player::TITLE_BAR_HEIGHT)
+                        .h(px(theme.sizes.title_bar_height))
                         .window_control_area(WindowControlArea::Drag),
                 )
             })

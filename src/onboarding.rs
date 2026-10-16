@@ -176,6 +176,7 @@ fn next_button(theme: &Theme, last: bool, cx: &Context<OnboardingView>) -> impl 
                     music_folder: Prefs::default().music_folder,
                     player_layout: Default::default(),
                     resize_to_video: true,
+                    ..Prefs::default()
                 });
                 media::set_folder(cx, this.media_folder.clone());
                 // Open the main window before closing this one, so the app

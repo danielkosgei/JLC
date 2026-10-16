@@ -12,9 +12,6 @@ use super::{
 };
 use crate::theme::Theme;
 
-/// The native caption height on Windows, which the title bar matches.
-pub const HEIGHT: Pixels = px(32.);
-
 static APP_LOGO: LazyLock<Arc<Image>> = LazyLock::new(|| {
     Arc::new(Image::from_bytes(
         ImageFormat::Png,
@@ -81,7 +78,7 @@ pub fn top_bar(theme: &Theme, bar: &Bar, cx: &Context<PlayerView>) -> impl IntoE
         .items_center()
         .justify_between()
         .w_full()
-        .h(HEIGHT)
+        .h(px(theme.sizes.title_bar_height))
         .pl(px(6.))
         .bg(theme.top_bar_background)
         .child(left_group(theme, bar, cx))

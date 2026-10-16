@@ -12,9 +12,6 @@ mod panels;
 mod sidebar;
 mod top_bar;
 
-/// The height of the title bar, which the window's drag region covers.
-pub const TITLE_BAR_HEIGHT: Pixels = top_bar::HEIGHT;
-
 use gpui::{prelude::*, *};
 
 use std::{cell::Cell, rc::Rc, sync::Arc};
@@ -389,9 +386,9 @@ impl Render for PlayerView {
             .unwrap_or_else(|| layout::current(cx));
         // The bar is two rows tall once the user has put controls on it.
         let bar_height = if bar_layout.customized() {
-            controls::TWO_ROWS
+            px(theme.sizes.seek_row_height + theme.sizes.controls_row_height)
         } else {
-            controls::HEIGHT
+            px(theme.sizes.controls_height)
         };
 
         // A video that has just started sets the size of the window.

@@ -28,6 +28,7 @@ fn main() {
         .with_assets(assets::Assets)
         .run(|cx: &mut App| {
             theme::init(cx);
+            theme::watch(cx);
             media::init(cx);
             media::init_music(cx);
             progress::init(cx);

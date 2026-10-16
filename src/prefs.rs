@@ -6,7 +6,10 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-use crate::media;
+use crate::{
+    media,
+    theme::config::{Accents, Colors, Font, Shapes, Sizes, Typography, is_default},
+};
 
 /// The saved settings.
 #[derive(Clone, Serialize, Deserialize)]
@@ -26,6 +29,24 @@ pub struct Prefs {
     pub player_layout: crate::player::layout::Layout,
     /// Whether the window takes the size of the video when one starts.
     pub resize_to_video: bool,
+    /// Colour overrides. Only the colours set here differ from the built-in ones.
+    #[serde(skip_serializing_if = "is_default")]
+    pub colors: Colors,
+    /// The accent swatches.
+    #[serde(skip_serializing_if = "is_default")]
+    pub accents: Accents,
+    /// The sizes of the bars, panels and windows.
+    #[serde(skip_serializing_if = "is_default")]
+    pub sizes: Sizes,
+    /// The corner radii of the surfaces.
+    #[serde(skip_serializing_if = "is_default")]
+    pub shapes: Shapes,
+    /// The text size.
+    #[serde(skip_serializing_if = "is_default")]
+    pub typography: Typography,
+    /// The font for all text.
+    #[serde(skip_serializing_if = "is_default")]
+    pub font: Font,
 }
 
 impl Default for Prefs {
@@ -38,6 +59,12 @@ impl Default for Prefs {
             snapshot_folder: default_snapshot_folder(),
             player_layout: Default::default(),
             resize_to_video: true,
+            colors: Colors::default(),
+            accents: Accents::default(),
+            sizes: Sizes::default(),
+            shapes: Shapes::default(),
+            typography: Typography::default(),
+            font: Font::default(),
         }
     }
 }
@@ -58,7 +85,7 @@ pub fn app_dir() -> Option<PathBuf> {
 }
 
 /// The file the settings are saved in.
-fn path() -> Option<PathBuf> {
+pub fn path() -> Option<PathBuf> {
     Some(app_dir()?.join("settings.toml"))
 }
 

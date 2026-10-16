@@ -101,7 +101,7 @@ pub struct Snapshot {
     pub length: i64,
     /// From 0.0 to 1.0 through the file.
     pub position: f32,
-    /// From 0 to 100.
+    /// From 0 to 200, where above 100 boosts the sound.
     pub volume: i32,
     pub muted: bool,
     /// Why the current file could not be played, if it could not.

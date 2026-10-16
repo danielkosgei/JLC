@@ -365,7 +365,8 @@ impl Render for PlayerView {
                         )
                         .into_any_element()
                     } else {
-                        video_area(theme, self.bar, frame, notice, cx).into_any_element()
+                        video_area(theme, self.bar, frame, notice, &playback.title(), cx)
+                            .into_any_element()
                     }),
             )
             .when(!self.browse, |root| {
@@ -425,6 +426,7 @@ fn video_area(
     bar: controls::Bar,
     frame: Option<Arc<RenderImage>>,
     notice: Option<String>,
+    title: &str,
     cx: &Context<PlayerView>,
 ) -> impl IntoElement {
     let mut area = div()
@@ -449,13 +451,23 @@ fn video_area(
 
     if bar == controls::Bar::Music {
         area = area
-            .child(div().size(px(360.)).rounded(px(8.)).bg(gpui::rgb(0x000000)))
             .child(
                 div()
-                    .pt(px(24.))
+                    .size(px(392.))
+                    .rounded(px(14.))
+                    .bg(gpui::rgb(0x000000)),
+            )
+            .child(
+                div()
+                    .pt(px(48.))
                     .text_size(px(18.))
                     .text_color(theme.fg_primary)
-                    .child("untangle - juxtopposed"),
+                    .child(
+                        std::path::Path::new(title)
+                            .file_stem()
+                            .map(|stem| stem.to_string_lossy().into_owned())
+                            .unwrap_or_else(|| title.to_string()),
+                    ),
             );
     } else if let Some(frame) = frame {
         area = area.child(img(frame).size_full().object_fit(ObjectFit::Contain));

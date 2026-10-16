@@ -137,3 +137,10 @@ track handling, filters and file formats. Items that need the engine are marked
 
 - [x] **Onboarding shortcut list.** Checked against the bindings: every shortcut on the list works, except Shift+R, which waits for recording.
 - [x] **Empty and error states (partly).** A file that cannot be opened or played, and an engine that cannot start, say so in the video area. An empty browser list says "Nothing here yet." Not yet checked on screen. Unreadable folders and an empty library setup are not handled separately.
+
+## Customize Player
+
+- [x] **Customize Player dialog.** Opens from the App menu. Drag controls from the palette onto the left or right strip of the bottom bar, drag them off or onto the palette to remove them, and Save. Spacers and dividers can repeat. Controls whose feature is not built yet are greyed out. Saved in settings.toml.
+- [x] **Bottom bar strips.** Each placed control runs its action: skip 10s and 15s, stop, snapshot, right sidebar, go home, playlists, VLC settings, quit.
+- [ ] **Top bar strips.** The design also places controls in the top bar. Not built yet.
+- [ ] **Greyed-out controls.** Playback speed, repeat, shuffle, record, picture in picture, HDR, zoom, thumbnail, file and artist names, properties, replay, chapters, favorite and bookmarks each need their feature first.

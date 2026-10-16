@@ -4,6 +4,7 @@ mod browser;
 mod controls;
 pub(crate) mod effects;
 pub mod icon;
+pub mod layout;
 mod menu;
 mod panels;
 mod sidebar;
@@ -184,6 +185,38 @@ impl PlayerView {
             seek_track: Rc::new(Cell::new(None)),
             focus: cx.focus_handle(),
         }
+    }
+
+    /// Runs a control placed in the bottom bar.
+    fn run_control(&mut self, control: layout::Control, cx: &mut Context<Self>) {
+        use layout::Control;
+        match control {
+            Control::Spacer | Control::Divider => {}
+            Control::Backward10 => engine::seek_by(cx, -10_000),
+            Control::Forward10 => engine::seek_by(cx, 10_000),
+            Control::Backward15 => engine::seek_by(cx, -engine::SKIP_SEEK),
+            Control::Forward15 => engine::seek_by(cx, engine::SKIP_SEEK),
+            Control::Stop => engine::stop(cx),
+            Control::Snapshot => {
+                if let Err(reason) = engine::take_snapshot(cx) {
+                    eprintln!("snapshot failed: {reason}");
+                }
+            }
+            Control::Sidebar => self.sidebar_open = !self.sidebar_open,
+            Control::Home => self.open_place(Place::Home),
+            Control::Playlists => self.open_place(Place::Playlists),
+            Control::Settings => crate::settings::open_window(cx),
+            Control::Quit => cx.quit(),
+        }
+        cx.notify();
+    }
+
+    /// Shows a place in the sidebar and the browser, leaving any open folder.
+    fn open_place(&mut self, place: Place) {
+        self.sidebar = vec![place];
+        self.folder_listings.clear();
+        self.open_playlist = None;
+        self.browse = true;
     }
 
     /// The keyboard shortcuts from the onboarding page, plus mute.

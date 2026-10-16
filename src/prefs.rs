@@ -22,6 +22,8 @@ pub struct Prefs {
     pub music_folder: PathBuf,
     /// Where snapshots are saved.
     pub snapshot_folder: PathBuf,
+    /// The controls in the bottom bar.
+    pub player_layout: crate::player::layout::Layout,
 }
 
 impl Default for Prefs {
@@ -32,6 +34,7 @@ impl Default for Prefs {
             media_folder: media::default_folder(),
             music_folder: media::default_music_folder(),
             snapshot_folder: default_snapshot_folder(),
+            player_layout: Default::default(),
         }
     }
 }
@@ -82,6 +85,13 @@ pub fn snapshot_folder() -> PathBuf {
 pub fn set_snapshot_folder(folder: PathBuf) {
     let mut saved = load().unwrap_or_default();
     saved.snapshot_folder = folder;
+    save(saved);
+}
+
+/// Saves the bottom bar layout.
+pub fn set_player_layout(layout: crate::player::layout::Layout) {
+    let mut saved = load().unwrap_or_default();
+    saved.player_layout = layout;
     save(saved);
 }
 

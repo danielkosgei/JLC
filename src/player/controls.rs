@@ -9,6 +9,7 @@ use gpui::{prelude::*, *};
 use super::{
     PlayerView,
     icon::icon,
+    layout::{self, Control},
     panels::{self, Panel, Queue, Settings, Track},
 };
 use crate::{engine, theme::Theme};
@@ -80,6 +81,7 @@ pub fn controls(
     seek: &TrackBounds,
     cx: &Context<PlayerView>,
 ) -> impl IntoElement {
+    let layout = layout::current(cx);
     div()
         .flex()
         .flex_none()
@@ -90,9 +92,42 @@ pub fn controls(
         .px(px(20.))
         .py(px(11.))
         .bg(theme.controls_background)
+        .child(strip(theme, &layout.left, cx))
         .child(transport(theme, state.bar, state.playing, cx))
         .child(seek_bar(theme, state, seek, cx))
         .child(volume_and_extras(theme, state, track, cx))
+        .child(strip(theme, &layout.right, cx))
+}
+
+/// A strip of controls the user placed in the bottom bar.
+fn strip(theme: &Theme, controls: &[Control], cx: &Context<PlayerView>) -> impl IntoElement {
+    let mut row = div().flex().items_center().gap(px(8.)).flex_none();
+    for (index, control) in controls.iter().enumerate() {
+        row = row.child(strip_item(theme, *control, index, cx));
+    }
+    row
+}
+
+/// One control in a strip. Spacers are empty space, dividers are a rule, and
+/// the rest run their action when pressed.
+fn strip_item(
+    theme: &Theme,
+    control: Control,
+    index: usize,
+    cx: &Context<PlayerView>,
+) -> AnyElement {
+    match control {
+        Control::Spacer => div().w(px(16.)).into_any_element(),
+        Control::Divider => icon("divider", px(24.), theme.border).into_any_element(),
+        _ => div()
+            .id(("bar-control", index))
+            .cursor_pointer()
+            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                this.run_control(control, cx);
+            }))
+            .child(icon(layout::icon_of(control), px(24.), theme.fg_primary))
+            .into_any_element(),
+    }
 }
 
 fn transport(theme: &Theme, bar: Bar, playing: bool, cx: &Context<PlayerView>) -> impl IntoElement {

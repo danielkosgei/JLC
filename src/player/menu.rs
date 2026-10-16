@@ -321,7 +321,9 @@ impl Kind {
                     Item::new("Keyboard Shortcuts")
                         .svg("settings-controls")
                         .opens(Dialog::Keyboard),
-                    Item::new("Customize Player").svg("paint"),
+                    Item::new("Customize Player")
+                        .svg("paint")
+                        .opens(Dialog::Customize),
                     Item::new("Settings")
                         .svg("ctl-settings")
                         .shortcut("Ctrl + P")

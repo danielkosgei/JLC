@@ -32,6 +32,7 @@ fn main() {
             media::init_music(cx);
             progress::init(cx);
             streams::init(cx);
+            player::layout::init(cx);
             playlists::init(cx);
             if let Err(reason) = engine::init(cx) {
                 eprintln!("{APP_NAME}: playback is unavailable: {reason}");

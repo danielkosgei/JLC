@@ -26,6 +26,10 @@ pub struct Theme {
     pub seek_played: Hsla,
     pub hover: Hsla,
     pub accent: Hsla,
+    /// Whether this is the light theme.
+    pub light: bool,
+    /// The unfilled part of the volume bar.
+    pub volume_track: Hsla,
     pub accent_dim: Hsla,
     pub accent_text: Hsla,
     pub accent_swatches: [Hsla; 9],
@@ -76,6 +80,8 @@ impl Theme {
                 },
                 hover: hex(0xd6d6d6),
                 accent,
+                light: true,
+                volume_track: hex(0x888888),
                 accent_dim,
                 accent_text: hex(0xffffff),
                 accent_swatches: swatches(),
@@ -115,6 +121,8 @@ impl Theme {
                 // sidebar and rail backgrounds.
                 hover: hex(0x252525),
                 accent,
+                light: false,
+                volume_track: hex(0x090909),
                 accent_dim,
                 accent_text: hex(0x161616),
                 accent_swatches: swatches(),

@@ -746,7 +746,7 @@ fn volume_and_extras(
         .gap(px(8.))
         .flex_none()
         .child(mute_button(theme, state.muted, cx))
-        .child(volume_slider(state.volume, state.muted, track, cx))
+        .child(volume_slider(theme, state.volume, state.muted, track, cx))
         .child(extras)
 }
 
@@ -830,16 +830,24 @@ pub fn fraction_to_volume(fraction: f32) -> f32 {
 
 /// The colours of the fill along the wedge, as positions from 0 to 1, with the
 /// design's 20% black overlay on them.
-fn heat_stops() -> [(f32, Hsla); 4] {
+fn heat_stops(light: bool) -> [(f32, Hsla); 4] {
+    // Dark: 20% black over the colours. Light: 20% white.
+    let overlay = |channel: f32| {
+        if light {
+            channel * 0.8 + 0.2
+        } else {
+            channel * 0.8
+        }
+    };
     let stop = |position: f32, hex: u32| {
         let color = rgb(hex);
-        let darkened = Rgba {
-            r: color.r * 0.8,
-            g: color.g * 0.8,
-            b: color.b * 0.8,
+        let shaded = Rgba {
+            r: overlay(color.r),
+            g: overlay(color.g),
+            b: overlay(color.b),
             a: 1.0,
         };
-        (position, Hsla::from(darkened))
+        (position, Hsla::from(shaded))
     };
     [
         stop(0.0, 0x95d318),
@@ -886,6 +894,7 @@ fn wedge_path(origin: Point<Pixels>, width: f32, height: f32) -> Option<Path<Pix
 /// green to red gradient. Pressing or dragging on it sets the volume from the
 /// pointer's position along the bar.
 fn volume_slider(
+    theme: &Theme,
     volume: f32,
     muted: bool,
     track: &TrackBounds,
@@ -900,6 +909,7 @@ fn volume_slider(
     } else {
         volume_to_fraction(volume)
     };
+    let (light, unfilled) = (theme.light, theme.volume_track);
     let measured = Rc::clone(track);
     let pressed = Rc::clone(track);
     let dragged = Rc::clone(track);
@@ -918,12 +928,12 @@ fn volume_slider(
                     let Some(base) = wedge_path(bounds.origin, WIDTH, HEIGHT) else {
                         return;
                     };
-                    window.paint_path(base, rgb(0x090909));
+                    window.paint_path(base, unfilled);
 
                     // The fill is the same wedge in a gradient, cut off where the
                     // volume ends. gradients have two colours each, so it is drawn
                     // in a piece for each stretch of the design's gradient.
-                    let stops = heat_stops();
+                    let stops = heat_stops(light);
                     for pair in stops.windows(2) {
                         let (from, to) = (pair[0], pair[1]);
                         let end = from.0.max(to.0.min(filled));

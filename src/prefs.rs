@@ -44,6 +44,9 @@ pub struct Prefs {
     /// The text size.
     #[serde(skip_serializing_if = "is_default")]
     pub typography: Typography,
+    /// Whether the file lists show hidden files and folders.
+    #[serde(skip_serializing_if = "is_default")]
+    pub show_hidden: bool,
     /// The font for all text.
     #[serde(skip_serializing_if = "is_default")]
     pub font: Font,
@@ -64,6 +67,7 @@ impl Default for Prefs {
             sizes: Sizes::default(),
             shapes: Shapes::default(),
             typography: Typography::default(),
+            show_hidden: false,
             font: Font::default(),
         }
     }
@@ -136,6 +140,13 @@ pub fn set_theme(choice: usize) {
 pub fn set_accent(index: usize) {
     let mut saved = load().unwrap_or_default();
     saved.accent = index;
+    save(saved);
+}
+
+/// Saves whether the file lists show hidden files and folders.
+pub fn set_show_hidden(show: bool) {
+    let mut saved = load().unwrap_or_default();
+    saved.show_hidden = show;
     save(saved);
 }
 

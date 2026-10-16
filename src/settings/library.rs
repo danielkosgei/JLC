@@ -7,12 +7,11 @@
 use gpui::{prelude::*, *};
 
 use super::{SettingsWindow, general::advanced_options, widgets::*};
-use crate::theme::Theme;
+use crate::{prefs, theme::Theme};
 
 /// The switches on this page that can be changed.
 pub struct LibrarySettings {
     pub one_window: bool,
-    pub show_hidden: bool,
     pub media_library: bool,
 }
 
@@ -20,7 +19,6 @@ impl Default for LibrarySettings {
     fn default() -> Self {
         Self {
             one_window: false,
-            show_hidden: false,
             media_library: true,
         }
     }
@@ -79,9 +77,10 @@ fn opening_files(
             toggle(
                 theme,
                 "toggle-show-hidden",
-                settings.show_hidden,
-                cx.listener(|this, _, _, cx| {
-                    this.library.show_hidden = !this.library.show_hidden;
+                prefs::load().unwrap_or_default().show_hidden,
+                cx.listener(|_, _, _, cx| {
+                    let show = !prefs::load().unwrap_or_default().show_hidden;
+                    prefs::set_show_hidden(show);
                     cx.notify();
                 }),
             ),

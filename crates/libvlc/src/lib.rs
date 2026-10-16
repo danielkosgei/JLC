@@ -446,6 +446,16 @@ impl Player {
         }
     }
 
+    /// Sets the playback speed: 1.0 is normal, 2.0 is double.
+    pub fn set_rate(&self, rate: f32) {
+        // SAFETY: the player pointer is alive. The result is 0 when the rate is set,
+        // and it may still not apply for some protocols, so it is not checked.
+        unsafe {
+            self.lib()
+                .libvlc_media_player_set_rate(self.ptr.as_ptr(), rate)
+        };
+    }
+
     pub fn set_paused(&self, paused: bool) {
         // SAFETY: the player pointer is alive.
         unsafe {

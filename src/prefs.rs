@@ -44,6 +44,9 @@ pub struct Prefs {
     /// The text size.
     #[serde(skip_serializing_if = "is_default")]
     pub typography: Typography,
+    /// The playback speed a file starts at: 1.0 is normal.
+    #[serde(skip_serializing_if = "is_default")]
+    pub default_rate: f32,
     /// Whether a file starts playing as soon as it opens.
     #[serde(skip_serializing_if = "is_true")]
     pub start_playing: bool,
@@ -73,12 +76,25 @@ impl Default for Prefs {
             sizes: Sizes::default(),
             shapes: Shapes::default(),
             typography: Typography::default(),
+            default_rate: 1.0,
             start_playing: true,
             short_skip_seconds: SHORT_SKIP_SECONDS,
             show_hidden: false,
             font: Font::default(),
         }
     }
+}
+
+/// The playback speed a file starts at.
+pub fn default_rate() -> f32 {
+    load().map_or(1.0, |saved| saved.default_rate)
+}
+
+/// Saves the playback speed a file starts at.
+pub fn set_default_rate(rate: f32) {
+    let mut saved = load().unwrap_or_default();
+    saved.default_rate = rate;
+    save(saved);
 }
 
 /// Whether a file starts playing when it opens. On unless turned off.

@@ -1,6 +1,7 @@
 //! The main player screen, from the `Player` frame in the VLC Redesign file.
 
 mod browser;
+mod caption;
 mod controls;
 mod customize;
 pub(crate) mod effects;

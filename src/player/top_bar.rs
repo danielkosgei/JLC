@@ -3,7 +3,7 @@ use std::sync::{Arc, LazyLock};
 use gpui::{prelude::*, *};
 
 use super::{
-    PlayerView,
+    PlayerView, caption,
     controls::Names,
     customize::DragPreview,
     icon::icon,
@@ -12,7 +12,8 @@ use super::{
 };
 use crate::theme::Theme;
 
-const HEIGHT: Pixels = px(40.);
+/// The native caption height on Windows, which the title bar matches.
+const HEIGHT: Pixels = px(32.);
 
 static APP_LOGO: LazyLock<Arc<Image>> = LazyLock::new(|| {
     Arc::new(Image::from_bytes(
@@ -73,23 +74,40 @@ pub fn top_bar(theme: &Theme, bar: &Bar, cx: &Context<PlayerView>) -> impl IntoE
         .text_color(theme.fg_secondary)
         .child(bar.names.title.clone());
 
-    div()
+    let row = div()
         .flex()
         .flex_none()
         .items_center()
         .justify_between()
         .w_full()
         .h(HEIGHT)
-        .px(px(6.))
+        .pl(px(6.))
         .bg(theme.top_bar_background)
-        .window_control_area(WindowControlArea::Drag)
         .child(left_group(theme, bar, cx))
         .child(if bar.shows(Control::Title) {
             bar.movable(theme, Control::Title, title)
         } else {
             div().into_any_element()
         })
-        .child(window_controls(theme, bar))
+        .child(window_controls());
+
+    if cfg!(target_os = "windows") {
+        // Windows drags, snaps and maximizes from this region itself.
+        row.window_control_area(WindowControlArea::Drag)
+    } else {
+        // Elsewhere the app moves the window: a drag, a double-click to maximize,
+        // and a right-click for the system menu.
+        row.on_mouse_down(MouseButton::Left, |event, window, _| {
+            if event.click_count == 2 {
+                window.zoom_window();
+            } else {
+                window.start_window_move();
+            }
+        })
+        .on_mouse_down(MouseButton::Right, |event, window, _| {
+            window.show_window_menu(event.position);
+        })
+    }
 }
 
 fn left_group(theme: &Theme, bar: &Bar, cx: &Context<PlayerView>) -> impl IntoElement {
@@ -150,49 +168,9 @@ fn left_group(theme: &Theme, bar: &Bar, cx: &Context<PlayerView>) -> impl IntoEl
     group
 }
 
-fn window_controls(theme: &Theme, bar: &Bar) -> impl IntoElement {
-    let mut controls = div()
-        .flex()
-        .items_center()
-        .justify_end()
-        .w(px(300.))
-        .child(window_button(theme, "win-minimize", WindowControlArea::Min))
-        .child(window_button(theme, "win-maximize", WindowControlArea::Max));
-
-    if bar.shows(Control::Fullscreen) {
-        controls = controls.child(
-            bar.movable(
-                theme,
-                Control::Fullscreen,
-                div()
-                    .id("fullscreen")
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .w(px(40.))
-                    .h(px(40.))
-                    .hover(|style| style.bg(theme.hover))
-                    .when(!bar.customizing, |button| {
-                        button.on_click(|_, window, _| window.toggle_fullscreen())
-                    })
-                    .child(icon("win-fullscreen", px(24.), theme.fg_secondary)),
-            ),
-        );
-    }
-    controls.child(window_button(theme, "win-close", WindowControlArea::Close))
-}
-
-/// Hit-tested by the OS through `window_control_area`, so Windows handles the click.
-fn window_button(theme: &Theme, name: &'static str, area: WindowControlArea) -> impl IntoElement {
-    div()
-        .flex()
-        .items_center()
-        .justify_center()
-        .w(px(40.))
-        .h_full()
-        .window_control_area(area)
-        .hover(|style| style.bg(theme.hover))
-        .child(icon(name, px(24.), theme.fg_secondary))
+/// The minimize, maximize and close buttons, from the template.
+fn window_controls() -> impl IntoElement {
+    div().flex_none().h_full().child(caption::WindowControls)
 }
 
 /// Shows or hides the sidebar.

@@ -749,6 +749,20 @@ fn volume_and_extras(
         .child(mute_button(theme, state.muted, cx))
         .child(volume_slider(theme, state.volume, state.muted, track, cx))
         .child(extras)
+        .child(fullscreen_button(theme, cx))
+}
+
+/// Toggles fullscreen. It sits at the end of the bar, as in the design.
+fn fullscreen_button(theme: &Theme, _cx: &Context<PlayerView>) -> impl IntoElement {
+    div()
+        .id("fullscreen")
+        .flex()
+        .items_center()
+        .justify_center()
+        .ml(px(8.))
+        .cursor_pointer()
+        .on_click(|_, window, _| window.toggle_fullscreen())
+        .child(icon("win-fullscreen", px(24.), theme.fg_primary))
 }
 
 /// A bar icon that opens `target` in the panel area. It is orange while open.

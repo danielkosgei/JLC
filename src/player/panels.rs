@@ -278,7 +278,7 @@ fn track_tabs(_theme: &Theme, active: Track) -> Vec<Tab> {
 fn queue_tabs(_theme: &Theme, active: Queue) -> Vec<Tab> {
     vec![
         (
-            Mark::Svg("ctl-queue"),
+            Mark::Svg("queue"),
             "Queue",
             Panel::Queue(Queue::Items),
             active == Queue::Items,
@@ -328,6 +328,20 @@ fn settings_tabs(_theme: &Theme, active: Settings) -> Vec<Tab> {
 }
 
 /// The row of tabs at the top. The active tab has an orange underline.
+/// The two-tone icon of a tab, when the design has one.
+fn two_tone_name(name: &str) -> Option<&'static str> {
+    Some(match name {
+        "settings-playback" => "playback",
+        "settings-video" => "video",
+        "settings-audio" | "ctl-audio" => "audio",
+        "settings-subtitles" | "ctl-subtitles" => "subtitles",
+        "queue" => "queue",
+        "bookmarks" => "bookmarks",
+        "chapters" => "chapters",
+        _ => return None,
+    })
+}
+
 fn tab_bar(theme: &Theme, tabs: Vec<Tab>, cx: &Context<PlayerView>) -> impl IntoElement {
     let mut bar = div()
         .flex()
@@ -339,12 +353,16 @@ fn tab_bar(theme: &Theme, tabs: Vec<Tab>, cx: &Context<PlayerView>) -> impl Into
 
     for (mark, label, target, active) in tabs {
         let color = if active {
-            theme.accent
+            theme.fg_bright
         } else {
             theme.fg_tertiary
         };
+        // The open tab's icon is two-tone: grey, with parts in the accent colour.
         let mark = match mark {
-            Mark::Svg(name) => icon(name, px(16.), color).into_any_element(),
+            Mark::Svg(name) => match (active, two_tone_name(name)) {
+                (true, Some(two_tone)) => super::icon::duo_sized(theme, two_tone, px(20.)),
+                _ => icon(name, px(16.), color).into_any_element(),
+            },
         };
 
         let mut tab = div()
@@ -593,7 +611,14 @@ fn list_toolbar(
 ) -> impl IntoElement {
     let mut right = div().flex().items_center().gap(px(12.));
     for action in actions {
-        right = right.child(div().text_color(theme.fg_secondary).child(*action));
+        let name = match *action {
+            "↓↑" => "sort",
+            "⟳" => "repeat",
+            "⤮" => "shuffle",
+            "−" => "remove",
+            _ => "plus",
+        };
+        right = right.child(icon(name, px(24.), theme.fg_secondary));
     }
     div()
         .flex()
@@ -668,7 +693,7 @@ fn queue_body(
                         }))
                         .child(list_row(
                             theme,
-                            div().text_color(theme.fg_tertiary).child("="),
+                            icon("move", px(24.), theme.fg_tertiary),
                             name,
                             "",
                         )),

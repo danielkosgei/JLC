@@ -828,101 +828,131 @@ pub fn fraction_to_volume(fraction: f32) -> f32 {
     200.0
 }
 
-/// The fill's colour at a position along the wedge: green through yellow and
-/// orange to red, darkened by the design's 20% black overlay.
-fn heat(position: f32) -> Hsla {
-    const STOPS: [(f32, u32); 4] = [
-        (0.0, 0x95d318),
-        (0.5788, 0xb2a918),
-        (0.7924, 0xd37918),
-        (1.0, 0xff3737),
-    ];
-    let t = position.clamp(0.0, 1.0);
-    let mut color = rgb(STOPS[3].1);
-    for pair in STOPS.windows(2) {
-        let ((p0, c0), (p1, c1)) = (pair[0], pair[1]);
-        if t <= p1 {
-            let (c0, c1) = (rgb(c0), rgb(c1));
-            let k = (t - p0) / (p1 - p0);
-            color = Rgba {
-                r: c0.r + (c1.r - c0.r) * k,
-                g: c0.g + (c1.g - c0.g) * k,
-                b: c0.b + (c1.b - c0.b) * k,
-                a: 1.0,
-            };
-            break;
-        }
-    }
-    Rgba {
-        r: color.r * 0.8,
-        g: color.g * 0.8,
-        b: color.b * 0.8,
-        a: 1.0,
-    }
-    .into()
+/// The colours of the fill along the wedge, as positions from 0 to 1, with the
+/// design's 20% black overlay on them.
+fn heat_stops() -> [(f32, Hsla); 4] {
+    let stop = |position: f32, hex: u32| {
+        let color = rgb(hex);
+        let darkened = Rgba {
+            r: color.r * 0.8,
+            g: color.g * 0.8,
+            b: color.b * 0.8,
+            a: 1.0,
+        };
+        (position, Hsla::from(darkened))
+    };
+    [
+        stop(0.0, 0x95d318),
+        stop(0.5788, 0xb2a918),
+        stop(0.7924, 0xd37918),
+        stop(1.0, 0xff3737),
+    ]
 }
 
-/// The volume bar: a wedge centred on the bar's middle line, thin and rounded
-/// at the left and tallest at the right, filled from the left with a green to
-/// red gradient. Pressing or dragging on it sets the volume from the pointer's
-/// position along the bar.
+/// The outline of the volume wedge in a box of `width` by `height`: thin and
+/// rounded at the left, tallest at the right, centred on the middle line.
+fn wedge_path(origin: Point<Pixels>, width: f32, height: f32) -> Option<Path<Pixels>> {
+    const LEFT_HALF: f32 = 5.35;
+    const RIGHT_HALF: f32 = 13.7;
+    const CORNER: f32 = 4.0;
+
+    let middle = height / 2.0;
+    let half_at = |x: f32| LEFT_HALF + (RIGHT_HALF - LEFT_HALF) * (x / width);
+    let at = |x: f32, y: f32| point(origin.x + px(x), origin.y + px(y));
+    let top = |x: f32| middle - half_at(x);
+    let bottom = |x: f32| middle + half_at(x);
+
+    // The left end is a half circle, as tall as the wedge is there.
+    let round = LEFT_HALF;
+
+    let mut path = PathBuilder::fill();
+    path.move_to(at(round, top(round)));
+    path.line_to(at(width - CORNER, top(width - CORNER)));
+    path.curve_to(at(width, top(width) + CORNER), at(width, top(width)));
+    path.line_to(at(width, bottom(width) - CORNER));
+    path.curve_to(
+        at(width - CORNER, bottom(width - CORNER)),
+        at(width, bottom(width)),
+    );
+    path.line_to(at(round, bottom(round)));
+    path.curve_to(at(0.0, middle), at(0.0, bottom(0.0)));
+    path.curve_to(at(round, top(round)), at(0.0, top(0.0)));
+    path.close();
+    path.build().ok()
+}
+
+/// The volume bar: a smooth wedge centred on the bar's middle line, thin and
+/// rounded at the left and tallest at the right, filled from the left with a
+/// green to red gradient. Pressing or dragging on it sets the volume from the
+/// pointer's position along the bar.
 fn volume_slider(
     volume: f32,
     muted: bool,
     track: &TrackBounds,
     cx: &Context<PlayerView>,
 ) -> impl IntoElement {
-    // Sized from the design: 88 by 28, 10.7 tall at the left and 27.4 at the right.
-    const WIDTH: usize = 88;
+    // Sized from the design: 88 by 28.
+    const WIDTH: f32 = 88.0;
     const HEIGHT: f32 = 28.0;
-    const LEFT: f32 = 10.7;
-    const RIGHT: f32 = 27.4;
-    const ROUNDING: f32 = 4.0;
 
     let filled = if muted {
         0.0
     } else {
         volume_to_fraction(volume)
     };
-    let base = rgb(0x090909);
     let measured = Rc::clone(track);
     let pressed = Rc::clone(track);
     let dragged = Rc::clone(track);
 
-    let mut wedge = div().flex().items_center().size_full();
-
-    for column in 0..WIDTH {
-        let position = (column as f32 + 0.5) / WIDTH as f32;
-        let mut height = LEFT + (RIGHT - LEFT) * position;
-        // Round the two ends.
-        let from_end = (column as f32 + 0.5).min(WIDTH as f32 - column as f32 - 0.5);
-        if from_end < ROUNDING {
-            let across = ROUNDING - from_end;
-            height -= 2.0 * (ROUNDING - (ROUNDING * ROUNDING - across * across).sqrt());
-        }
-        let color: Hsla = if position <= filled {
-            heat(position)
-        } else {
-            base.into()
-        };
-        wedge = wedge.child(div().w(px(1.)).h(px(height)).bg(color));
-    }
-
     div()
         .relative()
-        .w(px(WIDTH as f32))
+        .w(px(WIDTH))
         .h(px(HEIGHT))
         .cursor_pointer()
-        // Records the bar's bounds each frame, so the handlers know where it is.
+        // Draws the wedge, and records the bar's bounds each frame so the
+        // handlers know where it is.
         .child(
             canvas(
                 move |bounds, _, _| measured.set(Some(bounds)),
-                |_, _, _, _| {},
+                move |bounds, _, window, _| {
+                    let Some(base) = wedge_path(bounds.origin, WIDTH, HEIGHT) else {
+                        return;
+                    };
+                    window.paint_path(base, rgb(0x090909));
+
+                    // The fill is the same wedge in a gradient, cut off where the
+                    // volume ends. gradients have two colours each, so it is drawn
+                    // in a piece for each stretch of the design's gradient.
+                    let stops = heat_stops();
+                    for pair in stops.windows(2) {
+                        let (from, to) = (pair[0], pair[1]);
+                        let end = from.0.max(to.0.min(filled));
+                        if end <= from.0 {
+                            continue;
+                        }
+                        let Some(path) = wedge_path(bounds.origin, WIDTH, HEIGHT) else {
+                            continue;
+                        };
+                        let clip = Bounds {
+                            origin: point(bounds.origin.x + px(WIDTH * from.0), bounds.origin.y),
+                            size: size(px(WIDTH * (end - from.0)), px(HEIGHT)),
+                        };
+                        window.with_content_mask(Some(ContentMask { bounds: clip }), |window| {
+                            window.paint_path(
+                                path,
+                                linear_gradient(
+                                    90.0,
+                                    linear_color_stop(from.1, from.0),
+                                    linear_color_stop(to.1, to.0),
+                                ),
+                            );
+                        });
+                    }
+                },
             )
             .absolute()
             .size_full(),
         )
-        .child(wedge)
         .on_mouse_down(
             MouseButton::Left,
             cx.listener(move |this, event: &MouseDownEvent, _, cx| {

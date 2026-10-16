@@ -579,6 +579,17 @@ pub fn play_queued(cx: &mut App, index: usize) {
 /// Starts what follows a file that has ended: the first queued file, or else
 /// the next file in the media folder.
 fn advance(cx: &mut App) {
+    // Stop after each item leaves the file where it ended.
+    if crate::prefs::stop_after_each() {
+        return;
+    }
+    // Repeat one plays the same file again.
+    if crate::prefs::repeat() == 1
+        && let Some(path) = snapshot(cx).current
+    {
+        let _ = open(cx, &path);
+        return;
+    }
     let queued = engine_mut(cx).and_then(|engine| {
         if engine.queue.is_empty() {
             None
@@ -591,7 +602,17 @@ fn advance(cx: &mut App) {
             let _ = open(cx, &path);
         }
         None => {
-            step(cx, 1);
+            // Repeat all goes back to the first file of the folder at its end.
+            if !step(cx, 1) && crate::prefs::repeat() == 2 {
+                let first = media::library(cx)
+                    .entries
+                    .iter()
+                    .find(|entry| !entry.is_dir)
+                    .map(|entry| entry.path.clone());
+                if let Some(path) = first {
+                    let _ = open(cx, &path);
+                }
+            }
         }
     }
 }

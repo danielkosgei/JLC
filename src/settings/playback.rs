@@ -11,14 +11,13 @@ use crate::theme::Theme;
 pub enum Switch {
     PauseOtherAudio,
     Shuffle,
-    StopAfterEach,
     SeekPrecisely,
     ShowThumbnail,
     LoadMatchingMkv,
 }
 
 pub struct PlaybackSettings {
-    switches: [bool; 6],
+    switches: [bool; 5],
 }
 
 impl PlaybackSettings {
@@ -36,7 +35,7 @@ impl Default for PlaybackSettings {
     fn default() -> Self {
         // Every switch starts ON in the design.
         Self {
-            switches: [true; 6],
+            switches: [true; 5],
         }
     }
 }
@@ -180,7 +179,20 @@ fn order(
     cx: &Context<SettingsWindow>,
 ) -> impl IntoElement {
     section(theme, "Order")
-        .child(row_with_info(theme, "Repeat", dropdown(theme, "Off")))
+        .child(row_with_info(
+            theme,
+            "Repeat",
+            // Shown Off, One, All; saved as 0, 1, 2.
+            segmented(
+                theme,
+                &["Off", "One", "All"],
+                crate::prefs::repeat() as usize,
+                |index, window, _| {
+                    crate::prefs::set_repeat(index as u8);
+                    window.refresh();
+                },
+            ),
+        ))
         .child(row_with_info(
             theme,
             "Shuffle",
@@ -189,12 +201,14 @@ fn order(
         .child(row_with_info(
             theme,
             "Stop after each item",
-            switch(
+            toggle(
                 theme,
-                settings,
-                cx,
                 "switch-stop-after-each",
-                Switch::StopAfterEach,
+                crate::prefs::stop_after_each(),
+                |_, window, _| {
+                    crate::prefs::set_stop_after_each(!crate::prefs::stop_after_each());
+                    window.refresh();
+                },
             ),
         ))
         .child(row_with_info(

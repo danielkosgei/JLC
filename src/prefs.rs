@@ -47,6 +47,12 @@ pub struct Prefs {
     /// Whether a file picks up where it was left off.
     #[serde(skip_serializing_if = "is_true")]
     pub resume_playback: bool,
+    /// What happens after a file ends: 0 Off, 1 One (the same file again), 2 All (back to the start of the folder).
+    #[serde(skip_serializing_if = "is_default")]
+    pub repeat: u8,
+    /// Whether playback stops at the end of each file instead of moving on.
+    #[serde(skip_serializing_if = "is_default")]
+    pub stop_after_each: bool,
     /// The playback speed a file starts at: 1.0 is normal.
     #[serde(skip_serializing_if = "is_default")]
     pub default_rate: f32,
@@ -79,6 +85,8 @@ impl Default for Prefs {
             sizes: Sizes::default(),
             shapes: Shapes::default(),
             typography: Typography::default(),
+            repeat: 0,
+            stop_after_each: false,
             resume_playback: true,
             default_rate: 1.0,
             start_playing: true,
@@ -87,6 +95,30 @@ impl Default for Prefs {
             font: Font::default(),
         }
     }
+}
+
+/// What happens after a file ends: 0 Off, 1 One, 2 All.
+pub fn repeat() -> u8 {
+    load().map_or(0, |saved| saved.repeat)
+}
+
+/// Saves what happens after a file ends.
+pub fn set_repeat(mode: u8) {
+    let mut saved = load().unwrap_or_default();
+    saved.repeat = mode;
+    save(saved);
+}
+
+/// Whether playback stops at the end of each file.
+pub fn stop_after_each() -> bool {
+    load().is_some_and(|saved| saved.stop_after_each)
+}
+
+/// Saves whether playback stops at the end of each file.
+pub fn set_stop_after_each(on: bool) {
+    let mut saved = load().unwrap_or_default();
+    saved.stop_after_each = on;
+    save(saved);
 }
 
 /// Whether a file picks up where it was left off. On unless turned off.

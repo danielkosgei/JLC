@@ -20,8 +20,10 @@ use crate::{
 
 const WIDTH: Pixels = px(400.);
 /// Space between the panel's bottom edge and the top of the controls bar.
-const BOTTOM: Pixels = px(74.);
-const TRACK_HEIGHT: Pixels = px(524.);
+/// The gap between a panel and the bars around it.
+const GAP: Pixels = px(20.);
+/// The top bar's height, which a panel stays below.
+const TOP_BAR: Pixels = px(40.);
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Panel {
@@ -173,11 +175,6 @@ pub fn toggle(current: Option<Panel>, target: Panel) -> Option<Panel> {
     }
 }
 
-/// The tall panels fill the window's height. The track panel is a fixed height.
-fn is_tall(panel: Panel) -> bool {
-    !matches!(panel, Panel::Track(_))
-}
-
 /// A tab's icon: an exported icon, or a text glyph if there is no export.
 #[derive(Clone, Copy)]
 enum Mark {
@@ -193,27 +190,30 @@ pub fn panel(
     open_select: Option<Select>,
     tracks: &crate::engine::Tracks,
     queue_items: &[std::path::PathBuf],
+    bar_height: Pixels,
+    window_height: Pixels,
     cx: &Context<PlayerView>,
 ) -> impl IntoElement {
     let mut root = div()
         .absolute()
-        .right(px(20.))
-        .bottom(BOTTOM)
+        .right(GAP)
+        .bottom(bar_height + GAP)
         .w(WIDTH)
+        // A narrow window leaves room beside the panel.
+        .max_w(relative(0.9))
         .flex()
         .flex_col()
-        .rounded(px(6.))
+        .rounded(px(14.))
         .overflow_hidden()
         .bg(Hsla {
             a: 1.0,
             ..theme.sidebar_background
         });
 
-    root = if is_tall(panel) {
-        root.top(px(20.))
-    } else {
-        root.h(TRACK_HEIGHT)
-    };
+    // A panel is as tall as its content, up to the room between the bars. A
+    // long one scrolls.
+    let room = (window_height - TOP_BAR - GAP * 2. - bar_height).max(px(160.));
+    root = root.max_h(room);
 
     let (tabs, body, footer) = match panel {
         Panel::Track(track) => (
@@ -349,6 +349,8 @@ fn tab_bar(theme: &Theme, tabs: Vec<Tab>, cx: &Context<PlayerView>) -> impl Into
         .items_center()
         .w_full()
         .h(px(50.))
+        // The panel's clip is square, so the bar rounds its own top corners.
+        .rounded_t(px(14.))
         .bg(theme.settings_header);
 
     for (mark, label, target, active) in tabs {

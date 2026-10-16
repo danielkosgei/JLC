@@ -145,7 +145,22 @@ fn window(
         .child(row_with_info(
             theme,
             "Resize window to fit video",
-            dropdown(theme, "Never"),
+            div()
+                .id("resize-to-video")
+                .cursor_pointer()
+                .on_click(cx.listener(|_, _: &ClickEvent, _, cx| {
+                    let current = crate::prefs::load().is_none_or(|prefs| prefs.resize_to_video);
+                    crate::prefs::set_resize_to_video(!current);
+                    cx.notify();
+                }))
+                .child(dropdown(
+                    theme,
+                    if crate::prefs::load().is_none_or(|prefs| prefs.resize_to_video) {
+                        "Always"
+                    } else {
+                        "Never"
+                    },
+                )),
         ))
         .child(row(
             theme,

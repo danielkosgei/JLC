@@ -14,7 +14,8 @@ use super::{
 };
 use crate::{engine, theme::Theme};
 
-const HEIGHT: Pixels = px(54.);
+/// The height of the bar when it is on one row.
+pub const HEIGHT: Pixels = px(54.);
 
 /// How the bar is laid out. Video uses the standard bar. The design also has
 /// a waveform seek bar, and a music bar with 15-second skips.

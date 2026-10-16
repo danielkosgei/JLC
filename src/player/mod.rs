@@ -64,6 +64,8 @@ pub struct PlayerView {
     open_playlist: Option<String>,
     /// Where the seek bar was last painted, for turning clicks into positions.
     seek_track: controls::TrackBounds,
+    /// The file the window was last sized to, so it is sized once per video.
+    fitted: Option<std::path::PathBuf>,
     /// Takes the keyboard shortcuts while the player is shown.
     focus: FocusHandle,
 }
@@ -187,8 +189,48 @@ impl PlayerView {
             search: None,
             open_playlist: None,
             seek_track: Rc::new(Cell::new(None)),
+            fitted: None,
             focus: cx.focus_handle(),
         }
+    }
+
+    /// Sizes the window to a video that has just started: the video at its own
+    /// size, plus the bars and sidebar around it, and no bigger than the screen.
+    fn fit_window_to(
+        &mut self,
+        video: Size<DevicePixels>,
+        bar_height: Pixels,
+        window: &mut Window,
+        cx: &App,
+    ) {
+        if window.is_fullscreen() || window.is_maximized() || self.browse {
+            return;
+        }
+        if !crate::prefs::load().is_none_or(|prefs| prefs.resize_to_video) {
+            return;
+        }
+        let scale = window.scale_factor();
+        let (mut width, mut height) = (video.width.0 as f32 / scale, video.height.0 as f32 / scale);
+        if width < 1.0 || height < 1.0 {
+            return;
+        }
+        // The window around the video: top bar, controls, and the sidebar if shown.
+        let chrome_height = 40.0 + f32::from(bar_height);
+        let chrome_width = 0.0;
+        if let Some(display) = window.display(cx) {
+            let screen = display.bounds().size;
+            let room_width = f32::from(screen.width) * 0.95 - chrome_width;
+            let room_height = f32::from(screen.height) * 0.9 - chrome_height;
+            let shrink = (room_width / width).min(room_height / height).min(1.0);
+            width *= shrink;
+            height *= shrink;
+        }
+        // Keep the controls usable for very small videos.
+        let target = size(
+            px((width + chrome_width).max(640.0)),
+            px((height + chrome_height).max(360.0)),
+        );
+        window.resize(target);
     }
 
     /// Runs a control placed in the bottom bar.
@@ -341,6 +383,22 @@ impl Render for PlayerView {
             .customizing
             .clone()
             .unwrap_or_else(|| layout::current(cx));
+        // The bar is two rows tall once the user has put controls on it.
+        let bar_height = if bar_layout.customized() {
+            controls::TWO_ROWS
+        } else {
+            controls::HEIGHT
+        };
+
+        // A video that has just started sets the size of the window.
+        if let (Some(image), Some(current)) = (frame.as_ref(), playback.current.as_ref())
+            && self.fitted.as_ref() != Some(current)
+        {
+            self.fitted = Some(current.clone());
+            // Most people want the sidebar out of the way while they watch.
+            self.sidebar_open = false;
+            self.fit_window_to(image.size(0), bar_height, window, cx);
+        }
 
         div()
             .relative()
@@ -362,20 +420,11 @@ impl Render for PlayerView {
             .child(
                 div()
                     .flex()
+                    .relative()
                     .flex_1()
                     .min_h_0()
                     .when(self.browse, |row| {
                         row.child(sidebar::nav(theme, &self.sidebar, cx))
-                    })
-                    .when(self.sidebar_open && !self.browse, |row| {
-                        row.child(sidebar::sidebar(
-                            theme,
-                            &self.sidebar,
-                            self.sidebar.len() > 1
-                                || !self.folder_listings.is_empty()
-                                || self.open_playlist.is_some(),
-                            cx,
-                        ))
                     })
                     .child(if self.browse {
                         let place = self.sidebar[self.sidebar.len() - 1];
@@ -407,6 +456,20 @@ impl Render for PlayerView {
                             cx,
                         )
                         .into_any_element()
+                    })
+                    // Beside a video the sidebar floats over it, so the video keeps
+                    // the whole window and the sidebar can be put away.
+                    .when(self.sidebar_open && !self.browse, |row| {
+                        row.child(div().absolute().top_0().left_0().h_full().child(
+                            sidebar::sidebar(
+                                theme,
+                                &self.sidebar,
+                                self.sidebar.len() > 1
+                                    || !self.folder_listings.is_empty()
+                                    || self.open_playlist.is_some(),
+                                cx,
+                            ),
+                        ))
                     }),
             )
             .when(!self.browse, |root| {
@@ -443,6 +506,8 @@ impl Render for PlayerView {
                     self.open_select,
                     &tracks,
                     &queue_items,
+                    bar_height,
+                    window.viewport_size().height,
                     cx,
                 )
             }))

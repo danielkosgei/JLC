@@ -135,6 +135,7 @@ pub fn overlay(theme: &Theme, draft: &Layout, cx: &Context<PlayerView>) -> impl 
                 .justify_between()
                 .h(px(50.))
                 .px(px(20.))
+                .rounded_t(px(14.))
                 .bg(theme.settings_header)
                 .child(
                     div()

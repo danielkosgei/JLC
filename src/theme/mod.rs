@@ -1,17 +1,18 @@
 //! The app's colors, stored as a gpui global and read via [`ActiveTheme`].
 //!
-//! The palettes come from the VLC Redesign Figma file (the player at `187:328`
-//! and the settings at `999:5047`). The dark palette is the design's. The light
-//! palette is a light counterpart, chosen in the first-run setup. The accent
-//! colour can be any of the design's swatches.
+//! The layout of the colours follows the VLC Redesign Figma file, drawn in the
+//! Gruvbox palette: the dark theme is Gruvbox Dark Hard and the light theme is
+//! Gruvbox Light Hard, as in the template. The accent colour can be any of the
+//! nine Gruvbox swatches.
 
 use gpui::{App, Global, Hsla, Rgba, WindowAppearance, rgb, rgba};
 
 use crate::prefs;
 
-/// The nine accent swatches from the design.
+/// The nine accent swatches: Gruvbox's orange, red, yellow, green, aqua, blue,
+/// purple and magenta, and its gray.
 const ACCENTS: [u32; 9] = [
-    0xd37918, 0xe15032, 0xc49e23, 0x19a234, 0x18aad3, 0x185dd3, 0x8e42ff, 0xf052b3, 0xafafaf,
+    0xfe8019, 0xfb4934, 0xfabd2f, 0xb8bb26, 0x8ec07c, 0x83a598, 0xd3869b, 0xb16286, 0x928374,
 ];
 
 pub struct Theme {
@@ -64,83 +65,83 @@ impl Theme {
 
         if light {
             Self {
-                background: hex(0xefefef),
-                border: hex(0x9b9b9b),
-                top_bar_background: hex(0xababaa),
-                controls_background: hex(0xababaa),
-                rail_background: hex(0xababaa),
-                sidebar_background: rgba(0xc1c1c0f2).into(),
+                background: hex(0xf9f5d7),
+                border: hex(0xbdae93),
+                top_bar_background: hex(0xebdbb2),
+                controls_background: hex(0xebdbb2),
+                rail_background: hex(0xebdbb2),
+                sidebar_background: rgba(0xd5c4a1f2).into(),
                 video_background: hex(0x000000),
-                seek_track: hex(0xdedede),
+                seek_track: hex(0xd5c4a1),
                 // A pale tint of the accent for the played part of the bar.
                 seek_played: Hsla {
                     s: accent.s * 0.55,
                     l: 0.72,
                     ..accent
                 },
-                hover: hex(0xd6d6d6),
+                hover: hex(0xd5c4a1),
                 accent,
                 light: true,
-                volume_track: hex(0x888888),
+                volume_track: hex(0xa89984),
                 accent_dim,
-                accent_text: hex(0xffffff),
+                accent_text: hex(0xfbf1c7),
                 accent_swatches: swatches(),
-                fg_bright: hex(0x111111),
-                fg_heading: hex(0x222222),
-                fg_primary: hex(0x333333),
-                fg_secondary: hex(0x2e2e2e),
-                fg_tertiary: hex(0x6b6b6b),
-                fg_disabled: hex(0xaaaaaa),
-                divider: hex(0xacacac),
-                settings_header: hex(0xdedede),
-                settings_search: hex(0xe0e0e0),
-                settings_nav_panel: rgba(0xe4e4e4f2).into(),
-                settings_nav_selected: hex(0xd0d0d0),
-                settings_field: hex(0xffffff),
-                settings_option: hex(0xd5d5d5),
-                settings_button: rgba(0xd5d5d5f2).into(),
-                toggle_off_knob: hex(0x888888),
+                fg_bright: hex(0x282828),
+                fg_heading: hex(0x282828),
+                fg_primary: hex(0x3c3836),
+                fg_secondary: hex(0x504945),
+                fg_tertiary: hex(0x7c6f64),
+                fg_disabled: hex(0xa89984),
+                divider: hex(0xbdae93),
+                settings_header: hex(0xebdbb2),
+                settings_search: hex(0xf2e5bc),
+                settings_nav_panel: rgba(0xf2e5bcf2).into(),
+                settings_nav_selected: hex(0xd5c4a1),
+                settings_field: hex(0xfbf1c7),
+                settings_option: hex(0xebdbb2),
+                settings_button: rgba(0xebdbb2f2).into(),
+                toggle_off_knob: hex(0xa89984),
                 white: hex(0xffffff),
                 black: hex(0x000000),
             }
         } else {
             Self {
-                background: hex(0x1b1b1b),
-                border: hex(0x373737),
-                top_bar_background: hex(0x1b1b1b),
-                controls_background: hex(0x1b1b1b),
-                rail_background: hex(0x191919),
-                sidebar_background: rgba(0x0e0e0ef2).into(),
+                background: hex(0x1d2021),
+                border: hex(0x504945),
+                top_bar_background: hex(0x282828),
+                controls_background: hex(0x282828),
+                rail_background: hex(0x1d2021),
+                sidebar_background: rgba(0x1d2021f2).into(),
                 video_background: hex(0x000000),
-                seek_track: hex(0x090909),
+                seek_track: hex(0x1d2021),
                 // A deep tint of the accent for the played part of the bar.
                 seek_played: Hsla { l: 0.12, ..accent },
                 // The design uses a green-to-yellow gradient here; a flat colour
                 // until the gradient stops are read from Figma.
                 // Not in the design's variables. Picked to sit between the
                 // sidebar and rail backgrounds.
-                hover: hex(0x252525),
+                hover: hex(0x3c3836),
                 accent,
                 light: false,
-                volume_track: hex(0x090909),
+                volume_track: hex(0x1d2021),
                 accent_dim,
-                accent_text: hex(0x161616),
+                accent_text: hex(0x1d2021),
                 accent_swatches: swatches(),
-                fg_bright: hex(0xeaeaea),
-                fg_heading: hex(0xc6c6c6),
-                fg_primary: hex(0x969696),
-                fg_secondary: hex(0x8f8f8f),
-                fg_tertiary: hex(0x6b6b6b),
-                fg_disabled: hex(0x404040),
-                divider: hex(0x222222),
-                settings_header: hex(0x090909),
-                settings_search: hex(0x151515),
-                settings_nav_panel: rgba(0x191919f2).into(),
-                settings_nav_selected: hex(0x222222),
-                settings_field: hex(0x090909),
-                settings_option: hex(0x191919),
-                settings_button: rgba(0x191919f2).into(),
-                toggle_off_knob: hex(0x404040),
+                fg_bright: hex(0xfbf1c7),
+                fg_heading: hex(0xebdbb2),
+                fg_primary: hex(0xbdae93),
+                fg_secondary: hex(0xa89984),
+                fg_tertiary: hex(0x7c6f64),
+                fg_disabled: hex(0x504945),
+                divider: hex(0x3c3836),
+                settings_header: hex(0x1d2021),
+                settings_search: hex(0x282828),
+                settings_nav_panel: rgba(0x282828f2).into(),
+                settings_nav_selected: hex(0x3c3836),
+                settings_field: hex(0x1d2021),
+                settings_option: hex(0x282828),
+                settings_button: rgba(0x282828f2).into(),
+                toggle_off_knob: hex(0x665c54),
                 white: hex(0xffffff),
                 black: hex(0x000000),
             }

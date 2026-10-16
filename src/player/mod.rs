@@ -12,6 +12,9 @@ mod panels;
 mod sidebar;
 mod top_bar;
 
+/// The height of the title bar, which the window's drag region covers.
+pub const TITLE_BAR_HEIGHT: Pixels = top_bar::HEIGHT;
+
 use gpui::{prelude::*, *};
 
 use std::{cell::Cell, rc::Rc, sync::Arc};
@@ -406,7 +409,6 @@ impl Render for PlayerView {
             .flex()
             .flex_col()
             .size_full()
-            .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::on_key))
             .child(top_bar::top_bar(
                 theme,
@@ -424,6 +426,7 @@ impl Render for PlayerView {
                     .relative()
                     .flex_1()
                     .min_h_0()
+                    .track_focus(&self.focus)
                     .when(self.browse, |row| {
                         row.child(sidebar::nav(theme, &self.sidebar, cx))
                     })

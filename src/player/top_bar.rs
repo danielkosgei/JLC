@@ -13,7 +13,7 @@ use super::{
 use crate::theme::Theme;
 
 /// The native caption height on Windows, which the title bar matches.
-const HEIGHT: Pixels = px(32.);
+pub const HEIGHT: Pixels = px(32.);
 
 static APP_LOGO: LazyLock<Arc<Image>> = LazyLock::new(|| {
     Arc::new(Image::from_bytes(
@@ -54,6 +54,7 @@ impl Bar<'_> {
             .border_dashed()
             .border_color(theme.border)
             .cursor_pointer()
+            .occlude()
             .on_drag(
                 Dragged {
                     control,
@@ -92,8 +93,9 @@ pub fn top_bar(theme: &Theme, bar: &Bar, cx: &Context<PlayerView>) -> impl IntoE
         .child(window_controls());
 
     if cfg!(target_os = "windows") {
-        // Windows drags, snaps and maximizes from this region itself.
-        row.window_control_area(WindowControlArea::Drag)
+        // Windows drags, snaps and maximizes from the drag region the workspace
+        // lays over this bar. The bar's own controls block it, so they still click.
+        row
     } else {
         // Elsewhere the app moves the window: a drag, a double-click to maximize,
         // and a right-click for the system menu.
@@ -123,6 +125,7 @@ fn left_group(theme: &Theme, bar: &Bar, cx: &Context<PlayerView>) -> impl IntoEl
         let menu = div()
             .id("app-menu")
             .cursor_pointer()
+            .occlude()
             .child(icon("more", px(24.), theme.fg_secondary))
             .when(!customizing, |menu| {
                 menu.on_mouse_down(
@@ -176,6 +179,7 @@ fn window_controls() -> impl IntoElement {
 /// Shows or hides the sidebar.
 fn sidebar_toggle(theme: &Theme, customizing: bool, cx: &Context<PlayerView>) -> impl IntoElement {
     div()
+        .occlude()
         .cursor_pointer()
         .text_size(px(18.))
         .text_color(theme.fg_secondary)

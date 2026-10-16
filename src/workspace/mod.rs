@@ -67,11 +67,26 @@ impl Render for Workspace {
         let theme = cx.theme();
 
         let content = div()
+            .relative()
             .flex()
             .flex_col()
             .size_full()
             .bg(theme.background)
             .text_color(theme.fg_primary)
+            // Windows drags the window from this strip over the title bar, as in the
+            // template. It is painted first, so the player's controls sit above it and
+            // block it: they click, and everything else in the bar drags.
+            .when(cfg!(target_os = "windows"), |content| {
+                content.child(
+                    div()
+                        .absolute()
+                        .top_0()
+                        .left_0()
+                        .right_0()
+                        .h(crate::player::TITLE_BAR_HEIGHT)
+                        .window_control_area(WindowControlArea::Drag),
+                )
+            })
             .child(self.player.clone());
 
         client_side_decorations(content, window, cx)

@@ -9,8 +9,6 @@ const MIRRORED: &[&str] = &[
     "win-fullscreen",
     "win-close",
     "rail-home",
-    "rail-media",
-    "rail-music",
     "rail-stream",
     "rail-history",
     "header-more",

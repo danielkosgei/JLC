@@ -398,6 +398,9 @@ fn start(
 ) -> Result<(), String> {
     engine.player.set_media(media);
     engine.player.play().map_err(|err| err.to_string())?;
+    if !crate::prefs::start_playing() {
+        engine.player.set_paused(true);
+    }
 
     engine.now.message = None;
     engine.now.current = Some(current);

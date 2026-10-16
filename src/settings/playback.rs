@@ -9,7 +9,6 @@ use crate::theme::Theme;
 /// [`PlaybackSettings::switches`].
 #[derive(Clone, Copy)]
 pub enum Switch {
-    StartPlaying,
     PauseOtherAudio,
     Shuffle,
     StopAfterEach,
@@ -19,7 +18,7 @@ pub enum Switch {
 }
 
 pub struct PlaybackSettings {
-    switches: [bool; 7],
+    switches: [bool; 6],
 }
 
 impl PlaybackSettings {
@@ -37,7 +36,7 @@ impl Default for PlaybackSettings {
     fn default() -> Self {
         // Every switch starts ON in the design.
         Self {
-            switches: [true; 7],
+            switches: [true; 6],
         }
     }
 }
@@ -93,12 +92,14 @@ fn startup(
         .child(row_with_info(
             theme,
             "Start playing as soon as a file opens",
-            switch(
+            toggle(
                 theme,
-                settings,
-                cx,
                 "switch-start-playing",
-                Switch::StartPlaying,
+                crate::prefs::start_playing(),
+                |_, window, _| {
+                    crate::prefs::set_start_playing(!crate::prefs::start_playing());
+                    window.refresh();
+                },
             ),
         ))
         .child(row(

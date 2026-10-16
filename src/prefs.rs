@@ -44,6 +44,9 @@ pub struct Prefs {
     /// The text size.
     #[serde(skip_serializing_if = "is_default")]
     pub typography: Typography,
+    /// Whether a file starts playing as soon as it opens.
+    #[serde(skip_serializing_if = "is_true")]
+    pub start_playing: bool,
     /// How far the arrow keys skip, in seconds.
     #[serde(skip_serializing_if = "is_default")]
     pub short_skip_seconds: u32,
@@ -70,11 +73,28 @@ impl Default for Prefs {
             sizes: Sizes::default(),
             shapes: Shapes::default(),
             typography: Typography::default(),
+            start_playing: true,
             short_skip_seconds: SHORT_SKIP_SECONDS,
             show_hidden: false,
             font: Font::default(),
         }
     }
+}
+
+/// Whether a file starts playing when it opens. On unless turned off.
+pub fn start_playing() -> bool {
+    load().is_none_or(|saved| saved.start_playing)
+}
+
+/// Saves whether a file starts playing when it opens.
+pub fn set_start_playing(on: bool) {
+    let mut saved = load().unwrap_or_default();
+    saved.start_playing = on;
+    save(saved);
+}
+
+fn is_true(value: &bool) -> bool {
+    *value
 }
 
 /// The default skip of the arrow keys, in seconds.

@@ -13,6 +13,7 @@ use gpui::{prelude::*, *};
 
 use crate::{
     media,
+    player::icon::icon,
     prefs::{self, Prefs},
     theme::{self, ActiveTheme, Theme},
     workspace::Workspace,
@@ -32,7 +33,7 @@ pub fn open(cx: &mut App) {
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
             None,
-            size(px(1110.), px(780.)),
+            size(px(1090.), px(759.)),
             cx,
         ))),
         titlebar: Some(TitlebarOptions {
@@ -93,69 +94,51 @@ impl Render for OnboardingView {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
 
-        div()
-            .flex()
-            .flex_col()
+        // The design places everything at fixed positions in the window.
+        let mut page = div()
+            .relative()
             .size_full()
-            .bg(theme.controls_background)
+            .bg(window_background(theme))
             .text_color(theme.fg_primary)
-            .child(
-                div()
-                    .id("onboarding-page")
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_y_scroll()
-                    .px(px(48.))
-                    .py(px(40.))
-                    .child(page(theme, self, cx)),
-            )
-            .child(footer(theme, self, cx))
+            .child(match self.step {
+                0 => welcome(theme, self, cx).into_any_element(),
+                1 => theme_step(theme, self, cx).into_any_element(),
+                _ => shortcuts_step(theme).into_any_element(),
+            });
+
+        if self.step > 0 {
+            page = page.child(back_button(theme, cx));
+        }
+        page.child(next_button(theme, self.step + 1 == STEPS, cx))
     }
 }
 
-/// The footer: on the theme step it holds the colour swatches, and on the
-/// other steps a note. Back and Next (Finish on the last step) sit on the right.
-fn footer(theme: &Theme, view: &OnboardingView, cx: &Context<OnboardingView>) -> impl IntoElement {
-    let last = view.step + 1 == STEPS;
-
-    let left = match view.step {
-        1 => swatches(theme, view, cx).into_any_element(),
-        2 => body_text(theme, "Find the full list in the menu.").into_any_element(),
-        _ => div().into_any_element(),
-    };
-
-    let mut buttons = div().flex().items_center().gap(px(12.));
-    if view.step > 0 {
-        buttons = buttons.child(back_button(theme, cx));
+/// The window's own background, which is the sidebar colour without its
+/// transparency.
+fn window_background(theme: &Theme) -> Hsla {
+    Hsla {
+        a: 1.0,
+        ..theme.sidebar_background
     }
-    buttons = buttons.child(next_button(theme, last, cx));
-
-    div()
-        .flex()
-        .items_center()
-        .justify_between()
-        .min_h(px(72.))
-        .px(px(48.))
-        .py(px(16.))
-        .bg(theme.controls_background)
-        .child(left)
-        .child(buttons)
 }
 
 fn back_button(theme: &Theme, cx: &Context<OnboardingView>) -> impl IntoElement {
     div()
         .id("onboarding-back")
+        .absolute()
+        .bottom(px(56.))
+        .right(px(170.))
         .flex()
         .items_center()
         .justify_center()
         .w(px(100.))
         .h(px(32.))
         .rounded(px(6.))
-        .bg(theme.settings_option)
+        .bg(theme.controls_background)
         .cursor_pointer()
-        .text_sm()
+        .text_size(px(16.))
         .font_weight(FontWeight::SEMIBOLD)
-        .text_color(theme.fg_secondary)
+        .text_color(theme.fg_tertiary)
         .child("Back")
         .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
             this.step = this.step.saturating_sub(1);
@@ -168,6 +151,9 @@ fn next_button(theme: &Theme, last: bool, cx: &Context<OnboardingView>) -> impl 
 
     div()
         .id("onboarding-next")
+        .absolute()
+        .bottom(px(56.))
+        .right(px(62.))
         .flex()
         .items_center()
         .justify_center()
@@ -176,7 +162,7 @@ fn next_button(theme: &Theme, last: bool, cx: &Context<OnboardingView>) -> impl 
         .rounded(px(6.))
         .bg(theme.accent)
         .cursor_pointer()
-        .text_sm()
+        .text_size(px(16.))
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(theme.accent_text)
         .child(label)
@@ -188,6 +174,8 @@ fn next_button(theme: &Theme, last: bool, cx: &Context<OnboardingView>) -> impl 
                     media_folder: this.media_folder.clone(),
                     snapshot_folder: Prefs::default().snapshot_folder,
                     music_folder: Prefs::default().music_folder,
+                    player_layout: Default::default(),
+                    resize_to_video: true,
                 });
                 media::set_folder(cx, this.media_folder.clone());
                 // Open the main window before closing this one, so the app
@@ -201,48 +189,39 @@ fn next_button(theme: &Theme, last: bool, cx: &Context<OnboardingView>) -> impl 
         }))
 }
 
-fn page(theme: &Theme, view: &OnboardingView, cx: &Context<OnboardingView>) -> AnyElement {
-    match view.step {
-        0 => welcome(theme, view, cx).into_any_element(),
-        1 => theme_step(theme, view, cx).into_any_element(),
-        _ => shortcuts_step(theme).into_any_element(),
-    }
-}
-
-fn heading(theme: &Theme, text: &'static str) -> impl IntoElement {
-    div()
-        .text_size(px(24.))
-        .font_weight(FontWeight::LIGHT)
-        .text_color(theme.fg_bright)
-        .child(text)
-}
-
-fn body_text(theme: &Theme, text: &'static str) -> impl IntoElement {
-    div()
-        .text_size(px(14.))
-        .text_color(theme.fg_tertiary)
-        .child(text)
-}
-
 /// The welcome, with the media folder chooser underneath it.
 fn welcome(theme: &Theme, view: &OnboardingView, cx: &Context<OnboardingView>) -> impl IntoElement {
     div()
-        .flex()
-        .flex_col()
-        .items_center()
-        .gap(px(20.))
-        .pt(px(48.))
-        .child(img(APP_ICON.clone()).w(px(96.)).h(px(96.)))
-        .child(heading(
-            theme,
-            concat!("Welcome to ", env!("APP_NAME"), "!"),
-        ))
+        .size_full()
         .child(
             div()
-                .max_w(px(600.))
+                .absolute()
+                .top(px(116.))
+                .w_full()
+                .flex()
+                .justify_center()
+                .child(img(APP_ICON.clone()).size(px(141.))),
+        )
+        .child(
+            div()
+                .absolute()
+                .top(px(286.))
+                .w_full()
                 .text_center()
-                .text_size(px(14.))
-                .line_height(px(22.))
+                .text_size(px(32.))
+                .font_weight(FontWeight::LIGHT)
+                .text_color(theme.fg_bright)
+                .child(concat!("Welcome to ", env!("APP_NAME"), "!")),
+        )
+        .child(
+            div()
+                .absolute()
+                .top(px(362.))
+                .left(px(248.))
+                .w(px(595.))
+                .text_size(px(16.))
+                .line_height(px(28.))
+                .font_weight(FontWeight::LIGHT)
                 .text_color(theme.fg_tertiary)
                 .child(concat!(
                     env!("APP_NAME"),
@@ -253,15 +232,19 @@ fn welcome(theme: &Theme, view: &OnboardingView, cx: &Context<OnboardingView>) -
         )
         .child(
             div()
+                .absolute()
+                .top(px(500.))
+                .left(px(248.))
+                .w(px(595.))
                 .flex()
                 .flex_col()
-                .gap(px(8.))
-                .w(px(600.))
-                .pt(px(32.))
-                .child(body_text(
-                    theme,
-                    "Choose a Media Folder to get started with",
-                ))
+                .gap(px(16.))
+                .child(
+                    div()
+                        .text_size(px(14.))
+                        .text_color(theme.fg_secondary)
+                        .child("Choose a Media Folder to get started with"),
+                )
                 .child(
                     div()
                         .flex()
@@ -278,8 +261,8 @@ fn welcome(theme: &Theme, view: &OnboardingView, cx: &Context<OnboardingView>) -
                                 .border_2()
                                 .border_color(theme.rail_background)
                                 .bg(theme.seek_track)
-                                .text_sm()
-                                .text_color(theme.fg_secondary)
+                                .text_size(px(16.))
+                                .text_color(theme.fg_primary)
                                 .overflow_hidden()
                                 .child(view.media_folder.display().to_string()),
                         )
@@ -289,13 +272,13 @@ fn welcome(theme: &Theme, view: &OnboardingView, cx: &Context<OnboardingView>) -
                                 .flex()
                                 .items_center()
                                 .justify_center()
-                                .w(px(100.))
+                                .w(px(114.))
                                 .h(px(36.))
                                 .rounded(px(6.))
-                                .bg(theme.settings_option)
+                                .bg(theme.controls_background)
                                 .cursor_pointer()
-                                .text_sm()
-                                .text_color(theme.fg_tertiary)
+                                .text_size(px(16.))
+                                .text_color(theme.fg_secondary)
                                 .child("Browse")
                                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                                     this.browse_media_folder(cx);
@@ -305,15 +288,28 @@ fn welcome(theme: &Theme, view: &OnboardingView, cx: &Context<OnboardingView>) -
         )
 }
 
-/// The theme and colour step: a small player preview above the theme cards.
+/// The theme and colour step: a small player, the heading over it, the theme
+/// cards, and the colour swatches along the bottom.
 fn theme_step(
     theme: &Theme,
     view: &OnboardingView,
     cx: &Context<OnboardingView>,
 ) -> impl IntoElement {
-    let mut cards = div().flex().gap(px(40.)).pt(px(24.));
+    let mut step = div().size_full().child(preview(theme)).child(
+        div()
+            .absolute()
+            .top(px(173.))
+            .w_full()
+            .text_center()
+            .text_size(px(24.))
+            .line_height(px(42.))
+            .font_weight(FontWeight::LIGHT)
+            .text_color(theme.fg_tertiary)
+            .child("Select your preferred theme and color."),
+    );
+
     for (index, name) in ["Light", "Dark", "System"].into_iter().enumerate() {
-        cards = cards.child(theme_card(
+        step = step.child(theme_card(
             theme,
             index,
             name,
@@ -322,42 +318,119 @@ fn theme_step(
         ));
     }
 
-    div()
+    let mut swatches = div()
+        .absolute()
+        .top(px(655.))
+        .left(px(41.))
         .flex()
-        .flex_col()
-        .items_center()
-        .gap(px(20.))
-        .child(preview(theme))
-        .child(heading(theme, "Select your preferred theme and color."))
-        .child(cards)
+        .gap(px(16.));
+    for (index, color) in theme.accent_swatches.iter().enumerate() {
+        let dot = div()
+            .id(("swatch", index))
+            .flex()
+            .items_center()
+            .justify_center()
+            .size(px(64.))
+            .rounded_full()
+            .border_4()
+            .border_color(if index == view.accent {
+                theme.accent_dim
+            } else {
+                gpui::transparent_black()
+            })
+            .cursor_pointer()
+            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                this.accent = index;
+                theme::apply(cx, this.theme_choice, this.accent);
+                cx.notify();
+            }))
+            .child(div().size(px(42.)).rounded_full().bg(*color));
+        swatches = swatches.child(dot);
+    }
+    step.child(swatches)
 }
 
-/// A small picture of the player, so the theme choice shows what it changes.
+/// The player at 55% size, so the theme choice shows what it changes.
 fn preview(theme: &Theme) -> impl IntoElement {
+    let dim = theme.fg_tertiary;
+
+    let mut window_buttons = div().flex().items_center();
+    for name in [
+        "win-minimize",
+        "win-maximize",
+        "win-fullscreen",
+        "win-close",
+    ] {
+        window_buttons = window_buttons.child(div().px(px(3.3)).child(icon(name, px(13.2), dim)));
+    }
+
+    let mut extras = div().flex().items_center().gap(px(11.));
+    for name in ["ctl-audio", "ctl-subtitles", "ctl-settings", "ctl-queue"] {
+        extras = extras.child(icon(name, px(13.2), dim));
+    }
+
+    let time = |text: &'static str| {
+        div()
+            .text_size(px(7.7))
+            .text_color(theme.fg_tertiary)
+            .child(text)
+    };
+
     div()
+        .absolute()
+        .top(px(19.))
+        .left(px(17.))
+        .w(px(1056.))
+        .h(px(594.))
         .flex()
         .flex_col()
-        .w(px(640.))
-        .h(px(200.))
-        .rounded(px(6.))
-        .overflow_hidden()
+        .justify_between()
         .bg(theme.video_background)
-        .child(div().h(px(18.)).w_full().bg(theme.top_bar_background))
-        .child(div().flex_1())
+        .overflow_hidden()
         .child(
             div()
                 .flex()
                 .items_center()
-                .gap(px(10.))
-                .h(px(26.))
-                .px(px(10.))
+                .justify_between()
+                .h(px(22.))
+                .px(px(3.3))
+                .bg(theme.top_bar_background)
+                .child(img(APP_ICON.clone()).size(px(13.2)))
+                .child(window_buttons),
+        )
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(11.))
+                .h(px(29.7))
+                .px(px(11.))
                 .bg(theme.controls_background)
-                .child(div().w(px(46.)).h(px(16.)).rounded(px(3.)).bg(theme.accent))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(4.4))
+                        .child(icon("prev", px(13.2), dim))
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .w(px(29.7))
+                                .h(px(17.))
+                                .rounded(px(3.))
+                                .bg(theme.accent)
+                                .child(icon("play", px(13.2), theme.accent_text)),
+                        )
+                        .child(icon("next", px(13.2), dim)),
+                )
+                .child(time("00:02:10"))
                 .child(
                     div()
                         .relative()
                         .flex_1()
-                        .h(px(8.))
+                        .h(px(14.))
                         .rounded(px(3.))
                         .bg(theme.seek_track)
                         .child(
@@ -366,15 +439,34 @@ fn preview(theme: &Theme) -> impl IntoElement {
                                 .top_0()
                                 .left_0()
                                 .h_full()
-                                .w(relative(0.2))
+                                .w(relative(0.08))
                                 .rounded(px(3.))
                                 .bg(theme.seek_played),
+                        )
+                        .child(
+                            div()
+                                .absolute()
+                                .top_0()
+                                .left(relative(0.08))
+                                .h_full()
+                                .w(px(3.))
+                                .bg(theme.accent),
                         ),
-                ),
+                )
+                .child(time("00:25:40"))
+                .child(icon("volume", px(13.2), dim))
+                .child(
+                    div()
+                        .w(px(36.))
+                        .h(px(9.))
+                        .rounded(px(2.))
+                        .bg(theme.seek_track),
+                )
+                .child(extras),
         )
 }
 
-/// One theme card. The chosen one has an orange border.
+/// One theme card, with its name under it. The chosen one has an accent border.
 fn theme_card(
     theme: &Theme,
     index: usize,
@@ -382,167 +474,183 @@ fn theme_card(
     selected: bool,
     cx: &Context<OnboardingView>,
 ) -> impl IntoElement {
-    let mut card = div()
+    let face = div().size(px(100.)).rounded(px(12.));
+    let face = match index {
+        0 => face.bg(rgb(0xafafaf)),
+        1 => face.bg(rgb(0x222222)),
+        // Dark on the left, light on the right, split on the diagonal.
+        _ => face.bg(linear_gradient(
+            238.7,
+            linear_color_stop(rgb(0xafafaf), 0.52411),
+            linear_color_stop(rgb(0x222222), 0.52411),
+        )),
+    };
+
+    div()
         .id(name)
-        .relative()
-        .size(px(110.))
-        .rounded(px(10.))
-        .overflow_hidden()
+        .absolute()
+        .top(px(286.))
+        .left(px(327. + 156. * index as f32))
+        .w(px(124.))
+        .flex()
+        .flex_col()
+        .items_center()
+        .gap(px(18.))
         .cursor_pointer()
         .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
             this.theme_choice = index;
             theme::apply(cx, this.theme_choice, this.accent);
             cx.notify();
-        }));
-
-    card = match index {
-        0 => card.bg(rgb(0xb3b3b3)),
-        1 => card.bg(rgb(0x222222)),
-        _ => card
-            .bg(rgb(0x222222))
-            .child(
-                div()
-                    .absolute()
-                    .top_0()
-                    .right_0()
-                    .w(px(110.))
-                    .h(px(110.))
-                    .bg(rgb(0xb3b3b3)),
-            )
-            .child(
-                div()
-                    .absolute()
-                    .top_0()
-                    .left_0()
-                    .w(px(110.))
-                    .h(px(110.))
-                    .bg(rgb(0x222222))
-                    .rounded(px(0.)),
-            ),
-    };
-
-    if selected {
-        card = card.border_2().border_color(theme.accent);
-    }
-
-    div()
-        .flex()
-        .flex_col()
-        .items_center()
-        .gap(px(10.))
-        .child(card)
-        .child(body_text(theme, name))
-}
-
-/// The accent colour swatches, at the bottom left of the theme step. The
-/// chosen one has a ring.
-fn swatches(
-    theme: &Theme,
-    view: &OnboardingView,
-    cx: &Context<OnboardingView>,
-) -> impl IntoElement {
-    let mut row = div().flex().items_center().gap(px(10.));
-    for (index, color) in theme.accent_swatches.iter().enumerate() {
-        let mut dot = div()
-            .id(("swatch", index))
-            .size(px(32.))
-            .rounded_full()
-            .bg(*color)
-            .cursor_pointer()
-            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                this.accent = index;
-                theme::apply(cx, this.theme_choice, this.accent);
-                cx.notify();
-            }));
-        if index == view.accent {
-            dot = dot.border_2().border_color(theme.accent);
-        }
-        row = row.child(dot);
-    }
-    row
+        }))
+        .child(
+            div()
+                .p(px(8.))
+                .rounded(px(19.))
+                .border_4()
+                .border_color(if selected {
+                    theme.accent
+                } else {
+                    gpui::transparent_black()
+                })
+                .child(face),
+        )
+        .child(
+            div()
+                .text_size(px(16.))
+                .font_weight(FontWeight::LIGHT)
+                .text_color(theme.fg_secondary)
+                .child(name),
+        )
 }
 
 fn shortcuts_step(theme: &Theme) -> impl IntoElement {
-    // Each row holds two shortcuts, one on each side.
-    let rows = [
-        (
-            ("Play / Pause", &["Space"][..]),
-            ("Toggle Fullscreen", &["F"][..]),
-        ),
-        (
-            ("Seek Backward / Forward", &["←", "→"][..]),
-            ("Increase / Decrease Volume", &["↑", "↓"][..]),
-        ),
-        (
-            ("Previous / Next Item", &["<", ">"][..]),
-            ("Show / Hide Queue", &["Q"][..]),
-        ),
-        (
-            ("Previous / Next Frame", &[",", "."][..]),
-            ("Show / Hide File Browser", &["L"][..]),
-        ),
-        (
-            ("Cycle Subtitle Track", &["V"][..]),
-            ("Take a Snapshot", &["SHIFT", "S"][..]),
-        ),
-        (
-            ("Cycle Audio Track", &["B"][..]),
-            ("Record", &["SHIFT", "R"][..]),
-        ),
+    // Each side holds six shortcuts, as an action and its keys.
+    let left = [
+        ("Play / Pause", &["Space"][..]),
+        ("Seek Backward / Forward", &["←", "→"][..]),
+        ("Previous / Next Item", &["<", ">"][..]),
+        ("Previous / Next Frame", &[",", "."][..]),
+        ("Cycle Subtitle Track", &["V"][..]),
+        ("Cycle Audio Track", &["B"][..]),
+    ];
+    let right = [
+        ("Toggle Fullscreen", &["F"][..]),
+        ("Increase / Decrease Volume", &["↑", "↓"][..]),
+        ("Show / Hide Queue", &["Q"][..]),
+        ("Show / Hide File Browser", &["L"][..]),
+        ("Take a Snapshot", &["SHIFT", "S"][..]),
+        ("Record", &["SHIFT", "R"][..]),
     ];
 
-    let mut table = div().flex().flex_col().gap(px(18.)).pt(px(24.));
-    for ((left, left_keys), (right, right_keys)) in rows {
-        table = table.child(
+    div()
+        .size_full()
+        .child(
             div()
+                .absolute()
+                .top(px(60.))
+                .w_full()
+                .text_center()
+                .text_size(px(24.))
+                .line_height(px(42.))
+                .text_color(theme.fg_tertiary)
+                .child("Learn the basic keyboard shortcuts."),
+        )
+        .child(
+            div()
+                .absolute()
+                .top(px(154.))
+                .left(px(62.))
                 .flex()
                 .items_center()
-                .gap(px(40.))
-                .child(shortcut(theme, left, left_keys))
-                .child(shortcut(theme, right, right_keys)),
-        );
-    }
-
-    div()
-        .flex()
-        .flex_col()
-        .items_center()
-        .gap(px(12.))
-        .child(heading(theme, "Learn the basic keyboard shortcuts."))
-        .child(table)
+                .gap(px(150.))
+                .child(shortcut_column(theme, &left))
+                .child(shortcut_column(theme, &right)),
+        )
+        .child(
+            div()
+                .absolute()
+                .bottom(px(56.))
+                .left(px(62.))
+                .h(px(32.))
+                .flex()
+                .items_center()
+                .text_size(px(16.))
+                .text_color(theme.fg_disabled)
+                .child("Find the full list in the menu."),
+        )
 }
 
-/// An action, and its keys in dark boxes. Keys written as a pair are
-/// separated by a slash, except for modifier pairs such as SHIFT + S.
-fn shortcut(theme: &Theme, action: &'static str, keys: &[&'static str]) -> impl IntoElement {
-    let pair_with_slash = keys.len() == 2 && keys[0] != "SHIFT";
-
-    let mut row = div().flex().flex_1().items_center().gap(px(10.)).child(
-        div()
-            .w(px(200.))
-            .text_sm()
-            .text_color(theme.fg_tertiary)
-            .child(action),
-    );
-
-    for (index, key) in keys.iter().enumerate() {
-        if index > 0 && pair_with_slash {
-            row = row.child(div().text_color(theme.fg_disabled).child("/"));
-        }
-        row = row.child(
+/// A column of actions, and next to it the keys that run them.
+fn shortcut_column(theme: &Theme, rows: &[(&'static str, &[&'static str])]) -> impl IntoElement {
+    let mut actions = div().flex().flex_col().gap(px(40.)).w(px(220.));
+    let mut keys = div().flex().flex_col().gap(px(40.)).w(px(153.));
+    for (action, row) in rows {
+        actions = actions.child(
             div()
                 .flex()
                 .items_center()
-                .justify_center()
-                .min_w(px(40.))
-                .h(px(40.))
-                .px(px(10.))
-                .rounded(px(6.))
-                .bg(theme.settings_option)
-                .text_sm()
-                .text_color(theme.fg_secondary)
-                .child(*key),
+                .h(px(42.))
+                .text_size(px(16.))
+                .line_height(px(28.))
+                .font_weight(FontWeight::LIGHT)
+                .text_color(theme.fg_tertiary)
+                .child(*action),
         );
+        keys = keys.child(key_row(theme, row));
+    }
+    div()
+        .flex()
+        .items_start()
+        .gap(px(20.))
+        .child(actions)
+        .child(keys)
+}
+
+/// The keys of one shortcut. A pair is separated by a slash, except for a
+/// modifier and its key, which sit together.
+fn key_row(theme: &Theme, keys: &[&'static str]) -> impl IntoElement {
+    let modifier = keys.first() == Some(&"SHIFT");
+    let mut row = div()
+        .flex()
+        .items_center()
+        .gap(px(if modifier { 4. } else { 10. }));
+    for (index, key) in keys.iter().enumerate() {
+        if index > 0 && !modifier {
+            row = row.child(
+                div()
+                    .text_size(px(16.))
+                    .line_height(px(28.))
+                    .text_color(theme.fg_tertiary)
+                    .child("/"),
+            );
+        }
+        // The keys of a slash pair are narrow. Others get wider caps.
+        let wide = modifier || keys.len() == 1;
+        row = row.child(key_cap(theme, key, wide));
     }
     row
+}
+
+fn key_cap(theme: &Theme, key: &'static str, wide: bool) -> impl IntoElement {
+    div()
+        .flex()
+        .items_center()
+        .justify_center()
+        .h(px(42.))
+        .px(px(if wide { 20. } else { 12. }))
+        .rounded(px(12.))
+        .border_3()
+        .border_color(theme.border)
+        .bg(theme.controls_background)
+        .shadow(vec![BoxShadow {
+            color: rgba(0x5c5c5c40).into(),
+            offset: point(px(0.), px(6.)),
+            blur_radius: px(0.),
+            spread_radius: px(0.),
+        }])
+        .text_size(px(16.))
+        .line_height(px(28.))
+        .font_weight(FontWeight::LIGHT)
+        .text_color(theme.fg_bright)
+        .child(key)
 }

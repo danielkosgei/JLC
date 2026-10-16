@@ -215,6 +215,9 @@ pub struct View<'a> {
     pub query: Option<&'a str>,
     /// The items of the playlist that is open, if one is.
     pub playlist: Option<&'a [String]>,
+    /// The path to the place shown, for the header.
+    pub path: &'a [Place],
+    pub can_go_back: bool,
 }
 
 /// The browser for the current place.
@@ -225,9 +228,11 @@ pub fn browser(
     cx: &Context<PlayerView>,
 ) -> impl IntoElement {
     let query = view.query.filter(|query| !query.is_empty());
+    let mut count = 0;
     let body = if place == Place::Home {
         let mut sections = div().flex().flex_col().gap(px(24.)).w_full();
         for (title, section) in home_items(cx) {
+            count += section.len();
             let section = matching(section, query);
             sections = sections.child(section_block(theme, title, &section, view.list, cx));
         }
@@ -237,6 +242,7 @@ pub fn browser(
             Some(addresses) => playlist_items(addresses),
             None => items(place, cx, view.folder, view.order),
         };
+        count = listed.len();
         let listed = matching(listed, query);
         if listed.is_empty() {
             div()
@@ -260,13 +266,32 @@ pub fn browser(
     }
 
     div()
-        .id("browser")
+        .flex()
+        .flex_col()
         .flex_1()
         .min_w_0()
         .h_full()
-        .overflow_y_scroll()
+        .px(px(20.))
+        .pt(px(8.))
         .bg(theme.background)
-        .child(div().p(px(20.)).child(column))
+        .child(super::sidebar::browse_header(
+            theme,
+            view.path,
+            count,
+            view.can_go_back,
+            view.query,
+            cx,
+        ))
+        .child(div().h(px(1.)).w_full().mt(px(12.)).bg(theme.divider))
+        .child(
+            div()
+                .id("browser")
+                .flex_1()
+                .min_h_0()
+                .overflow_y_scroll()
+                .py(px(20.))
+                .child(column),
+        )
 }
 
 /// The items whose names contain the search text, ignoring case.
@@ -301,7 +326,12 @@ fn section_block(
         );
     }
 
-    let mut grid = div().flex().flex_wrap().gap(px(14.)).w_full();
+    let mut grid = div()
+        .flex()
+        .flex_wrap()
+        .gap_x(px(20.))
+        .gap_y(px(40.))
+        .w_full();
     for item in items {
         grid = grid.child(if list {
             list_item(theme, item.clone(), cx).into_any_element()
@@ -383,9 +413,9 @@ fn card(theme: &Theme, item: Item, cx: &Context<PlayerView>) -> impl IntoElement
         .flex()
         .items_center()
         .justify_center()
-        .w(px(300.))
-        .h(px(169.))
-        .rounded(px(4.))
+        .w(px(316.))
+        .h(px(178.))
+        .rounded(px(8.))
         .bg(theme.settings_search);
 
     match item {
@@ -420,7 +450,7 @@ fn card(theme: &Theme, item: Item, cx: &Context<PlayerView>) -> impl IntoElement
         .flex()
         .flex_col()
         .gap(px(8.))
-        .w(px(300.))
+        .w(px(316.))
         .cursor_pointer()
         .on_click(press(item, cx))
         .child(thumb)

@@ -2,8 +2,10 @@
 
 mod browser;
 mod controls;
+mod customize;
 pub(crate) mod effects;
 pub mod icon;
+pub mod layout;
 mod menu;
 mod panels;
 mod sidebar;
@@ -41,6 +43,8 @@ pub struct PlayerView {
     sidebar_open: bool,
     /// Whether the top bar, sidebar and controls are hidden.
     hide_ui: bool,
+    /// The bottom bar layout being edited in the customize overlay, while it is open.
+    customizing: Option<layout::Layout>,
     /// Whether the library browser fills the main area instead of the video.
     browse: bool,
     /// Whether a video has been started, so the miniplayer has something to show.
@@ -60,6 +64,8 @@ pub struct PlayerView {
     open_playlist: Option<String>,
     /// Where the seek bar was last painted, for turning clicks into positions.
     seek_track: controls::TrackBounds,
+    /// The file the window was last sized to, so it is sized once per video.
+    fitted: Option<std::path::PathBuf>,
     /// Takes the keyboard shortcuts while the player is shown.
     focus: FocusHandle,
 }
@@ -68,7 +74,7 @@ impl PlayerView {
     /// Sets the volume from a pointer position along the volume bar.
     fn set_volume_from(&mut self, x: Pixels, bounds: Bounds<Pixels>, cx: &mut Context<Self>) {
         let fraction = ((x - bounds.left()) / bounds.size.width).clamp(0.0, 1.0);
-        engine::set_volume(cx, (fraction * 100.0).round() as i32);
+        engine::set_volume(cx, controls::fraction_to_volume(fraction).round() as i32);
     }
 
     /// Sets the position from a pointer position along the seek bar.
@@ -172,6 +178,7 @@ impl PlayerView {
             open_select: None,
             sidebar_open: true,
             hide_ui: false,
+            customizing: None,
             browse: false,
             loaded: false,
             mini_queue: false,
@@ -182,8 +189,88 @@ impl PlayerView {
             search: None,
             open_playlist: None,
             seek_track: Rc::new(Cell::new(None)),
+            fitted: None,
             focus: cx.focus_handle(),
         }
+    }
+
+    /// Sizes the window to a video that has just started: the video at its own
+    /// size, plus the bars and sidebar around it, and no bigger than the screen.
+    fn fit_window_to(
+        &mut self,
+        video: Size<DevicePixels>,
+        bar_height: Pixels,
+        window: &mut Window,
+        cx: &App,
+    ) {
+        if window.is_fullscreen() || window.is_maximized() || self.browse {
+            return;
+        }
+        if !crate::prefs::load().is_none_or(|prefs| prefs.resize_to_video) {
+            return;
+        }
+        let scale = window.scale_factor();
+        let (mut width, mut height) = (video.width.0 as f32 / scale, video.height.0 as f32 / scale);
+        if width < 1.0 || height < 1.0 {
+            return;
+        }
+        // The window around the video: top bar, controls, and the sidebar if shown.
+        let chrome_height = 40.0 + f32::from(bar_height);
+        let chrome_width = 0.0;
+        if let Some(display) = window.display(cx) {
+            let screen = display.bounds().size;
+            let room_width = f32::from(screen.width) * 0.95 - chrome_width;
+            let room_height = f32::from(screen.height) * 0.9 - chrome_height;
+            let shrink = (room_width / width).min(room_height / height).min(1.0);
+            width *= shrink;
+            height *= shrink;
+        }
+        // Keep the controls usable for very small videos.
+        let target = size(
+            px((width + chrome_width).max(640.0)),
+            px((height + chrome_height).max(360.0)),
+        );
+        window.resize(target);
+    }
+
+    /// Runs a control placed in the bottom bar.
+    fn run_control(&mut self, control: layout::Control, cx: &mut Context<Self>) {
+        use layout::Control;
+        match control {
+            Control::Spacer
+            | Control::Divider
+            | Control::FileName
+            | Control::FolderName
+            | Control::Location
+            | Control::Title
+            | Control::Menu
+            | Control::Fullscreen => {}
+            Control::SidebarToggle => self.sidebar_open = !self.sidebar_open,
+            Control::Backward10 => engine::seek_by(cx, -10_000),
+            Control::Forward10 => engine::seek_by(cx, 10_000),
+            Control::Backward15 => engine::seek_by(cx, -engine::SKIP_SEEK),
+            Control::Forward15 => engine::seek_by(cx, engine::SKIP_SEEK),
+            Control::Stop => engine::stop(cx),
+            Control::Snapshot => {
+                if let Err(reason) = engine::take_snapshot(cx) {
+                    eprintln!("snapshot failed: {reason}");
+                }
+            }
+            Control::Sidebar => self.sidebar_open = !self.sidebar_open,
+            Control::Home => self.open_place(Place::Home),
+            Control::Playlists => self.open_place(Place::Playlists),
+            Control::Settings => crate::settings::open_window(cx),
+            Control::Quit => cx.quit(),
+        }
+        cx.notify();
+    }
+
+    /// Shows a place in the sidebar and the browser, leaving any open folder.
+    fn open_place(&mut self, place: Place) {
+        self.sidebar = vec![place];
+        self.folder_listings.clear();
+        self.open_playlist = None;
+        self.browse = true;
     }
 
     /// The keyboard shortcuts from the onboarding page, plus mute.
@@ -292,6 +379,26 @@ impl Render for PlayerView {
         }
 
         let playback = engine::snapshot(cx);
+        let bar_layout = self
+            .customizing
+            .clone()
+            .unwrap_or_else(|| layout::current(cx));
+        // The bar is two rows tall once the user has put controls on it.
+        let bar_height = if bar_layout.customized() {
+            controls::TWO_ROWS
+        } else {
+            controls::HEIGHT
+        };
+
+        // A video that has just started sets the size of the window.
+        if let (Some(image), Some(current)) = (frame.as_ref(), playback.current.as_ref())
+            && self.fitted.as_ref() != Some(current)
+        {
+            self.fitted = Some(current.clone());
+            // Most people want the sidebar out of the way while they watch.
+            self.sidebar_open = false;
+            self.fit_window_to(image.size(0), bar_height, window, cx);
+        }
 
         div()
             .relative()
@@ -300,21 +407,24 @@ impl Render for PlayerView {
             .size_full()
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::on_key))
-            .child(top_bar::top_bar(theme, cx))
+            .child(top_bar::top_bar(
+                theme,
+                &top_bar::Bar {
+                    layout: &bar_layout,
+                    customizing: self.customizing.is_some(),
+                    browsing: self.browse,
+                    names: &controls::Names::of(cx),
+                },
+                cx,
+            ))
             .child(
                 div()
                     .flex()
+                    .relative()
                     .flex_1()
                     .min_h_0()
-                    .when(self.sidebar_open, |row| {
-                        row.child(sidebar::sidebar(
-                            theme,
-                            &self.sidebar,
-                            self.sidebar.len() > 1
-                                || !self.folder_listings.is_empty()
-                                || self.open_playlist.is_some(),
-                            cx,
-                        ))
+                    .when(self.browse, |row| {
+                        row.child(sidebar::nav(theme, &self.sidebar, cx))
                     })
                     .child(if self.browse {
                         let place = self.sidebar[self.sidebar.len() - 1];
@@ -327,12 +437,39 @@ impl Render for PlayerView {
                                 order: self.order,
                                 query: self.search.as_deref(),
                                 playlist: playlist_addresses.as_deref(),
+                                path: &self.sidebar,
+                                can_go_back: self.sidebar.len() > 1
+                                    || !self.folder_listings.is_empty()
+                                    || self.open_playlist.is_some(),
                             },
                             cx,
                         )
                         .into_any_element()
                     } else {
-                        video_area(theme, self.bar, frame, notice, cx).into_any_element()
+                        video_area(
+                            theme,
+                            self.bar,
+                            frame,
+                            notice,
+                            &playback.title(),
+                            window.viewport_size().height,
+                            cx,
+                        )
+                        .into_any_element()
+                    })
+                    // Beside a video the sidebar floats over it, so the video keeps
+                    // the whole window and the sidebar can be put away.
+                    .when(self.sidebar_open && !self.browse, |row| {
+                        row.child(div().absolute().top_0().left_0().h_full().child(
+                            sidebar::sidebar(
+                                theme,
+                                &self.sidebar,
+                                self.sidebar.len() > 1
+                                    || !self.folder_listings.is_empty()
+                                    || self.open_playlist.is_some(),
+                                cx,
+                            ),
+                        ))
                     }),
             )
             .when(!self.browse, |root| {
@@ -341,7 +478,7 @@ impl Render for PlayerView {
                     controls::BarState {
                         bar: self.bar,
                         playing: playback.playing(),
-                        volume: playback.volume as f32 / 100.0,
+                        volume: playback.volume as f32,
                         muted: playback.muted,
                         timeline: self.subtitle_timeline,
                         panel: self.panel,
@@ -351,9 +488,15 @@ impl Render for PlayerView {
                     },
                     &self.volume_track,
                     &self.seek_track,
+                    self.customizing.as_ref(),
                     cx,
                 ))
             })
+            .children(
+                self.customizing
+                    .as_ref()
+                    .map(|draft| customize::overlay(theme, draft, cx)),
+            )
             .children(self.panel.map(|panel| {
                 panels::panel(
                     theme,
@@ -363,6 +506,8 @@ impl Render for PlayerView {
                     self.open_select,
                     &tracks,
                     &queue_items,
+                    bar_height,
+                    window.viewport_size().height,
                     cx,
                 )
             }))
@@ -392,8 +537,12 @@ fn video_area(
     bar: controls::Bar,
     frame: Option<Arc<RenderImage>>,
     notice: Option<String>,
+    title: &str,
+    window_height: Pixels,
     cx: &Context<PlayerView>,
 ) -> impl IntoElement {
+    // The album art takes about three quarters of the height between the bars.
+    let art = ((window_height - px(94.)) * 0.75).max(px(160.));
     let mut area = div()
         .flex_1()
         .min_w_0()
@@ -416,13 +565,18 @@ fn video_area(
 
     if bar == controls::Bar::Music {
         area = area
-            .child(div().size(px(360.)).rounded(px(8.)).bg(gpui::rgb(0x000000)))
+            .child(div().size(art).rounded(px(14.)).bg(gpui::rgb(0x000000)))
             .child(
                 div()
-                    .pt(px(24.))
+                    .pt(px(64.))
                     .text_size(px(18.))
                     .text_color(theme.fg_primary)
-                    .child("untangle - juxtopposed"),
+                    .child(
+                        std::path::Path::new(title)
+                            .file_stem()
+                            .map(|stem| stem.to_string_lossy().into_owned())
+                            .unwrap_or_else(|| title.to_string()),
+                    ),
             );
     } else if let Some(frame) = frame {
         area = area.child(img(frame).size_full().object_fit(ObjectFit::Contain));

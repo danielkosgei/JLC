@@ -69,6 +69,227 @@ pub fn sidebar(
         .child(panel(theme, path, can_go_back, cx))
 }
 
+/// The orange, filled variant of a rail icon, shown for the place that is open.
+fn active_name(name: &'static str) -> &'static str {
+    match name {
+        "rail-home" => "active-home",
+        "rail-media" => "active-videos",
+        "rail-music" => "active-music",
+        "rail-stream" => "active-network",
+        "rail-playlist" => "active-playlist",
+        other => other,
+    }
+}
+
+/// The labelled navigation of the browser: the places of the icon rail with
+/// their names, in a panel beside the content.
+pub fn nav(theme: &Theme, path: &[Place], cx: &Context<PlayerView>) -> impl IntoElement {
+    let items: [(&'static str, &'static str, Option<Place>); 7] = [
+        ("rail-home", "Home", Some(Place::Home)),
+        ("rail-media", "Videos", Some(Place::Videos)),
+        ("rail-music", "Music", Some(Place::Music)),
+        ("rail-stream", "Network", Some(Place::Network)),
+        ("rail-playlist", "Playlists", Some(Place::Playlists)),
+        ("rail-history", "Recent", None),
+        ("rail-add", "Add item", None),
+    ];
+
+    let hover = theme.hover;
+    let mut panel = div()
+        .flex()
+        .flex_col()
+        .gap(px(6.))
+        .w(px(201.))
+        .h_full()
+        .p(px(8.))
+        .rounded(px(8.))
+        .bg(theme.sidebar_background);
+
+    for (name, label, target) in items {
+        let active = target == Some(path[0]);
+        let mut row = div()
+            .id(label)
+            .flex()
+            .items_center()
+            .gap(px(12.))
+            .h(px(40.))
+            .px(px(12.))
+            .rounded(px(4.))
+            .text_size(px(14.))
+            .text_color(if active {
+                theme.fg_bright
+            } else {
+                theme.fg_primary
+            })
+            .hover(move |style| style.bg(hover))
+            .child(icon(
+                if active { active_name(name) } else { name },
+                px(24.),
+                if active {
+                    theme.accent
+                } else {
+                    theme.fg_secondary
+                },
+            ))
+            .child(label);
+        if active {
+            row = row.bg(theme.hover);
+        }
+        if let Some(target) = target {
+            row = row
+                .cursor_pointer()
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.browse = true;
+                    this.sidebar = vec![target];
+                    this.folder_listings.clear();
+                    this.open_playlist = None;
+                    cx.notify();
+                }));
+        }
+        panel = panel.child(row);
+    }
+
+    div().flex_none().h_full().p(px(8.)).pr(px(0.)).child(panel)
+}
+
+/// The header above the browser's content: back and forward, the path, how
+/// many items there are, and the sort, view and search buttons.
+pub fn browse_header(
+    theme: &Theme,
+    path: &[Place],
+    count: usize,
+    can_go_back: bool,
+    search: Option<&str>,
+    cx: &Context<PlayerView>,
+) -> impl IntoElement {
+    let mut crumbs = div()
+        .flex()
+        .items_center()
+        .gap(px(8.))
+        .min_w_0()
+        .text_size(px(16.));
+    for (index, place) in path.iter().enumerate() {
+        if index > 0 {
+            crumbs = crumbs.child(separator(theme));
+        }
+        let last = index + 1 == path.len();
+        crumbs = crumbs.child(
+            div()
+                .text_color(if last {
+                    theme.fg_bright
+                } else {
+                    theme.fg_secondary
+                })
+                .when(last, |crumb| crumb.font_weight(FontWeight::MEDIUM))
+                .child(place.label()),
+        );
+    }
+
+    let field = div()
+        .id("browse-search")
+        .flex()
+        .items_center()
+        .gap(px(10.))
+        .w(px(245.))
+        .h(px(34.))
+        .px(px(8.))
+        .rounded(px(6.))
+        .bg(theme.settings_search)
+        .cursor_pointer()
+        .text_sm()
+        .text_color(match search {
+            Some(query) if !query.is_empty() => theme.fg_primary,
+            _ => theme.fg_disabled,
+        })
+        .child(icon("sidebar-search", px(24.), theme.fg_tertiary))
+        .child(match search {
+            Some(query) if !query.is_empty() => query.to_string(),
+            _ => "Search".to_string(),
+        })
+        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+            this.search = match this.search {
+                Some(_) => None,
+                None => Some(String::new()),
+            };
+            cx.notify();
+        }));
+
+    div()
+        .flex()
+        .items_center()
+        .justify_between()
+        .gap(px(20.))
+        .w_full()
+        .h(px(40.))
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(16.))
+                .min_w_0()
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(12.))
+                        .child(back_button(theme, can_go_back, cx))
+                        .child(icon("arrow-right", px(24.), theme.fg_secondary).opacity(0.3)),
+                )
+                .child(crumbs),
+        )
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(14.))
+                .child(
+                    div()
+                        .text_sm()
+                        .text_color(theme.fg_tertiary)
+                        .child(format!("{count} items")),
+                )
+                .child(menu_button(
+                    icon("sidebar-sort", px(24.), theme.fg_secondary),
+                    Kind::Sort,
+                    cx,
+                ))
+                .child(menu_button(
+                    icon("sidebar-view", px(24.), theme.fg_secondary),
+                    Kind::View,
+                    cx,
+                ))
+                .child(field)
+                .child(menu_button(
+                    icon("plus", px(24.), theme.fg_secondary),
+                    menu::kind_for_place(path[path.len() - 1]),
+                    cx,
+                ))
+                .child(icon("header-more", px(24.), theme.fg_secondary)),
+        )
+}
+
+/// The back arrow. It goes up one level, and does nothing at a root.
+fn back_button(theme: &Theme, can_go_back: bool, cx: &Context<PlayerView>) -> impl IntoElement {
+    let mut back = div().id("sidebar-back").flex().items_center().child(icon(
+        "arrow-left",
+        px(24.),
+        theme.fg_secondary,
+    ));
+    if can_go_back {
+        back = back
+            .cursor_pointer()
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.browse = true;
+                // Leave an opened folder first, then go up a sidebar level.
+                if this.open_playlist.take().is_none() && this.folder_listings.pop().is_none() {
+                    this.sidebar.pop();
+                }
+                cx.notify();
+            }));
+    }
+    back
+}
+
 fn rail(theme: &Theme, path: &[Place], cx: &Context<PlayerView>) -> impl IntoElement {
     // Each icon opens a root place. The last two do nothing yet.
     let items: [(&'static str, Option<Place>); 7] = [
@@ -99,6 +320,7 @@ fn rail(theme: &Theme, path: &[Place], cx: &Context<PlayerView>) -> impl IntoEle
         .children(items.into_iter().map(|(name, target)| {
             let active = at_root && target == Some(path[0]);
             let color = if active { accent } else { inactive };
+            let name = if active { active_name(name) } else { name };
             let mut item = div()
                 .id(name)
                 .flex()
@@ -172,25 +394,6 @@ fn header(
     can_go_back: bool,
     cx: &Context<PlayerView>,
 ) -> impl IntoElement {
-    // Back goes up one level. At a root there is nowhere to go.
-    let mut back = div().id("sidebar-back").flex().items_center().child(icon(
-        "arrow-left",
-        px(24.),
-        theme.fg_secondary,
-    ));
-    if can_go_back {
-        back = back
-            .cursor_pointer()
-            .on_click(cx.listener(|this, _, _, cx| {
-                this.browse = true;
-                // Leave an opened folder first, then go up a sidebar level.
-                if this.open_playlist.take().is_none() && this.folder_listings.pop().is_none() {
-                    this.sidebar.pop();
-                }
-                cx.notify();
-            }));
-    }
-
     div()
         .flex()
         .items_center()
@@ -201,7 +404,7 @@ fn header(
                 .flex()
                 .items_center()
                 .gap(px(12.))
-                .child(back)
+                .child(back_button(theme, can_go_back, cx))
                 .child(icon("arrow-right", px(24.), theme.fg_secondary).opacity(0.3)),
         )
         .child(title(theme, path))

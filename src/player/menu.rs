@@ -7,7 +7,10 @@
 
 use gpui::{prelude::*, *};
 
-use super::{PlayerView, icon::icon};
+use super::{
+    PlayerView,
+    icon::{self, icon},
+};
 use crate::dialog::{self, Dialog};
 use crate::theme::Theme;
 
@@ -36,6 +39,8 @@ pub struct Opened {
 enum Mark {
     /// An icon from `assets/icons/vlc`.
     Svg(&'static str),
+    /// A two-tone icon from `assets/icons/duo`, drawn in the accent colours.
+    Duo(&'static str),
 }
 
 /// What pressing an item does, beyond closing the menu.
@@ -52,6 +57,8 @@ enum Action {
     List,
     /// Opens a dialog window.
     Dialog(Dialog),
+    /// Opens the customize overlay.
+    Customize,
     /// Sorts the media folder's videos.
     Sort(crate::media::Order),
     /// Plays or pauses the current file.
@@ -73,8 +80,6 @@ enum Action {
 pub struct Item {
     label: &'static str,
     mark: Option<Mark>,
-    /// Shown instead of a mark when the icon is muted (grey) in the design.
-    muted: bool,
     shortcut: Option<&'static str>,
     submenu: bool,
     selected: bool,
@@ -86,7 +91,6 @@ impl Item {
         Self {
             label,
             mark: None,
-            muted: false,
             shortcut: None,
             submenu: false,
             selected: false,
@@ -99,8 +103,8 @@ impl Item {
         self
     }
 
-    fn muted(mut self) -> Self {
-        self.muted = true;
+    fn duo(mut self, name: &'static str) -> Self {
+        self.mark = Some(Mark::Duo(name));
         self
     }
 
@@ -192,98 +196,93 @@ impl Kind {
             }
             Kind::File => vec![
                 [
-                    Item::new("Play").svg("play"),
-                    Item::new("Mark as Watched").svg("check"),
-                    Item::new("Favorite").svg("favorite"),
-                    Item::new("Stream").svg("rail-stream"),
-                    Item::new("Convert").svg("convert"),
+                    Item::new("Play").duo("play"),
+                    Item::new("Mark as Watched").duo("check"),
+                    Item::new("Favorite").duo("favorite"),
+                    Item::new("Stream").duo("streaming"),
+                    Item::new("Convert").duo("swap"),
                     Item::new("Add to Queue")
-                        .svg("ctl-queue")
+                        .duo("queue")
                         .acts(Action::AddToQueue),
-                    Item::new("Add to Playlist").svg("rail-playlist"),
-                    Item::new("Show in File Explorer").svg("folder"),
-                    Item::new("Go to Source").svg("arrow-right"),
+                    Item::new("Add to Playlist").duo("playlist"),
+                    Item::new("Show in File Explorer").duo("folder"),
+                    Item::new("Go to Source").duo("go-source"),
                     Item::new("Add Subtitle Tracks")
-                        .svg("settings-subtitles")
+                        .duo("subtitles")
                         .opens(Dialog::AddSubtitles),
-                    Item::new("Add Audio Tracks").svg("ctl-audio"),
-                    Item::new("Properties & Metadata")
-                        .svg("settings-info")
-                        .muted(),
+                    Item::new("Add Audio Tracks").duo("audio"),
+                    Item::new("Properties & Metadata").duo("info"),
                 ]
                 .to_vec(),
             ],
             Kind::Folder => vec![
                 [
-                    Item::new("Add File").svg("plus").muted(),
-                    Item::new("Add Folder").svg("folder"),
-                    Item::new("Edit Subtitle Tracks").svg("settings-subtitles"),
-                    Item::new("Edit Audio Tracks").svg("ctl-audio"),
-                    Item::new("Resync").svg("resync"),
-                    Item::new("Info").svg("settings-info").muted(),
+                    Item::new("Add File").duo("add"),
+                    Item::new("Add Folder").duo("new-folder"),
+                    Item::new("Edit Subtitle Tracks").duo("subtitles"),
+                    Item::new("Edit Audio Tracks").duo("audio"),
+                    Item::new("Resync").duo("resync"),
+                    Item::new("Info").duo("info"),
                 ]
                 .to_vec(),
             ],
             Kind::Playlist => vec![
                 [
-                    Item::new("Play").svg("play"),
-                    Item::new("Favorite").svg("favorite"),
-                    Item::new("Shuffle").svg("shuffle"),
-                    Item::new("Export Playlist").svg("folder"),
+                    Item::new("Play").duo("play"),
+                    Item::new("Favorite").duo("favorite"),
+                    Item::new("Shuffle").duo("shuffle"),
+                    Item::new("Export Playlist").duo("export"),
                     Item::new("Add to Queue")
-                        .svg("ctl-queue")
+                        .duo("queue")
                         .acts(Action::AddToQueue),
                     Item::new("Add Subtitle Tracks")
-                        .svg("settings-subtitles")
+                        .duo("subtitles")
                         .opens(Dialog::AddSubtitles),
-                    Item::new("Add Audio Tracks").svg("ctl-audio"),
-                    Item::new("Properties & Metadata")
-                        .svg("settings-info")
-                        .muted(),
+                    Item::new("Add Audio Tracks").duo("audio"),
+                    Item::new("Properties & Metadata").duo("info"),
                 ]
                 .to_vec(),
             ],
             Kind::Video => vec![
                 [
                     Item::new("Play")
-                        .svg("play")
+                        .duo("play")
                         .shortcut("Space")
                         .acts(Action::TogglePlay),
                     Item::new("Stop")
-                        .svg("stop")
+                        .duo("stop")
                         .shortcut("S")
                         .acts(Action::Stop),
                     Item::new("Previous Item")
-                        .svg("prev")
+                        .duo("prev")
                         .shortcut("P")
                         .acts(Action::Previous),
                     Item::new("Next Item")
-                        .svg("next")
+                        .duo("next")
                         .shortcut("N")
                         .acts(Action::Next),
-                    Item::new("Record").svg("settings-recording").shortcut("R"),
+                    Item::new("Record").duo("record").shortcut("R"),
                     Item::new("Hide UI")
-                        .svg("win-fullscreen")
+                        .duo("hide-ui")
                         .shortcut("Ctrl + \\")
                         .hides_ui(),
                 ]
                 .to_vec(),
                 [
-                    Item::new("Playback").svg("settings-playback").submenu(),
-                    Item::new("Video").svg("settings-video").submenu(),
-                    Item::new("Audio").svg("ctl-audio").submenu(),
-                    Item::new("Subtitle").svg("settings-subtitles").submenu(),
-                    Item::new("More Settings").svg("ctl-settings").submenu(),
+                    Item::new("Playback").duo("playback").submenu(),
+                    Item::new("Video").duo("video").submenu(),
+                    Item::new("Audio").duo("audio").submenu(),
+                    Item::new("Subtitle").duo("subtitles").submenu(),
+                    Item::new("More Settings").duo("settings").submenu(),
                 ]
                 .to_vec(),
                 [
-                    Item::new("Playlist").svg("rail-playlist").submenu(),
-                    Item::new("Open Media").svg("folder").submenu(),
+                    Item::new("Playlist").duo("playlist").submenu(),
+                    Item::new("Open Media").duo("open-media").submenu(),
                 ]
                 .to_vec(),
                 [Item::new(concat!("Quit ", env!("APP_NAME")))
-                    .svg("arrow-right")
-                    .muted()
+                    .duo("quit")
                     .shortcut("Ctrl + Q")
                     .acts(Action::Quit)]
                 .to_vec(),
@@ -291,45 +290,47 @@ impl Kind {
             Kind::App => vec![
                 [
                     Item::new("Open File(s)")
-                        .svg("file")
+                        .duo("open-media")
                         .shortcut("Ctrl + O")
                         .acts(Action::OpenFiles),
                     Item::new("Open Folder")
-                        .svg("folder")
+                        .duo("folder")
                         .shortcut("Ctrl + F")
                         .acts(Action::OpenFolder),
                     Item::new("Open Network Stream")
-                        .svg("rail-stream")
+                        .duo("streaming")
                         .shortcut("Ctrl + N")
                         .opens(Dialog::Network),
-                    Item::new("Open Disc").svg("disc").shortcut("Ctrl + D"),
+                    Item::new("Open Disc").duo("disc").shortcut("Ctrl + D"),
                     Item::new("Open Capture Device")
-                        .svg("capture-device")
+                        .duo("capture-device")
                         .shortcut("Ctrl + C"),
-                    Item::new("Convert").svg("convert").shortcut("Ctrl + R"),
+                    Item::new("Convert").duo("swap").shortcut("Ctrl + R"),
                 ]
                 .to_vec(),
                 [
-                    Item::new("Open Recent").svg("recent").submenu(),
+                    Item::new("Open Recent").duo("recent").submenu(),
                     Item::new("Profile (Movies)")
-                        .svg("profile")
+                        .duo("profile")
                         .submenu()
                         .opens_profiles(),
                 ]
                 .to_vec(),
                 [
                     Item::new("Keyboard Shortcuts")
-                        .svg("settings-controls")
+                        .duo("hotkeys")
                         .opens(Dialog::Keyboard),
-                    Item::new("Customize Player").svg("paint"),
+                    Item::new("Customize Player")
+                        .duo("paint")
+                        .acts(Action::Customize),
                     Item::new("Settings")
-                        .svg("ctl-settings")
+                        .duo("settings")
                         .shortcut("Ctrl + P")
                         .acts(Action::Settings),
                 ]
                 .to_vec(),
                 [Item::new(concat!("About ", env!("APP_NAME")))
-                    .svg("settings-info")
+                    .duo("info")
                     .shortcut("Shift + F1")]
                 .to_vec(),
             ],
@@ -425,11 +426,7 @@ fn row(
     cx: &Context<PlayerView>,
 ) -> impl IntoElement {
     let hover = theme.settings_nav_selected;
-    let mark_color = if item.muted {
-        theme.fg_secondary
-    } else {
-        theme.accent
-    };
+    let mark_color = theme.accent;
 
     let mut row = div()
         .id(item.label)
@@ -448,6 +445,11 @@ fn row(
         Action::Dialog(dialog) => row.on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
             this.menu = None;
             dialog::open(cx, dialog);
+            cx.notify();
+        })),
+        Action::Customize => row.on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+            this.customizing = Some(super::layout::current(cx));
+            this.menu = None;
             cx.notify();
         })),
         Action::Grid => row.on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
@@ -528,6 +530,7 @@ fn row(
     if let Some(mark) = item.mark {
         row = row.child(match mark {
             Mark::Svg(name) => icon(name, px(24.), mark_color).into_any_element(),
+            Mark::Duo(name) => icon::duo(theme, name),
         });
     }
 

@@ -20,8 +20,10 @@ use crate::{
 
 const WIDTH: Pixels = px(400.);
 /// Space between the panel's bottom edge and the top of the controls bar.
-const BOTTOM: Pixels = px(74.);
-const TRACK_HEIGHT: Pixels = px(524.);
+/// The gap between a panel and the bars around it.
+const GAP: Pixels = px(20.);
+/// The top bar's height, which a panel stays below.
+const TOP_BAR: Pixels = px(40.);
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Panel {
@@ -173,11 +175,6 @@ pub fn toggle(current: Option<Panel>, target: Panel) -> Option<Panel> {
     }
 }
 
-/// The tall panels fill the window's height. The track panel is a fixed height.
-fn is_tall(panel: Panel) -> bool {
-    !matches!(panel, Panel::Track(_))
-}
-
 /// A tab's icon: an exported icon, or a text glyph if there is no export.
 #[derive(Clone, Copy)]
 enum Mark {
@@ -193,30 +190,36 @@ pub fn panel(
     open_select: Option<Select>,
     tracks: &crate::engine::Tracks,
     queue_items: &[std::path::PathBuf],
+    bar_height: Pixels,
+    window_height: Pixels,
     cx: &Context<PlayerView>,
 ) -> impl IntoElement {
     let mut root = div()
         .absolute()
-        .right(px(20.))
-        .bottom(BOTTOM)
+        .right(GAP)
+        .bottom(bar_height + GAP)
         .w(WIDTH)
+        // A narrow window leaves room beside the panel.
+        .max_w(relative(0.9))
         .flex()
         .flex_col()
-        .rounded(px(6.))
+        .rounded(px(14.))
         .overflow_hidden()
-        .bg(theme.settings_option);
+        .bg(Hsla {
+            a: 1.0,
+            ..theme.sidebar_background
+        });
 
-    root = if is_tall(panel) {
-        root.top(px(20.))
-    } else {
-        root.h(TRACK_HEIGHT)
-    };
+    // A panel is as tall as its content, up to the room between the bars. A
+    // long one scrolls.
+    let room = (window_height - TOP_BAR - GAP * 2. - bar_height).max(px(160.));
+    root = root.max_h(room);
 
     let (tabs, body, footer) = match panel {
         Panel::Track(track) => (
             track_tabs(theme, track),
             track_body(theme, track, tracks, cx).into_any_element(),
-            None,
+            Some(show_preferences(theme, cx).into_any_element()),
         ),
         Panel::Queue(queue) => (
             queue_tabs(theme, queue),
@@ -226,7 +229,8 @@ pub fn panel(
         Panel::Settings(tab) => (
             settings_tabs(theme, tab),
             settings_body(theme, tab, timeline, effect, open_select, cx).into_any_element(),
-            Some(settings_footer(theme, open_select, cx)),
+            (tab != Settings::Playback)
+                .then(|| settings_footer(theme, open_select, cx).into_any_element()),
         ),
     };
 
@@ -274,7 +278,7 @@ fn track_tabs(_theme: &Theme, active: Track) -> Vec<Tab> {
 fn queue_tabs(_theme: &Theme, active: Queue) -> Vec<Tab> {
     vec![
         (
-            Mark::Svg("ctl-queue"),
+            Mark::Svg("queue"),
             "Queue",
             Panel::Queue(Queue::Items),
             active == Queue::Items,
@@ -324,6 +328,20 @@ fn settings_tabs(_theme: &Theme, active: Settings) -> Vec<Tab> {
 }
 
 /// The row of tabs at the top. The active tab has an orange underline.
+/// The two-tone icon of a tab, when the design has one.
+fn two_tone_name(name: &str) -> Option<&'static str> {
+    Some(match name {
+        "settings-playback" => "playback",
+        "settings-video" => "video",
+        "settings-audio" | "ctl-audio" => "audio",
+        "settings-subtitles" | "ctl-subtitles" => "subtitles",
+        "queue" => "queue",
+        "bookmarks" => "bookmarks",
+        "chapters" => "chapters",
+        _ => return None,
+    })
+}
+
 fn tab_bar(theme: &Theme, tabs: Vec<Tab>, cx: &Context<PlayerView>) -> impl IntoElement {
     let mut bar = div()
         .flex()
@@ -331,16 +349,22 @@ fn tab_bar(theme: &Theme, tabs: Vec<Tab>, cx: &Context<PlayerView>) -> impl Into
         .items_center()
         .w_full()
         .h(px(50.))
+        // The panel's clip is square, so the bar rounds its own top corners.
+        .rounded_t(px(14.))
         .bg(theme.settings_header);
 
     for (mark, label, target, active) in tabs {
         let color = if active {
-            theme.accent
+            theme.fg_bright
         } else {
             theme.fg_tertiary
         };
+        // The open tab's icon is two-tone: grey, with parts in the accent colour.
         let mark = match mark {
-            Mark::Svg(name) => icon(name, px(16.), color).into_any_element(),
+            Mark::Svg(name) => match (active, two_tone_name(name)) {
+                (true, Some(two_tone)) => super::icon::duo_sized(theme, two_tone, px(20.)),
+                _ => icon(name, px(16.), color).into_any_element(),
+            },
         };
 
         let mut tab = div()
@@ -370,11 +394,21 @@ fn tab_bar(theme: &Theme, tabs: Vec<Tab>, cx: &Context<PlayerView>) -> impl Into
 
 fn subheading(theme: &Theme, label: &'static str) -> impl IntoElement {
     div()
+        .flex()
+        .flex_col()
+        .mt(px(8.))
+        .child(div().h(px(1.)).w_full().bg(theme.divider))
+        .child(first_heading(theme, label))
+}
+
+/// The heading of the first section, which has no rule above it.
+fn first_heading(theme: &Theme, label: &'static str) -> impl IntoElement {
+    div()
         .px(px(24.))
-        .pt(px(14.))
-        .pb(px(4.))
-        .text_sm()
-        .text_color(theme.fg_tertiary)
+        .pt(px(16.))
+        .pb(px(6.))
+        .text_size(px(16.))
+        .text_color(theme.fg_heading)
         .child(label)
 }
 
@@ -463,6 +497,49 @@ fn file_row(theme: &Theme, name: &'static str, selected: bool) -> impl IntoEleme
     row
 }
 
+/// A small heading in a track panel, with action icons on the right if given.
+fn track_heading(
+    theme: &Theme,
+    label: &'static str,
+    actions: Option<&[&'static str]>,
+) -> impl IntoElement {
+    let mut icons = div().flex().items_center().gap(px(20.));
+    for name in actions.unwrap_or_default() {
+        icons = icons.child(icon(name, px(24.), theme.fg_tertiary));
+    }
+    div()
+        .flex()
+        .items_center()
+        .justify_between()
+        .h(px(60.))
+        .px(px(28.))
+        .text_sm()
+        .text_color(theme.fg_tertiary)
+        .child(label)
+        .child(icons)
+}
+
+/// The button at the bottom of a track panel that opens the full settings.
+fn show_preferences(theme: &Theme, cx: &Context<PlayerView>) -> impl IntoElement {
+    div().p(px(20.)).child(
+        div()
+            .id("show-preferences")
+            .flex()
+            .items_center()
+            .justify_center()
+            .h(px(32.))
+            .rounded(px(6.))
+            .bg(theme.settings_header)
+            .cursor_pointer()
+            .text_sm()
+            .text_color(theme.fg_tertiary)
+            .child("Show Preferences")
+            .on_click(cx.listener(|_, _: &ClickEvent, _, cx| {
+                crate::settings::open_window(cx);
+            })),
+    )
+}
+
 fn track_body(
     theme: &Theme,
     track: Track,
@@ -473,15 +550,16 @@ fn track_body(
         Track::Video => div()
             .flex()
             .flex_col()
-            .child(subheading(theme, "Embedded Tracks"))
+            .child(track_heading(theme, "Embedded Tracks", None))
             .child(choice(theme, "None", false))
             .child(choice(theme, "Track 1", true))
             .into_any_element(),
         Track::Audio => {
-            let mut list = div()
-                .flex()
-                .flex_col()
-                .child(subheading(theme, "Embedded Tracks"));
+            let mut list =
+                div()
+                    .flex()
+                    .flex_col()
+                    .child(track_heading(theme, "Embedded Tracks", None));
             for entry in &tracks.audio {
                 list = list.child(track_choice(
                     theme,
@@ -493,16 +571,17 @@ fn track_body(
                 ));
             }
             list.child(div().h(px(12.)))
-                .child(subheading(theme, "Output Device"))
+                .child(track_heading(theme, "Output Device", Some(&["resync"])))
                 .child(choice(theme, "Speakers", false))
                 .child(choice(theme, "Headphones", true))
                 .into_any_element()
         }
         Track::Subtitles => {
-            let mut list = div()
-                .flex()
-                .flex_col()
-                .child(subheading(theme, "Embedded Tracks"));
+            let mut list =
+                div()
+                    .flex()
+                    .flex_col()
+                    .child(track_heading(theme, "Embedded Tracks", None));
             for entry in &tracks.subtitles {
                 list = list.child(track_choice(
                     theme,
@@ -514,7 +593,11 @@ fn track_body(
                 ));
             }
             list.child(div().h(px(12.)))
-                .child(subheading(theme, "External Tracks"))
+                .child(track_heading(
+                    theme,
+                    "External Tracks",
+                    Some(&["edit", "plus"]),
+                ))
                 .child(file_row(theme, "The_Wand_S01_EN.srt", false))
                 .into_any_element()
         }
@@ -530,7 +613,14 @@ fn list_toolbar(
 ) -> impl IntoElement {
     let mut right = div().flex().items_center().gap(px(12.));
     for action in actions {
-        right = right.child(div().text_color(theme.fg_secondary).child(*action));
+        let name = match *action {
+            "↓↑" => "sort",
+            "⟳" => "repeat",
+            "⤮" => "shuffle",
+            "−" => "remove",
+            _ => "plus",
+        };
+        right = right.child(icon(name, px(24.), theme.fg_secondary));
     }
     div()
         .flex()
@@ -605,7 +695,7 @@ fn queue_body(
                         }))
                         .child(list_row(
                             theme,
-                            div().text_color(theme.fg_tertiary).child("="),
+                            icon("move", px(24.), theme.fg_tertiary),
                             name,
                             "",
                         )),
@@ -654,9 +744,9 @@ fn field(theme: &Theme, label: &'static str, control: impl IntoElement) -> impl 
         .items_center()
         .justify_between()
         .gap(px(12.))
+        .h(px(48.))
         .px(px(24.))
-        .py(px(5.))
-        .child(div().text_sm().text_color(theme.fg_secondary).child(label))
+        .child(div().text_sm().text_color(theme.fg_tertiary).child(label))
         .child(control)
 }
 
@@ -667,26 +757,14 @@ fn select(theme: &Theme, value: &'static str, width: Pixels) -> impl IntoElement
         .items_center()
         .justify_between()
         .w(width)
-        .h(px(32.))
-        .px(px(12.))
+        .h(px(46.))
+        .px(px(16.))
         .rounded(px(6.))
-        .bg(theme.settings_field)
+        .bg(theme.settings_option)
         .text_sm()
-        .text_color(theme.fg_secondary)
+        .text_color(theme.fg_primary)
         .child(value)
         .child(icon("settings-chevron-down", px(18.), theme.fg_secondary))
-}
-
-/// A row with a full-width dropdown under its label.
-fn stacked_select(theme: &Theme, label: &'static str, value: &'static str) -> impl IntoElement {
-    div()
-        .flex()
-        .flex_col()
-        .gap(px(6.))
-        .px(px(24.))
-        .py(px(5.))
-        .child(div().text_sm().text_color(theme.fg_secondary).child(label))
-        .child(select(theme, value, px(352.)))
 }
 
 /// A wide button that opens an effect section.
@@ -695,15 +773,20 @@ fn expand_button(theme: &Theme, target: Effect, cx: &Context<PlayerView>) -> imp
         .id(match target {
             Effect::Equalizer => "expand-equalizer",
             Effect::Essential => "expand-essential",
+            Effect::Compressor => "expand-compressor",
+            Effect::Spatializer => "expand-spatializer",
+            Effect::Widener => "expand-widener",
+            Effect::Crop => "expand-crop",
+            Effect::Colors => "expand-colors",
         })
         .flex()
         .items_center()
         .justify_between()
-        .h(px(36.))
-        .mx(px(24.))
-        .px(px(14.))
-        .rounded(px(4.))
-        .bg(theme.settings_search)
+        .h(px(48.))
+        .mx(px(20.))
+        .px(px(16.))
+        .rounded(px(6.))
+        .bg(theme.settings_header)
         .cursor_pointer()
         .text_sm()
         .text_color(theme.fg_tertiary)
@@ -768,7 +851,7 @@ fn playback_settings(
             "Reverse",
             widgets::toggle(theme, "panel-reverse", false, |_, _, _| {}),
         ))
-        .child(field(theme, "Sleep Timer", select(theme, "Off", px(160.))))
+        .child(field(theme, "Sleep Timer", select(theme, "Off", px(218.))))
         .child(field(
             theme,
             "Audio Visualizer",
@@ -778,7 +861,7 @@ fn playback_settings(
                 "Disabled",
                 VISUALIZER,
                 0,
-                px(160.),
+                px(218.),
                 open_select,
                 cx,
             ),
@@ -811,25 +894,17 @@ fn delay_slider(
         .flex()
         .flex_col()
         .gap(px(6.))
-        .px(px(24.))
-        .pb(px(8.))
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .justify_between()
-                .child(div().text_sm().text_color(theme.fg_secondary).child(label))
-                .child(
-                    div()
-                        .text_sm()
-                        .text_color(theme.fg_secondary)
-                        .child(format!("{seconds:+.3} s")),
-                ),
-        )
+        .pb(px(10.))
+        .child(field(
+            theme,
+            label,
+            value_text_owned(theme, format!("{seconds:.3} s")),
+        ))
         .child(
             div()
                 .relative()
-                .w_full()
+                .mx(px(20.))
+                .cursor_pointer()
                 .cursor_pointer()
                 // Records the slider's bounds each frame, for the handlers.
                 .child(
@@ -867,6 +942,7 @@ fn delay_slider(
                     }
                 })),
         )
+        .child(delay_labels(theme))
 }
 
 /// The delay in seconds for a pointer x over a delay slider, from -10 to 10.
@@ -875,17 +951,36 @@ fn seconds_at(x: Pixels, bounds: Bounds<Pixels>) -> f32 {
 }
 
 fn value_text(theme: &Theme, value: &'static str) -> impl IntoElement {
+    value_text_owned(theme, value.to_string())
+}
+
+fn value_text_owned(theme: &Theme, value: String) -> impl IntoElement {
     div()
         .flex()
         .items_center()
-        .w(px(120.))
-        .h(px(32.))
-        .px(px(12.))
+        .w(px(140.))
+        .h(px(36.))
+        .px(px(14.))
         .rounded(px(6.))
-        .bg(theme.settings_field)
+        .border_2()
+        .border_color(theme.rail_background)
+        .bg(theme.seek_track)
         .text_sm()
-        .text_color(theme.fg_secondary)
+        .text_color(theme.fg_primary)
         .child(value)
+}
+
+/// The labels under a delay slider.
+fn delay_labels(theme: &Theme) -> impl IntoElement {
+    div()
+        .flex()
+        .justify_between()
+        .mx(px(20.))
+        .text_size(px(11.))
+        .text_color(theme.fg_tertiary)
+        .child("-10 s")
+        .child("0 s")
+        .child("10 s")
 }
 
 fn video_settings(
@@ -897,7 +992,7 @@ fn video_settings(
     div()
         .flex()
         .flex_col()
-        .child(subheading(theme, "Defaults"))
+        .child(first_heading(theme, "Defaults"))
         .child(
             div()
                 .flex()
@@ -916,7 +1011,7 @@ fn video_settings(
         .child(field(
             theme,
             "Zoom",
-            select(theme, "1:1 Original", px(176.)),
+            select(theme, "1:1 Original", px(218.)),
         ))
         .child(field(
             theme,
@@ -927,7 +1022,7 @@ fn video_settings(
                 "Auto",
                 HDR,
                 0,
-                px(176.),
+                px(218.),
                 open_select,
                 cx,
             ),
@@ -935,28 +1030,84 @@ fn video_settings(
         .child(field(
             theme,
             "Resolution",
-            select(theme, "Best Available", px(176.)),
+            select(theme, "Best Available", px(218.)),
         ))
         .child(field(
             theme,
             "Aspect Ratio",
-            select(theme, "Default", px(176.)),
+            select(theme, "Default", px(218.)),
         ))
-        .child(field(theme, "Crop", select(theme, "Default", px(176.))))
-        .child(field(theme, "Render", select(theme, "Local", px(176.))))
+        .child(field(theme, "Crop", select(theme, "Default", px(218.))))
+        .child(field(theme, "Render", select(theme, "Local", px(218.))))
         .child(subheading(theme, "Filters"))
+        .child(effect_group(
+            theme,
+            "Essential",
+            Effect::Essential,
+            effect,
+            cx,
+        ))
+        .child(effect_group(theme, "Crop", Effect::Crop, effect, cx))
+        .child(effect_group(theme, "Colors", Effect::Colors, effect, cx))
+}
+
+/// A label over an effect section: its "Expand Settings" button, or the open
+/// section when it is the one that is open.
+fn effect_group(
+    theme: &Theme,
+    label: &'static str,
+    target: Effect,
+    open: Option<Effect>,
+    cx: &Context<PlayerView>,
+) -> impl IntoElement {
+    let body = if open == Some(target) {
+        match target {
+            Effect::Essential => effects::essential(theme, cx).into_any_element(),
+            Effect::Crop => effects::crop(theme, cx).into_any_element(),
+            Effect::Colors => effects::colors(theme, cx).into_any_element(),
+            Effect::Compressor => effects::compressor(theme, cx).into_any_element(),
+            Effect::Spatializer => effects::spatializer(theme, cx).into_any_element(),
+            Effect::Widener => effects::widener(theme, cx).into_any_element(),
+            Effect::Equalizer => effects::equalizer(theme, cx).into_any_element(),
+        }
+    } else {
+        expand_button(theme, target, cx).into_any_element()
+    };
+    div()
+        .flex()
+        .flex_col()
+        .pb(px(8.))
         .child(
             div()
                 .px(px(24.))
-                .pb(px(4.))
+                .py(px(8.))
                 .text_sm()
                 .text_color(theme.fg_tertiary)
-                .child("Essential"),
+                .child(label),
         )
-        .child(match effect {
-            Some(Effect::Essential) => effects::essential(theme, cx).into_any_element(),
-            _ => expand_button(theme, Effect::Essential, cx).into_any_element(),
-        })
+        .child(body)
+}
+
+/// An audio filter: a rule, its name with an on/off switch, and its section.
+fn filter_section(
+    theme: &Theme,
+    label: &'static str,
+    id: &'static str,
+    target: Effect,
+    open: Option<Effect>,
+    cx: &Context<PlayerView>,
+) -> impl IntoElement {
+    div()
+        .flex()
+        .flex_col()
+        .mt(px(8.))
+        .child(div().h(px(1.)).w_full().bg(theme.divider))
+        .child(field(
+            theme,
+            label,
+            widgets::toggle(theme, id, false, |_, _, _| {}),
+        ))
+        .child(effect_group(theme, "", target, open, cx))
 }
 
 fn audio_settings(
@@ -968,13 +1119,9 @@ fn audio_settings(
     div()
         .flex()
         .flex_col()
-        .child(subheading(theme, "Defaults"))
+        .child(first_heading(theme, "Defaults"))
         .child(field(theme, "Audio Track", value_text(theme, "1")))
-        .child(field(
-            theme,
-            "Audio Language",
-            select(theme, "English", px(176.)),
-        ))
+        .child(field(theme, "Audio Language", value_text(theme, "English")))
         .child(field(
             theme,
             "Stereo Mode",
@@ -982,15 +1129,20 @@ fn audio_settings(
                 .flex()
                 .items_center()
                 .justify_center()
-                .w(px(70.))
+                .w(px(68.))
                 .h(px(32.))
-                .rounded(px(4.))
-                .bg(theme.settings_field)
+                .rounded(px(6.))
+                .bg(theme.seek_played)
                 .text_sm()
                 .text_color(theme.accent)
                 .child("Test"),
         ))
-        .child(stacked_select(theme, "Speaker setup", "Mono"))
+        .child(
+            div()
+                .px(px(20.))
+                .pb(px(10.))
+                .child(select(theme, "Mono", px(360.))),
+        )
         .child(subheading(theme, "Synchronization"))
         .child(delay_slider(theme, "Audio Track Delay", cx, false))
         .child(subheading(theme, "Filters"))
@@ -1027,18 +1179,57 @@ fn audio_settings(
             "2 Pass",
             widgets::toggle(theme, "panel-two-pass", false, |_, _, _| {}),
         ))
+        .child(filter_section(
+            theme,
+            "Compressor",
+            "panel-compressor",
+            Effect::Compressor,
+            effect,
+            cx,
+        ))
+        .child(filter_section(
+            theme,
+            "Spatializer",
+            "panel-spatializer",
+            Effect::Spatializer,
+            effect,
+            cx,
+        ))
+        .child(filter_section(
+            theme,
+            "Stereo Widener",
+            "panel-widener",
+            Effect::Widener,
+            effect,
+            cx,
+        ))
+        .child(div().h(px(1.)).w_full().mt(px(8.)).bg(theme.divider))
+        .child(field(
+            theme,
+            "Adjust Pitch",
+            div()
+                .text_sm()
+                .text_color(theme.fg_tertiary)
+                .child("4.0 semitones"),
+        ))
+        .child(
+            div()
+                .px(px(20.))
+                .pb(px(16.))
+                .child(effects::pitch_slider(theme)),
+        )
 }
 
 fn subtitle_settings(theme: &Theme, cx: &Context<PlayerView>) -> impl IntoElement {
     div()
         .flex()
         .flex_col()
-        .child(subheading(theme, "Defaults"))
+        .child(first_heading(theme, "Defaults"))
         .child(field(theme, "Subtitle Track", value_text(theme, "1")))
         .child(field(
             theme,
             "Subtitle Language",
-            select(theme, "English", px(176.)),
+            value_text(theme, "English"),
         ))
         .child(subheading(theme, "Synchronization"))
         .child(delay_slider(theme, "Subtitle Track Delay", cx, true))

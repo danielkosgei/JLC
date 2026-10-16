@@ -7,9 +7,29 @@ use crate::theme::Theme;
 /// `fraction` places the thumb along the track (0.0 to 1.0), and `labels`
 /// are spread evenly under the track.
 pub fn slider(theme: &Theme, fraction: f32, labels: &[&'static str]) -> impl IntoElement {
+    let mut label_row = div()
+        .flex()
+        .justify_between()
+        .text_size(px(12.))
+        .text_color(theme.fg_tertiary);
+    for label in labels {
+        label_row = label_row.child(*label);
+    }
+
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(4.))
+        .w(px(320.))
+        .child(track(theme, fraction))
+        .child(label_row)
+}
+
+/// The track and thumb of a slider, without its labels.
+pub fn track(theme: &Theme, fraction: f32) -> impl IntoElement {
     let tick = theme.fg_disabled;
 
-    let track = div()
+    div()
         .relative()
         .w_full()
         .h(px(28.))
@@ -45,22 +65,5 @@ pub fn slider(theme: &Theme, fraction: f32, labels: &[&'static str]) -> impl Int
                 .flex()
                 .justify_between()
                 .children((0..21).map(move |_| div().w(px(1.)).h(px(6.)).bg(tick))),
-        );
-
-    let mut label_row = div()
-        .flex()
-        .justify_between()
-        .text_size(px(12.))
-        .text_color(theme.fg_tertiary);
-    for label in labels {
-        label_row = label_row.child(*label);
-    }
-
-    div()
-        .flex()
-        .flex_col()
-        .gap(px(4.))
-        .w(px(320.))
-        .child(track)
-        .child(label_row)
+        )
 }

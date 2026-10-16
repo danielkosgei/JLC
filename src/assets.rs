@@ -15,6 +15,10 @@ const ICONS: &[(&str, &[u8])] = &[
         include_bytes!("../assets/icons/vlc/arrow-right.svg"),
     ),
     (
+        "icons/vlc/artist-design.svg",
+        include_bytes!("../assets/icons/vlc/artist-design.svg"),
+    ),
+    (
         "icons/vlc/artist.svg",
         include_bytes!("../assets/icons/vlc/artist.svg"),
     ),

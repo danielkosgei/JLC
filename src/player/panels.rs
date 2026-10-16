@@ -229,7 +229,8 @@ pub fn panel(
         Panel::Settings(tab) => (
             settings_tabs(theme, tab),
             settings_body(theme, tab, timeline, effect, open_select, cx).into_any_element(),
-            Some(settings_footer(theme, open_select, cx).into_any_element()),
+            (tab != Settings::Playback)
+                .then(|| settings_footer(theme, open_select, cx).into_any_element()),
         ),
     };
 
@@ -729,8 +730,8 @@ fn select(theme: &Theme, value: &'static str, width: Pixels) -> impl IntoElement
         .items_center()
         .justify_between()
         .w(width)
-        .h(px(36.))
-        .px(px(12.))
+        .h(px(46.))
+        .px(px(16.))
         .rounded(px(6.))
         .bg(theme.settings_option)
         .text_sm()
@@ -818,7 +819,7 @@ fn playback_settings(
             "Reverse",
             widgets::toggle(theme, "panel-reverse", false, |_, _, _| {}),
         ))
-        .child(field(theme, "Sleep Timer", select(theme, "Off", px(160.))))
+        .child(field(theme, "Sleep Timer", select(theme, "Off", px(218.))))
         .child(field(
             theme,
             "Audio Visualizer",
@@ -828,7 +829,7 @@ fn playback_settings(
                 "Disabled",
                 VISUALIZER,
                 0,
-                px(160.),
+                px(218.),
                 open_select,
                 cx,
             ),
@@ -978,7 +979,7 @@ fn video_settings(
         .child(field(
             theme,
             "Zoom",
-            select(theme, "1:1 Original", px(176.)),
+            select(theme, "1:1 Original", px(218.)),
         ))
         .child(field(
             theme,
@@ -989,7 +990,7 @@ fn video_settings(
                 "Auto",
                 HDR,
                 0,
-                px(176.),
+                px(218.),
                 open_select,
                 cx,
             ),
@@ -997,15 +998,15 @@ fn video_settings(
         .child(field(
             theme,
             "Resolution",
-            select(theme, "Best Available", px(176.)),
+            select(theme, "Best Available", px(218.)),
         ))
         .child(field(
             theme,
             "Aspect Ratio",
-            select(theme, "Default", px(176.)),
+            select(theme, "Default", px(218.)),
         ))
-        .child(field(theme, "Crop", select(theme, "Default", px(176.))))
-        .child(field(theme, "Render", select(theme, "Local", px(176.))))
+        .child(field(theme, "Crop", select(theme, "Default", px(218.))))
+        .child(field(theme, "Render", select(theme, "Local", px(218.))))
         .child(subheading(theme, "Filters"))
         .child(
             div()

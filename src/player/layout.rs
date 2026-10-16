@@ -209,7 +209,7 @@ pub const PALETTE: &[Entry] = &[
     },
     Entry {
         label: "Artist Name",
-        icon: "artist",
+        icon: "artist-design",
         control: None,
     },
     Entry {

@@ -2,6 +2,7 @@
 
 mod browser;
 mod controls;
+mod customize;
 pub(crate) mod effects;
 pub mod icon;
 pub mod layout;
@@ -42,6 +43,8 @@ pub struct PlayerView {
     sidebar_open: bool,
     /// Whether the top bar, sidebar and controls are hidden.
     hide_ui: bool,
+    /// The bottom bar layout being edited in the customize overlay, while it is open.
+    customizing: Option<layout::Layout>,
     /// Whether the library browser fills the main area instead of the video.
     browse: bool,
     /// Whether a video has been started, so the miniplayer has something to show.
@@ -173,6 +176,7 @@ impl PlayerView {
             open_select: None,
             sidebar_open: true,
             hide_ui: false,
+            customizing: None,
             browse: false,
             loaded: false,
             mini_queue: false,
@@ -191,7 +195,7 @@ impl PlayerView {
     fn run_control(&mut self, control: layout::Control, cx: &mut Context<Self>) {
         use layout::Control;
         match control {
-            Control::Spacer | Control::Divider => {}
+            Control::Spacer | Control::Divider | Control::FileName | Control::FolderName => {}
             Control::Backward10 => engine::seek_by(cx, -10_000),
             Control::Forward10 => engine::seek_by(cx, 10_000),
             Control::Backward15 => engine::seek_by(cx, -engine::SKIP_SEEK),
@@ -385,9 +389,15 @@ impl Render for PlayerView {
                     },
                     &self.volume_track,
                     &self.seek_track,
+                    self.customizing.as_ref(),
                     cx,
                 ))
             })
+            .children(
+                self.customizing
+                    .as_ref()
+                    .map(|draft| customize::overlay(theme, draft, cx)),
+            )
             .children(self.panel.map(|panel| {
                 panels::panel(
                     theme,

@@ -22,6 +22,8 @@ pub enum Control {
     Playlists,
     Settings,
     Quit,
+    FileName,
+    FolderName,
 }
 
 impl Control {
@@ -31,8 +33,17 @@ impl Control {
     }
 }
 
+/// A control being dragged: from the palette, or from a place on the bar.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Dragged {
+    pub control: Control,
+    /// The strip (`true` for the right one) and position it came from, or
+    /// `None` when it comes from the palette.
+    pub from: Option<(bool, usize)>,
+}
+
 /// The two strips of the bottom bar: `left` sits before the transport buttons,
-/// `right` after the volume.
+/// `right` after them.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Layout {
@@ -41,26 +52,61 @@ pub struct Layout {
 }
 
 impl Layout {
-    /// Puts `control` at the end of `strip`. A control that can appear only
-    /// once is moved there from wherever it was.
-    pub fn place(&mut self, control: Control, right: bool) {
-        if !control.repeatable() {
-            self.remove(control);
-        }
+    /// Whether the user has put anything on the bar. A bar with something on it
+    /// is drawn on two rows, with the seek bar above the controls.
+    pub fn customized(&self) -> bool {
+        !self.left.is_empty() || !self.right.is_empty()
+    }
+
+    fn strip_mut(&mut self, right: bool) -> &mut Vec<Control> {
         if right {
-            self.right.push(control);
+            &mut self.right
         } else {
-            self.left.push(control);
+            &mut self.left
         }
     }
 
-    /// Takes `control` off the bar. Removes one copy if it appears more than once.
-    pub fn remove(&mut self, control: Control) {
-        for strip in [&mut self.left, &mut self.right] {
-            if let Some(index) = strip.iter().position(|item| *item == control) {
+    /// Takes a control off the bar, from the place it was dragged from.
+    pub fn take(&mut self, dragged: &Dragged) {
+        if let Some((right, index)) = dragged.from {
+            let strip = self.strip_mut(right);
+            if index < strip.len() {
                 strip.remove(index);
-                return;
             }
+        }
+    }
+
+    /// Drops a dragged control on a strip, in front of the control at `before`,
+    /// or at the end. A control that can appear only once is moved there from
+    /// wherever it was.
+    pub fn drop_on(&mut self, dragged: &Dragged, right: bool, before: Option<usize>) {
+        let mut before = before;
+        let mut origin = dragged.from;
+        if origin.is_none() && !dragged.control.repeatable() {
+            origin = [false, true].into_iter().find_map(|strip| {
+                let items = if strip { &self.right } else { &self.left };
+                items
+                    .iter()
+                    .position(|item| *item == dragged.control)
+                    .map(|index| (strip, index))
+            });
+        }
+        if let Some((from_right, index)) = origin {
+            self.take(&Dragged {
+                control: dragged.control,
+                from: Some((from_right, index)),
+            });
+            if from_right == right
+                && let Some(target) = before
+                && index < target
+            {
+                before = Some(target - 1);
+            }
+        }
+        let strip = self.strip_mut(right);
+        match before {
+            Some(position) if position <= strip.len() => strip.insert(position, dragged.control),
+            _ => strip.push(dragged.control),
         }
     }
 }
@@ -183,12 +229,12 @@ pub const PALETTE: &[Entry] = &[
         control: Some(Control::Sidebar),
     },
     Entry {
-        label: "Quit VLC",
+        label: concat!("Quit ", env!("APP_NAME")),
         icon: "quit",
         control: Some(Control::Quit),
     },
     Entry {
-        label: "VLC Settings",
+        label: concat!(env!("APP_NAME"), " Settings"),
         icon: "preferences",
         control: Some(Control::Settings),
     },
@@ -205,7 +251,7 @@ pub const PALETTE: &[Entry] = &[
     Entry {
         label: "File Name",
         icon: "info",
-        control: None,
+        control: Some(Control::FileName),
     },
     Entry {
         label: "Artist Name",
@@ -215,7 +261,7 @@ pub const PALETTE: &[Entry] = &[
     Entry {
         label: "Folder Name",
         icon: "info",
-        control: None,
+        control: Some(Control::FolderName),
     },
     Entry {
         label: "Playlist Name",
@@ -281,11 +327,18 @@ pub fn icon_of(control: Control) -> &'static str {
 mod tests {
     use super::*;
 
+    fn palette(control: Control) -> Dragged {
+        Dragged {
+            control,
+            from: None,
+        }
+    }
+
     #[test]
     fn once_only_controls_move_between_strips() {
         let mut layout = Layout::default();
-        layout.place(Control::Stop, false);
-        layout.place(Control::Stop, true);
+        layout.drop_on(&palette(Control::Stop), false, None);
+        layout.drop_on(&palette(Control::Stop), true, None);
         assert!(layout.left.is_empty());
         assert_eq!(layout.right, vec![Control::Stop]);
     }
@@ -293,25 +346,55 @@ mod tests {
     #[test]
     fn spacers_and_dividers_repeat() {
         let mut layout = Layout::default();
-        layout.place(Control::Spacer, false);
-        layout.place(Control::Spacer, false);
+        layout.drop_on(&palette(Control::Spacer), false, None);
+        layout.drop_on(&palette(Control::Spacer), false, None);
         assert_eq!(layout.left, vec![Control::Spacer, Control::Spacer]);
     }
 
     #[test]
-    fn remove_takes_one_copy() {
-        let mut layout = Layout::default();
-        layout.place(Control::Divider, true);
-        layout.place(Control::Divider, true);
-        layout.remove(Control::Divider);
-        assert_eq!(layout.right, vec![Control::Divider]);
+    fn dropping_in_front_of_a_control_reorders() {
+        let mut layout = Layout {
+            left: vec![Control::Stop, Control::Snapshot, Control::Home],
+            right: vec![],
+        };
+        let dragged = Dragged {
+            control: Control::Home,
+            from: Some((false, 2)),
+        };
+        layout.drop_on(&dragged, false, Some(0));
+        assert_eq!(
+            layout.left,
+            vec![Control::Home, Control::Stop, Control::Snapshot]
+        );
+        let dragged = Dragged {
+            control: Control::Home,
+            from: Some((false, 0)),
+        };
+        layout.drop_on(&dragged, false, Some(3));
+        assert_eq!(
+            layout.left,
+            vec![Control::Stop, Control::Snapshot, Control::Home]
+        );
+    }
+
+    #[test]
+    fn take_removes_the_dragged_copy() {
+        let mut layout = Layout {
+            left: vec![Control::Divider, Control::Divider],
+            right: vec![],
+        };
+        layout.take(&Dragged {
+            control: Control::Divider,
+            from: Some((false, 1)),
+        });
+        assert_eq!(layout.left, vec![Control::Divider]);
     }
 
     #[test]
     fn layout_round_trips_through_toml() {
         let mut layout = Layout::default();
-        layout.place(Control::Backward15, false);
-        layout.place(Control::Snapshot, true);
+        layout.drop_on(&palette(Control::Backward15), false, None);
+        layout.drop_on(&palette(Control::Snapshot), true, None);
         let text = toml::to_string(&layout).unwrap();
         let back: Layout = toml::from_str(&text).unwrap();
         assert_eq!(back, layout);

@@ -18,7 +18,6 @@ pub enum Dialog {
     Keyboard,
     Network,
     Playlist,
-    Customize,
 }
 
 impl Dialog {
@@ -28,7 +27,6 @@ impl Dialog {
             Dialog::Keyboard => "Keyboard Shortcuts",
             Dialog::Network => "Open Network Stream",
             Dialog::Playlist => "New Playlist",
-            Dialog::Customize => "Customize Player",
         }
     }
 
@@ -38,7 +36,6 @@ impl Dialog {
             Dialog::AddSubtitles | Dialog::Keyboard => size(px(1048.), px(800.)),
             Dialog::Network => size(px(1048.), px(631.)),
             Dialog::Playlist => size(px(713.), px(589.)),
-            Dialog::Customize => size(px(1048.), px(760.)),
         }
     }
 
@@ -66,7 +63,6 @@ pub fn open(cx: &mut App, dialog: Dialog) {
         ..Default::default()
     };
 
-    let layout = crate::player::layout::current(cx);
     cx.open_window(options, move |window, cx| {
         let view = cx.new(|cx| DialogView {
             dialog,
@@ -74,7 +70,6 @@ pub fn open(cx: &mut App, dialog: Dialog) {
             target: 1,
             open: None,
             text: String::new(),
-            layout: layout.clone(),
             focus: cx.focus_handle(),
         });
         // The network dialog takes typing as soon as it opens.
@@ -93,8 +88,6 @@ pub struct DialogView {
     open: Option<Choice>,
     /// The text typed into the network or playlist dialog.
     text: String,
-    /// The bottom bar layout being edited in the customize dialog.
-    layout: crate::player::layout::Layout,
     /// Takes the typing in the network dialog.
     focus: FocusHandle,
 }
@@ -162,11 +155,6 @@ impl DialogView {
     /// Saves what was typed and closes the dialog. Only the network and playlist
     /// dialogs save, and only once something is typed.
     fn save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if matches!(self.dialog, Dialog::Customize) {
-            crate::player::layout::save(cx, self.layout.clone());
-            window.remove_window();
-            return;
-        }
         if matches!(self.dialog, Dialog::AddSubtitles) {
             self.add_subtitles(window, cx);
             return;
@@ -238,9 +226,7 @@ fn footer(
     cx: &Context<DialogView>,
 ) -> impl IntoElement {
     let saves = dialog.saves()
-        || (matches!(dialog, Dialog::Network | Dialog::Playlist) && !view.text.trim().is_empty())
-        || (matches!(dialog, Dialog::Customize)
-            && view.layout != crate::player::layout::current(cx));
+        || (matches!(dialog, Dialog::Network | Dialog::Playlist) && !view.text.trim().is_empty());
     let save_background = if saves {
         theme.seek_played
     } else {
@@ -301,7 +287,6 @@ fn body(theme: &Theme, dialog: Dialog, view: &DialogView, cx: &Context<DialogVie
         Dialog::Keyboard => keyboard(theme).into_any_element(),
         Dialog::Network => network(theme, view).into_any_element(),
         Dialog::Playlist => playlist(theme, view).into_any_element(),
-        Dialog::Customize => customize(theme, view, cx).into_any_element(),
     }
 }
 
@@ -832,174 +817,4 @@ fn plus_button(theme: &Theme, across: Pixels) -> impl IntoElement {
         .rounded(px(5.))
         .bg(rgb(0x161616))
         .child(icon("plus", px(24.), theme.fg_secondary))
-}
-
-/// The preview that follows the pointer while a control is dragged.
-struct DragPreview(String);
-
-impl Render for DragPreview {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let theme = cx.theme();
-        div()
-            .px(px(10.))
-            .py(px(6.))
-            .rounded(px(6.))
-            .bg(theme.settings_option)
-            .text_sm()
-            .text_color(theme.fg_bright)
-            .child(self.0.clone())
-    }
-}
-
-/// The customize dialog: the palette of controls, and the two strips of the
-/// bottom bar. Drag a control onto a strip to place it. Drag one off a strip,
-/// or onto the palette, to remove it. Controls whose feature is not built yet
-/// are greyed out and cannot be dragged.
-fn customize(theme: &Theme, view: &DialogView, cx: &Context<DialogView>) -> impl IntoElement {
-    use crate::player::layout::{Control, PALETTE};
-
-    let entity = cx.entity();
-
-    let mut palette = div()
-        .id("customize-palette")
-        .flex()
-        .flex_wrap()
-        .gap(px(6.))
-        .w_full()
-        .on_drop({
-            let entity = entity.clone();
-            move |control: &Control, _window: &mut Window, cx: &mut App| {
-                entity.update(cx, |view, cx| {
-                    view.layout.remove(*control);
-                    cx.notify();
-                });
-            }
-        });
-
-    for entry in PALETTE {
-        let color = if entry.control.is_some() {
-            theme.fg_secondary
-        } else {
-            theme.fg_disabled
-        };
-        let mut tile = div()
-            .id(entry.label)
-            .flex()
-            .flex_col()
-            .items_center()
-            .gap(px(6.))
-            .w(px(96.))
-            .py(px(8.))
-            .text_size(px(11.))
-            .text_color(color)
-            .child(if entry.icon.is_empty() {
-                div().h(px(24.)).into_any_element()
-            } else {
-                icon(entry.icon, px(24.), color).into_any_element()
-            })
-            .child(entry.label);
-        if let Some(control) = entry.control {
-            let label = entry.label;
-            tile = tile
-                .cursor_pointer()
-                .on_drag(control, move |_: &Control, _, _, cx| {
-                    cx.new(|_| DragPreview(label.to_string()))
-                });
-        }
-        palette = palette.child(tile);
-    }
-
-    div()
-        .flex()
-        .flex_col()
-        .gap(px(18.))
-        .w_full()
-        .child(
-            div()
-                .text_sm()
-                .text_color(theme.fg_tertiary)
-                .child(
-                    "Drag a control onto a strip of the bottom bar to place it. Drag it off the \n                     strip, or back onto the controls, to remove it.",
-                ),
-        )
-        .child(palette)
-        .child(
-            div()
-                .text_sm()
-                .text_color(theme.fg_tertiary)
-                .child("Bottom bar, left of the play buttons"),
-        )
-        .child(bar_strip(
-            theme,
-            &entity,
-            "strip-left",
-            &view.layout.left,
-            false,
-        ))
-        .child(
-            div()
-                .text_sm()
-                .text_color(theme.fg_tertiary)
-                .child("Bottom bar, right of the volume"),
-        )
-        .child(bar_strip(
-            theme,
-            &entity,
-            "strip-right",
-            &view.layout.right,
-            true,
-        ))
-}
-
-/// One strip of the bottom bar in the customize dialog. Dropping a control on it
-/// places the control at its end. `right` picks the strip the control lands in.
-fn bar_strip(
-    theme: &Theme,
-    entity: &Entity<DialogView>,
-    id: &'static str,
-    controls: &[crate::player::layout::Control],
-    right: bool,
-) -> impl IntoElement {
-    use crate::player::layout::{Control, label_of};
-
-    let drop_entity = entity.clone();
-    let mut strip = div()
-        .id(id)
-        .flex()
-        .items_center()
-        .gap(px(8.))
-        .min_h(px(56.))
-        .px(px(12.))
-        .rounded(px(6.))
-        .border_1()
-        .border_color(theme.rail_background)
-        .bg(theme.seek_track)
-        .on_drop(
-            move |control: &Control, _window: &mut Window, cx: &mut App| {
-                drop_entity.update(cx, |view, cx| {
-                    view.layout.place(*control, right);
-                    cx.notify();
-                });
-            },
-        );
-
-    for (index, control) in controls.iter().enumerate() {
-        let label = label_of(*control);
-        strip = strip.child(
-            div()
-                .id((id, index))
-                .px(px(8.))
-                .py(px(4.))
-                .rounded(px(4.))
-                .bg(theme.settings_option)
-                .cursor_pointer()
-                .text_sm()
-                .text_color(theme.fg_secondary)
-                .on_drag(*control, move |_: &Control, _, _, cx| {
-                    cx.new(|_| DragPreview(label.to_string()))
-                })
-                .child(label),
-        );
-    }
-    strip
 }

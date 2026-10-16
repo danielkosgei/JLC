@@ -52,6 +52,8 @@ enum Action {
     List,
     /// Opens a dialog window.
     Dialog(Dialog),
+    /// Opens the customize overlay.
+    Customize,
     /// Sorts the media folder's videos.
     Sort(crate::media::Order),
     /// Plays or pauses the current file.
@@ -323,7 +325,7 @@ impl Kind {
                         .opens(Dialog::Keyboard),
                     Item::new("Customize Player")
                         .svg("paint")
-                        .opens(Dialog::Customize),
+                        .acts(Action::Customize),
                     Item::new("Settings")
                         .svg("ctl-settings")
                         .shortcut("Ctrl + P")
@@ -450,6 +452,11 @@ fn row(
         Action::Dialog(dialog) => row.on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
             this.menu = None;
             dialog::open(cx, dialog);
+            cx.notify();
+        })),
+        Action::Customize => row.on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+            this.customizing = Some(super::layout::current(cx));
+            this.menu = None;
             cx.notify();
         })),
         Action::Grid => row.on_click(cx.listener(|this, _: &ClickEvent, _, cx| {

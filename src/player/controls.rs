@@ -9,7 +9,7 @@ use gpui::{prelude::*, *};
 use super::{
     PlayerView,
     icon::icon,
-    layout::{self, Control},
+    layout::{self, Control, Dragged},
     panels::{self, Panel, Queue, Settings, Track},
 };
 use crate::{engine, theme::Theme};
@@ -73,59 +73,235 @@ pub struct BarState {
     pub length: i64,
 }
 
-/// Transport controls, seek bar and volume at the bottom of the window.
+/// The height of the seek row and of the controls row when the bar is on two rows.
+pub const SEEK_ROW: Pixels = px(44.);
+pub const CONTROLS_ROW: Pixels = px(56.);
+
+/// The two-row bar's total height, so the customize overlay can stop above it.
+pub const TWO_ROWS: Pixels = px(100.);
+
+/// Transport controls, seek bar and volume at the bottom of the window. A bar
+/// the user has put controls on is drawn on two rows, with the seek bar above
+/// the controls. While customizing, `draft` is drawn in place of the saved
+/// layout, and its two zones take dropped controls.
 pub fn controls(
     theme: &Theme,
     state: BarState,
     track: &TrackBounds,
     seek: &TrackBounds,
+    draft: Option<&layout::Layout>,
     cx: &Context<PlayerView>,
 ) -> impl IntoElement {
-    let layout = layout::current(cx);
+    let customizing = draft.is_some();
+    let layout = draft.cloned().unwrap_or_else(|| layout::current(cx));
+
+    if !customizing && !layout.customized() {
+        return div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(px(20.))
+            .w_full()
+            .h(HEIGHT)
+            .px(px(20.))
+            .py(px(11.))
+            .bg(theme.controls_background)
+            .child(transport(theme, state.bar, state.playing, cx))
+            .child(seek_bar(theme, state, seek, cx))
+            .child(volume_and_extras(theme, state, track, cx))
+            .into_any_element();
+    }
+
+    let snapshot = engine::snapshot(cx);
+    let names = Names {
+        file: snapshot
+            .current
+            .as_deref()
+            .and_then(|path| path.file_stem())
+            .map(|stem| stem.to_string_lossy().replace('_', " "))
+            .unwrap_or_default(),
+        folder: snapshot
+            .current
+            .as_deref()
+            .and_then(|path| path.parent())
+            .and_then(|parent| parent.file_name())
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default(),
+    };
+
     div()
         .flex()
+        .flex_col()
         .flex_none()
-        .items_center()
-        .gap(px(20.))
         .w_full()
-        .h(HEIGHT)
-        .px(px(20.))
-        .py(px(11.))
         .bg(theme.controls_background)
-        .child(strip(theme, &layout.left, cx))
-        .child(transport(theme, state.bar, state.playing, cx))
-        .child(seek_bar(theme, state, seek, cx))
-        .child(volume_and_extras(theme, state, track, cx))
-        .child(strip(theme, &layout.right, cx))
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .h(SEEK_ROW)
+                .px(px(20.))
+                .child(seek_bar(theme, state, seek, cx)),
+        )
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(20.))
+                .h(CONTROLS_ROW)
+                .px(px(20.))
+                .child(zone(
+                    theme,
+                    "zone-left",
+                    &layout.left,
+                    false,
+                    customizing,
+                    &names,
+                    cx,
+                ))
+                .child(transport(theme, state.bar, state.playing, cx))
+                .child(
+                    div()
+                        .flex()
+                        .flex_1()
+                        .min_w_0()
+                        .items_center()
+                        .gap(px(20.))
+                        .child(zone(
+                            theme,
+                            "zone-right",
+                            &layout.right,
+                            true,
+                            customizing,
+                            &names,
+                            cx,
+                        ))
+                        .child(volume_and_extras(theme, state, track, cx)),
+                ),
+        )
+        .into_any_element()
 }
 
-/// A strip of controls the user placed in the bottom bar.
-fn strip(theme: &Theme, controls: &[Control], cx: &Context<PlayerView>) -> impl IntoElement {
-    let mut row = div().flex().items_center().gap(px(8.)).flex_none();
+/// The names of the file and folder being played, for the bar's name controls.
+struct Names {
+    file: String,
+    folder: String,
+}
+
+/// One zone of the controls row. While customizing it is outlined, takes
+/// dropped controls, and its controls can be dragged to reorder or remove them.
+fn zone(
+    theme: &Theme,
+    id: &'static str,
+    controls: &[Control],
+    right: bool,
+    customizing: bool,
+    names: &Names,
+    cx: &Context<PlayerView>,
+) -> impl IntoElement {
+    let mut row = div()
+        .id(id)
+        .flex()
+        .flex_1()
+        .min_w_0()
+        .items_center()
+        .gap(px(8.))
+        .h(px(40.));
+
+    if customizing {
+        row = row
+            .px(px(4.))
+            .rounded(px(4.))
+            .border_1()
+            .border_dashed()
+            .border_color(theme.border)
+            .on_drop(cx.listener(move |this, dragged: &Dragged, _, cx| {
+                if let Some(draft) = this.customizing.as_mut() {
+                    draft.drop_on(dragged, right, None);
+                    cx.notify();
+                }
+            }));
+    }
+
     for (index, control) in controls.iter().enumerate() {
-        row = row.child(strip_item(theme, *control, index, cx));
+        row = row.child(zone_item(
+            theme,
+            *control,
+            (right, index),
+            customizing,
+            names,
+            cx,
+        ));
     }
     row
 }
 
-/// One control in a strip. Spacers are empty space, dividers are a rule, and
-/// the rest run their action when pressed.
-fn strip_item(
+/// One control in a zone. Spacers are empty space, dividers are a rule, names
+/// are text, and the rest run their action when pressed. While customizing
+/// every control is a tile that can be dragged.
+fn zone_item(
     theme: &Theme,
     control: Control,
-    index: usize,
+    at: (bool, usize),
+    customizing: bool,
+    names: &Names,
     cx: &Context<PlayerView>,
 ) -> AnyElement {
-    match control {
-        Control::Spacer => div().w(px(16.)).into_any_element(),
+    let (right, index) = at;
+    let face = match control {
+        Control::Spacer => div().w(px(16.)).h(px(24.)).into_any_element(),
         Control::Divider => icon("divider", px(24.), theme.border).into_any_element(),
-        _ => div()
-            .id(("bar-control", index))
+        Control::FileName => div()
+            .text_size(px(14.))
+            .text_color(theme.fg_primary)
+            .child(names.file.clone())
+            .into_any_element(),
+        Control::FolderName => div()
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .text_size(px(14.))
+            .text_color(theme.fg_primary)
+            .child(icon("folder", px(24.), theme.fg_primary))
+            .child(names.folder.clone())
+            .into_any_element(),
+        _ => icon(layout::icon_of(control), px(24.), theme.fg_primary).into_any_element(),
+    };
+
+    let item = div()
+        .id(("bar-control", index + if right { 1000 } else { 0 }))
+        .flex_none()
+        .child(face);
+
+    if customizing {
+        let label = layout::label_of(control);
+        let dragged = Dragged {
+            control,
+            from: Some((right, index)),
+        };
+        return item
+            .cursor_pointer()
+            .on_drag(dragged, move |_, _, _, cx| {
+                cx.new(|_| super::customize::DragPreview(label.to_string()))
+            })
+            .on_drop(cx.listener(move |this, dragged: &Dragged, _, cx| {
+                if let Some(draft) = this.customizing.as_mut() {
+                    draft.drop_on(dragged, right, Some(index));
+                    cx.notify();
+                }
+            }))
+            .into_any_element();
+    }
+
+    match control {
+        Control::Spacer | Control::Divider | Control::FileName | Control::FolderName => {
+            item.into_any_element()
+        }
+        _ => item
             .cursor_pointer()
             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                 this.run_control(control, cx);
             }))
-            .child(icon(layout::icon_of(control), px(24.), theme.fg_primary))
             .into_any_element(),
     }
 }

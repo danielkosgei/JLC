@@ -79,8 +79,6 @@ enum Action {
 pub struct Item {
     label: &'static str,
     mark: Option<Mark>,
-    /// Shown instead of a mark when the icon is muted (grey) in the design.
-    muted: bool,
     shortcut: Option<&'static str>,
     submenu: bool,
     selected: bool,
@@ -92,7 +90,6 @@ impl Item {
         Self {
             label,
             mark: None,
-            muted: false,
             shortcut: None,
             submenu: false,
             selected: false,
@@ -107,11 +104,6 @@ impl Item {
 
     fn duo(mut self, name: &'static str) -> Self {
         self.mark = Some(Mark::Duo(name));
-        self
-    }
-
-    fn muted(mut self) -> Self {
-        self.muted = true;
         self
     }
 
@@ -203,54 +195,50 @@ impl Kind {
             }
             Kind::File => vec![
                 [
-                    Item::new("Play").svg("play"),
-                    Item::new("Mark as Watched").svg("check"),
-                    Item::new("Favorite").svg("favorite"),
-                    Item::new("Stream").svg("rail-stream"),
-                    Item::new("Convert").svg("convert"),
+                    Item::new("Play").duo("play"),
+                    Item::new("Mark as Watched").duo("check"),
+                    Item::new("Favorite").duo("favorite"),
+                    Item::new("Stream").duo("streaming"),
+                    Item::new("Convert").duo("swap"),
                     Item::new("Add to Queue")
-                        .svg("ctl-queue")
+                        .duo("queue")
                         .acts(Action::AddToQueue),
-                    Item::new("Add to Playlist").svg("rail-playlist"),
-                    Item::new("Show in File Explorer").svg("folder"),
-                    Item::new("Go to Source").svg("arrow-right"),
+                    Item::new("Add to Playlist").duo("playlist"),
+                    Item::new("Show in File Explorer").duo("folder"),
+                    Item::new("Go to Source").duo("go-source"),
                     Item::new("Add Subtitle Tracks")
-                        .svg("settings-subtitles")
+                        .duo("subtitles")
                         .opens(Dialog::AddSubtitles),
-                    Item::new("Add Audio Tracks").svg("ctl-audio"),
-                    Item::new("Properties & Metadata")
-                        .svg("settings-info")
-                        .muted(),
+                    Item::new("Add Audio Tracks").duo("audio"),
+                    Item::new("Properties & Metadata").duo("info"),
                 ]
                 .to_vec(),
             ],
             Kind::Folder => vec![
                 [
-                    Item::new("Add File").svg("plus").muted(),
-                    Item::new("Add Folder").svg("folder"),
-                    Item::new("Edit Subtitle Tracks").svg("settings-subtitles"),
-                    Item::new("Edit Audio Tracks").svg("ctl-audio"),
-                    Item::new("Resync").svg("resync"),
-                    Item::new("Info").svg("settings-info").muted(),
+                    Item::new("Add File").duo("add"),
+                    Item::new("Add Folder").duo("new-folder"),
+                    Item::new("Edit Subtitle Tracks").duo("subtitles"),
+                    Item::new("Edit Audio Tracks").duo("audio"),
+                    Item::new("Resync").duo("resync"),
+                    Item::new("Info").duo("info"),
                 ]
                 .to_vec(),
             ],
             Kind::Playlist => vec![
                 [
-                    Item::new("Play").svg("play"),
-                    Item::new("Favorite").svg("favorite"),
-                    Item::new("Shuffle").svg("shuffle"),
-                    Item::new("Export Playlist").svg("folder"),
+                    Item::new("Play").duo("play"),
+                    Item::new("Favorite").duo("favorite"),
+                    Item::new("Shuffle").duo("shuffle"),
+                    Item::new("Export Playlist").duo("export"),
                     Item::new("Add to Queue")
-                        .svg("ctl-queue")
+                        .duo("queue")
                         .acts(Action::AddToQueue),
                     Item::new("Add Subtitle Tracks")
-                        .svg("settings-subtitles")
+                        .duo("subtitles")
                         .opens(Dialog::AddSubtitles),
-                    Item::new("Add Audio Tracks").svg("ctl-audio"),
-                    Item::new("Properties & Metadata")
-                        .svg("settings-info")
-                        .muted(),
+                    Item::new("Add Audio Tracks").duo("audio"),
+                    Item::new("Properties & Metadata").duo("info"),
                 ]
                 .to_vec(),
             ],
@@ -301,47 +289,47 @@ impl Kind {
             Kind::App => vec![
                 [
                     Item::new("Open File(s)")
-                        .svg("file")
+                        .duo("open-media")
                         .shortcut("Ctrl + O")
                         .acts(Action::OpenFiles),
                     Item::new("Open Folder")
-                        .svg("folder")
+                        .duo("folder")
                         .shortcut("Ctrl + F")
                         .acts(Action::OpenFolder),
                     Item::new("Open Network Stream")
-                        .svg("rail-stream")
+                        .duo("streaming")
                         .shortcut("Ctrl + N")
                         .opens(Dialog::Network),
-                    Item::new("Open Disc").svg("disc").shortcut("Ctrl + D"),
+                    Item::new("Open Disc").duo("disc").shortcut("Ctrl + D"),
                     Item::new("Open Capture Device")
-                        .svg("capture-device")
+                        .duo("capture-device")
                         .shortcut("Ctrl + C"),
-                    Item::new("Convert").svg("convert").shortcut("Ctrl + R"),
+                    Item::new("Convert").duo("swap").shortcut("Ctrl + R"),
                 ]
                 .to_vec(),
                 [
-                    Item::new("Open Recent").svg("recent").submenu(),
+                    Item::new("Open Recent").duo("recent").submenu(),
                     Item::new("Profile (Movies)")
-                        .svg("profile")
+                        .duo("profile")
                         .submenu()
                         .opens_profiles(),
                 ]
                 .to_vec(),
                 [
                     Item::new("Keyboard Shortcuts")
-                        .svg("settings-controls")
+                        .duo("hotkeys")
                         .opens(Dialog::Keyboard),
                     Item::new("Customize Player")
-                        .svg("paint")
+                        .duo("paint")
                         .acts(Action::Customize),
                     Item::new("Settings")
-                        .svg("ctl-settings")
+                        .duo("settings")
                         .shortcut("Ctrl + P")
                         .acts(Action::Settings),
                 ]
                 .to_vec(),
                 [Item::new(concat!("About ", env!("APP_NAME")))
-                    .svg("settings-info")
+                    .duo("info")
                     .shortcut("Shift + F1")]
                 .to_vec(),
             ],
@@ -437,11 +425,7 @@ fn row(
     cx: &Context<PlayerView>,
 ) -> impl IntoElement {
     let hover = theme.settings_nav_selected;
-    let mark_color = if item.muted {
-        theme.fg_secondary
-    } else {
-        theme.accent
-    };
+    let mark_color = theme.accent;
 
     let mut row = div()
         .id(item.label)
@@ -596,7 +580,26 @@ fn duo_icon(theme: &Theme, name: &'static str) -> AnyElement {
         "settings" => include_str!("../../assets/icons/duo/settings.svg"),
         "playlist" => include_str!("../../assets/icons/duo/playlist.svg"),
         "open-media" => include_str!("../../assets/icons/duo/open-media.svg"),
-        _ => include_str!("../../assets/icons/duo/quit.svg"),
+        "quit" => include_str!("../../assets/icons/duo/quit.svg"),
+        "recent" => include_str!("../../assets/icons/duo/recent.svg"),
+        "streaming" => include_str!("../../assets/icons/duo/streaming.svg"),
+        "folder" => include_str!("../../assets/icons/duo/folder.svg"),
+        "swap" => include_str!("../../assets/icons/duo/swap.svg"),
+        "paint" => include_str!("../../assets/icons/duo/paint.svg"),
+        "profile" => include_str!("../../assets/icons/duo/profile.svg"),
+        "info" => include_str!("../../assets/icons/duo/info.svg"),
+        "disc" => include_str!("../../assets/icons/duo/disc.svg"),
+        "capture-device" => include_str!("../../assets/icons/duo/capture-device.svg"),
+        "hotkeys" => include_str!("../../assets/icons/duo/hotkeys.svg"),
+        "check" => include_str!("../../assets/icons/duo/check.svg"),
+        "favorite" => include_str!("../../assets/icons/duo/favorite.svg"),
+        "queue" => include_str!("../../assets/icons/duo/queue.svg"),
+        "go-source" => include_str!("../../assets/icons/duo/go-source.svg"),
+        "add" => include_str!("../../assets/icons/duo/add.svg"),
+        "new-folder" => include_str!("../../assets/icons/duo/new-folder.svg"),
+        "resync" => include_str!("../../assets/icons/duo/resync.svg"),
+        "shuffle" => include_str!("../../assets/icons/duo/shuffle.svg"),
+        _ => include_str!("../../assets/icons/duo/export.svg"),
     };
     // SVG images are drawn with red and blue swapped, so the colours are written
     // that way round.

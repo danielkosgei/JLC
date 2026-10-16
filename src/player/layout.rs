@@ -24,6 +24,13 @@ pub enum Control {
     Quit,
     FileName,
     FolderName,
+    /// The "..." menu, the sidebar toggle, the folder, the title and the
+    /// fullscreen button start in the top bar, and can be moved to the bottom one.
+    Menu,
+    SidebarToggle,
+    Location,
+    Title,
+    Fullscreen,
 }
 
 impl Control {
@@ -52,6 +59,11 @@ pub struct Layout {
 }
 
 impl Layout {
+    /// Whether a control is on the bottom bar.
+    pub fn contains(&self, control: Control) -> bool {
+        self.left.contains(&control) || self.right.contains(&control)
+    }
+
     /// Whether the user has put anything on the bar. A bar with something on it
     /// is drawn on two rows, with the seek bar above the controls.
     pub fn customized(&self) -> bool {
@@ -307,6 +319,14 @@ pub const PALETTE: &[Entry] = &[
 
 /// A control's label, from the palette.
 pub fn label_of(control: Control) -> &'static str {
+    match control {
+        Control::Menu => return "Menu",
+        Control::SidebarToggle => return "Sidebar",
+        Control::Location => return "Folder",
+        Control::Title => return "Title",
+        Control::Fullscreen => return "Fullscreen",
+        _ => {}
+    }
     PALETTE
         .iter()
         .find(|entry| entry.control == Some(control))
@@ -316,6 +336,13 @@ pub fn label_of(control: Control) -> &'static str {
 
 /// The icon for a control, from the palette.
 pub fn icon_of(control: Control) -> &'static str {
+    match control {
+        Control::Menu => return "more",
+        Control::SidebarToggle => return "sidebar-toggle",
+        Control::Location => return "videos",
+        Control::Fullscreen => return "win-fullscreen",
+        _ => {}
+    }
     PALETTE
         .iter()
         .find(|entry| entry.control == Some(control))

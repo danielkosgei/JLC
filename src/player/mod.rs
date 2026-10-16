@@ -195,7 +195,15 @@ impl PlayerView {
     fn run_control(&mut self, control: layout::Control, cx: &mut Context<Self>) {
         use layout::Control;
         match control {
-            Control::Spacer | Control::Divider | Control::FileName | Control::FolderName => {}
+            Control::Spacer
+            | Control::Divider
+            | Control::FileName
+            | Control::FolderName
+            | Control::Location
+            | Control::Title
+            | Control::Menu
+            | Control::Fullscreen => {}
+            Control::SidebarToggle => self.sidebar_open = !self.sidebar_open,
             Control::Backward10 => engine::seek_by(cx, -10_000),
             Control::Forward10 => engine::seek_by(cx, 10_000),
             Control::Backward15 => engine::seek_by(cx, -engine::SKIP_SEEK),
@@ -329,6 +337,10 @@ impl Render for PlayerView {
         }
 
         let playback = engine::snapshot(cx);
+        let bar_layout = self
+            .customizing
+            .clone()
+            .unwrap_or_else(|| layout::current(cx));
 
         div()
             .relative()
@@ -337,7 +349,15 @@ impl Render for PlayerView {
             .size_full()
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::on_key))
-            .child(top_bar::top_bar(theme, cx))
+            .child(top_bar::top_bar(
+                theme,
+                &top_bar::Bar {
+                    layout: &bar_layout,
+                    customizing: self.customizing.is_some(),
+                    names: &controls::Names::of(cx),
+                },
+                cx,
+            ))
             .child(
                 div()
                     .flex()

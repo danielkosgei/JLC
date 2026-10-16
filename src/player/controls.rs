@@ -112,22 +112,7 @@ pub fn controls(
             .into_any_element();
     }
 
-    let snapshot = engine::snapshot(cx);
-    let names = Names {
-        file: snapshot
-            .current
-            .as_deref()
-            .and_then(|path| path.file_stem())
-            .map(|stem| stem.to_string_lossy().replace('_', " "))
-            .unwrap_or_default(),
-        folder: snapshot
-            .current
-            .as_deref()
-            .and_then(|path| path.parent())
-            .and_then(|parent| parent.file_name())
-            .map(|name| name.to_string_lossy().into_owned())
-            .unwrap_or_default(),
-    };
+    let names = Names::of(cx);
 
     div()
         .flex()
@@ -182,10 +167,49 @@ pub fn controls(
         .into_any_element()
 }
 
-/// The names of the file and folder being played, for the bar's name controls.
-struct Names {
-    file: String,
-    folder: String,
+/// The names the bar shows for what is playing.
+pub struct Names {
+    /// The file's name, or nothing when nothing is loaded.
+    pub file: String,
+    /// The name of the file's folder, or nothing.
+    pub folder: String,
+    /// The title in the top bar: the file's name, or the app's.
+    pub title: String,
+    /// The folder shown in the top bar.
+    pub location: String,
+}
+
+impl Names {
+    pub fn of(cx: &App) -> Self {
+        let snapshot = engine::snapshot(cx);
+        let file = snapshot
+            .current
+            .as_deref()
+            .and_then(|path| path.file_stem())
+            .map(|stem| stem.to_string_lossy().replace('_', " "))
+            .unwrap_or_default();
+        let folder = snapshot
+            .current
+            .as_deref()
+            .and_then(|path| path.parent())
+            .and_then(|parent| parent.file_name())
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        Self {
+            title: if file.is_empty() {
+                concat!(env!("APP_NAME"), " Media Player").to_string()
+            } else {
+                file.clone()
+            },
+            location: if folder.is_empty() {
+                "Videos".to_string()
+            } else {
+                folder.clone()
+            },
+            file,
+            folder,
+        }
+    }
 }
 
 /// One zone of the controls row. While customizing it is outlined, takes
@@ -265,6 +289,20 @@ fn zone_item(
             .child(icon("folder", px(24.), theme.fg_primary))
             .child(names.folder.clone())
             .into_any_element(),
+        Control::Location => div()
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .text_size(px(14.))
+            .text_color(theme.fg_primary)
+            .child(icon("videos", px(24.), theme.fg_primary))
+            .child(names.location.clone())
+            .into_any_element(),
+        Control::Title => div()
+            .text_size(px(14.))
+            .text_color(theme.fg_primary)
+            .child(names.title.clone())
+            .into_any_element(),
         _ => icon(layout::icon_of(control), px(24.), theme.fg_primary).into_any_element(),
     };
 
@@ -294,9 +332,29 @@ fn zone_item(
     }
 
     match control {
-        Control::Spacer | Control::Divider | Control::FileName | Control::FolderName => {
-            item.into_any_element()
-        }
+        Control::Spacer
+        | Control::Divider
+        | Control::FileName
+        | Control::FolderName
+        | Control::Location
+        | Control::Title => item.into_any_element(),
+        Control::Menu => item
+            .cursor_pointer()
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|this, event: &MouseDownEvent, _, cx| {
+                    this.menu = Some(super::menu::Opened {
+                        kind: super::menu::Kind::App,
+                        position: event.position,
+                    });
+                    cx.notify();
+                }),
+            )
+            .into_any_element(),
+        Control::Fullscreen => item
+            .cursor_pointer()
+            .on_click(|_, window, _| window.toggle_fullscreen())
+            .into_any_element(),
         _ => item
             .cursor_pointer()
             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {

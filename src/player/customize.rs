@@ -41,6 +41,13 @@ pub fn overlay(theme: &Theme, draft: &Layout, cx: &Context<PlayerView>) -> impl 
 
     let mut grid = div().flex().flex_wrap().w_full().px(px(8.)).py(px(12.));
     for entry in PALETTE {
+        // A control that can be on the bar only once leaves the palette while it is placed.
+        if let Some(control) = entry.control
+            && !control.repeatable()
+            && draft.contains(control)
+        {
+            continue;
+        }
         let color = if entry.control.is_some() {
             theme.fg_secondary
         } else {

@@ -27,11 +27,16 @@ static APP_LOGO: LazyLock<Arc<Image>> = LazyLock::new(|| {
 pub struct Bar<'a> {
     pub layout: &'a Layout,
     pub customizing: bool,
+    /// The browser is open, with its own navigation in place of these controls.
+    pub browsing: bool,
     pub names: &'a Names,
 }
 
 impl Bar<'_> {
     fn shows(&self, control: Control) -> bool {
+        if self.browsing && matches!(control, Control::SidebarToggle | Control::Location) {
+            return false;
+        }
         !self.layout.contains(control)
     }
 

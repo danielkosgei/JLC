@@ -354,6 +354,7 @@ impl Render for PlayerView {
                 &top_bar::Bar {
                     layout: &bar_layout,
                     customizing: self.customizing.is_some(),
+                    browsing: self.browse,
                     names: &controls::Names::of(cx),
                 },
                 cx,
@@ -363,7 +364,10 @@ impl Render for PlayerView {
                     .flex()
                     .flex_1()
                     .min_h_0()
-                    .when(self.sidebar_open, |row| {
+                    .when(self.browse, |row| {
+                        row.child(sidebar::nav(theme, &self.sidebar, cx))
+                    })
+                    .when(self.sidebar_open && !self.browse, |row| {
                         row.child(sidebar::sidebar(
                             theme,
                             &self.sidebar,
@@ -384,6 +388,10 @@ impl Render for PlayerView {
                                 order: self.order,
                                 query: self.search.as_deref(),
                                 playlist: playlist_addresses.as_deref(),
+                                path: &self.sidebar,
+                                can_go_back: self.sidebar.len() > 1
+                                    || !self.folder_listings.is_empty()
+                                    || self.open_playlist.is_some(),
                             },
                             cx,
                         )

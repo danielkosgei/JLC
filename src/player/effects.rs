@@ -189,14 +189,20 @@ pub fn essential(theme: &Theme, cx: &Context<PlayerView>) -> impl IntoElement {
         .child(slider_row(theme, "Film Grain Variance", "", 0.2))
 }
 
-/// The audio equalizer: a preamp and ten bands, each a vertical slider with
-/// its value underneath. Shown when "Expand Settings" is pressed.
-/// The equalizer: a slider for the preamp and for each band. Dragging a slider
-/// sets its gain, from -20 to 20 dB.
+/// The equalizer: a row for the preamp and each band, with its gain in a box
+/// and a slider under it. Pressing or dragging a slider sets its gain, from -20
+/// to 20 dB. Shown when "Expand Settings" is pressed.
 pub fn equalizer(theme: &Theme, cx: &Context<PlayerView>) -> impl IntoElement {
-    const TRACK: f32 = 150.;
+    let mut rows = div()
+        .flex()
+        .flex_col()
+        .mx(px(20.))
+        .px(px(16.))
+        .pb(px(8.))
+        .rounded(px(6.))
+        .bg(theme.settings_option)
+        .child(collapse_header(theme, "Collapse Settings", cx));
 
-    let mut columns = div().flex().w_full().gap(px(2.)).px(px(8.));
     for (index, band) in engine::bands(cx).into_iter().enumerate() {
         let fraction = (band.gain + 20.0) / 40.0;
         let bounds = engine::band_bounds(cx, index).unwrap_or_default();
@@ -204,20 +210,41 @@ pub fn equalizer(theme: &Theme, cx: &Context<PlayerView>) -> impl IntoElement {
         let pressed = Rc::clone(&bounds);
         let dragged = Rc::clone(&bounds);
 
-        columns = columns.child(
+        rows = rows.child(
             div()
                 .flex()
                 .flex_col()
-                .flex_1()
-                .items_center()
-                .gap(px(6.))
+                .gap(px(14.))
+                .py(px(12.))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .child(
+                            div()
+                                .text_sm()
+                                .text_color(theme.fg_tertiary)
+                                .child(band.label),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .w(px(136.))
+                                .h(px(32.))
+                                .px(px(12.))
+                                .rounded(px(4.))
+                                .bg(theme.seek_track)
+                                .text_size(px(12.))
+                                .text_color(theme.fg_primary)
+                                .child(format!("{:.1} dB", band.gain)),
+                        ),
+                )
                 .child(
                     div()
                         .relative()
-                        .w(px(6.))
-                        .h(px(TRACK))
-                        .rounded(px(3.))
-                        .bg(theme.seek_track)
+                        .w_full()
                         .cursor_pointer()
                         // Records the slider's bounds each frame, for the handlers.
                         .child(
@@ -228,31 +255,12 @@ pub fn equalizer(theme: &Theme, cx: &Context<PlayerView>) -> impl IntoElement {
                             .absolute()
                             .size_full(),
                         )
-                        .child(
-                            div()
-                                .absolute()
-                                .bottom_0()
-                                .left_0()
-                                .w_full()
-                                .h(px(fraction * TRACK))
-                                .rounded(px(3.))
-                                .bg(theme.seek_played),
-                        )
-                        .child(
-                            div()
-                                .absolute()
-                                .left(px(-5.))
-                                .top(px((1.0 - fraction) * TRACK - 4.))
-                                .w(px(16.))
-                                .h(px(8.))
-                                .rounded(px(4.))
-                                .bg(theme.accent_dim),
-                        )
+                        .child(bar(theme, fraction))
                         .on_mouse_down(
                             MouseButton::Left,
                             cx.listener(move |_, event: &MouseDownEvent, _, cx| {
                                 if let Some(bounds) = pressed.get() {
-                                    engine::set_band(cx, index, gain_at(event.position.y, bounds));
+                                    engine::set_band(cx, index, gain_at(event.position.x, bounds));
                                     cx.notify();
                                 }
                             }),
@@ -261,44 +269,18 @@ pub fn equalizer(theme: &Theme, cx: &Context<PlayerView>) -> impl IntoElement {
                             if event.pressed_button == Some(MouseButton::Left)
                                 && let Some(bounds) = dragged.get()
                             {
-                                engine::set_band(cx, index, gain_at(event.position.y, bounds));
+                                engine::set_band(cx, index, gain_at(event.position.x, bounds));
                                 cx.notify();
                             }
                         })),
-                )
-                .child(
-                    div()
-                        .text_size(px(9.))
-                        .text_color(theme.fg_tertiary)
-                        .child(band.label),
-                )
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .w_full()
-                        .h(px(22.))
-                        .rounded(px(3.))
-                        .bg(theme.seek_track)
-                        .text_size(px(9.))
-                        .text_color(theme.fg_secondary)
-                        .child(format!("{:.1} dB", band.gain)),
                 ),
         );
     }
-
-    div()
-        .flex()
-        .flex_col()
-        .gap(px(10.))
-        .py(px(8.))
-        .child(collapse_header(theme, "Close Equalizer", cx))
-        .child(columns)
+    rows
 }
 
-/// The gain for a pointer height over a slider, from -20 to 20 dB.
-fn gain_at(y: Pixels, bounds: Bounds<Pixels>) -> f32 {
-    let fraction = ((bounds.bottom() - y) / bounds.size.height).clamp(0.0, 1.0);
+/// The gain for a pointer position along a slider, from -20 to 20 dB.
+fn gain_at(x: Pixels, bounds: Bounds<Pixels>) -> f32 {
+    let fraction = ((x - bounds.left()) / bounds.size.width).clamp(0.0, 1.0);
     -20.0 + 40.0 * fraction
 }

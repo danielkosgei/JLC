@@ -204,7 +204,10 @@ pub fn panel(
         .flex_col()
         .rounded(px(6.))
         .overflow_hidden()
-        .bg(theme.settings_option);
+        .bg(Hsla {
+            a: 1.0,
+            ..theme.sidebar_background
+        });
 
     root = if is_tall(panel) {
         root.top(px(20.))
@@ -370,11 +373,21 @@ fn tab_bar(theme: &Theme, tabs: Vec<Tab>, cx: &Context<PlayerView>) -> impl Into
 
 fn subheading(theme: &Theme, label: &'static str) -> impl IntoElement {
     div()
+        .flex()
+        .flex_col()
+        .mt(px(8.))
+        .child(div().h(px(1.)).w_full().bg(theme.divider))
+        .child(first_heading(theme, label))
+}
+
+/// The heading of the first section, which has no rule above it.
+fn first_heading(theme: &Theme, label: &'static str) -> impl IntoElement {
+    div()
         .px(px(24.))
-        .pt(px(14.))
-        .pb(px(4.))
-        .text_sm()
-        .text_color(theme.fg_tertiary)
+        .pt(px(16.))
+        .pb(px(6.))
+        .text_size(px(16.))
+        .text_color(theme.fg_heading)
         .child(label)
 }
 
@@ -654,9 +667,9 @@ fn field(theme: &Theme, label: &'static str, control: impl IntoElement) -> impl 
         .items_center()
         .justify_between()
         .gap(px(12.))
+        .h(px(48.))
         .px(px(24.))
-        .py(px(5.))
-        .child(div().text_sm().text_color(theme.fg_secondary).child(label))
+        .child(div().text_sm().text_color(theme.fg_tertiary).child(label))
         .child(control)
 }
 
@@ -667,26 +680,14 @@ fn select(theme: &Theme, value: &'static str, width: Pixels) -> impl IntoElement
         .items_center()
         .justify_between()
         .w(width)
-        .h(px(32.))
+        .h(px(36.))
         .px(px(12.))
         .rounded(px(6.))
-        .bg(theme.settings_field)
+        .bg(theme.settings_option)
         .text_sm()
-        .text_color(theme.fg_secondary)
+        .text_color(theme.fg_primary)
         .child(value)
         .child(icon("settings-chevron-down", px(18.), theme.fg_secondary))
-}
-
-/// A row with a full-width dropdown under its label.
-fn stacked_select(theme: &Theme, label: &'static str, value: &'static str) -> impl IntoElement {
-    div()
-        .flex()
-        .flex_col()
-        .gap(px(6.))
-        .px(px(24.))
-        .py(px(5.))
-        .child(div().text_sm().text_color(theme.fg_secondary).child(label))
-        .child(select(theme, value, px(352.)))
 }
 
 /// A wide button that opens an effect section.
@@ -699,11 +700,11 @@ fn expand_button(theme: &Theme, target: Effect, cx: &Context<PlayerView>) -> imp
         .flex()
         .items_center()
         .justify_between()
-        .h(px(36.))
-        .mx(px(24.))
-        .px(px(14.))
-        .rounded(px(4.))
-        .bg(theme.settings_search)
+        .h(px(48.))
+        .mx(px(20.))
+        .px(px(16.))
+        .rounded(px(6.))
+        .bg(theme.settings_header)
         .cursor_pointer()
         .text_sm()
         .text_color(theme.fg_tertiary)
@@ -811,25 +812,17 @@ fn delay_slider(
         .flex()
         .flex_col()
         .gap(px(6.))
-        .px(px(24.))
-        .pb(px(8.))
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .justify_between()
-                .child(div().text_sm().text_color(theme.fg_secondary).child(label))
-                .child(
-                    div()
-                        .text_sm()
-                        .text_color(theme.fg_secondary)
-                        .child(format!("{seconds:+.3} s")),
-                ),
-        )
+        .pb(px(10.))
+        .child(field(
+            theme,
+            label,
+            value_text_owned(theme, format!("{seconds:.3} s")),
+        ))
         .child(
             div()
                 .relative()
-                .w_full()
+                .mx(px(20.))
+                .cursor_pointer()
                 .cursor_pointer()
                 // Records the slider's bounds each frame, for the handlers.
                 .child(
@@ -867,6 +860,7 @@ fn delay_slider(
                     }
                 })),
         )
+        .child(delay_labels(theme))
 }
 
 /// The delay in seconds for a pointer x over a delay slider, from -10 to 10.
@@ -875,17 +869,36 @@ fn seconds_at(x: Pixels, bounds: Bounds<Pixels>) -> f32 {
 }
 
 fn value_text(theme: &Theme, value: &'static str) -> impl IntoElement {
+    value_text_owned(theme, value.to_string())
+}
+
+fn value_text_owned(theme: &Theme, value: String) -> impl IntoElement {
     div()
         .flex()
         .items_center()
-        .w(px(120.))
-        .h(px(32.))
-        .px(px(12.))
+        .w(px(140.))
+        .h(px(36.))
+        .px(px(14.))
         .rounded(px(6.))
-        .bg(theme.settings_field)
+        .border_2()
+        .border_color(theme.rail_background)
+        .bg(theme.seek_track)
         .text_sm()
-        .text_color(theme.fg_secondary)
+        .text_color(theme.fg_primary)
         .child(value)
+}
+
+/// The labels under a delay slider.
+fn delay_labels(theme: &Theme) -> impl IntoElement {
+    div()
+        .flex()
+        .justify_between()
+        .mx(px(20.))
+        .text_size(px(11.))
+        .text_color(theme.fg_tertiary)
+        .child("-10 s")
+        .child("0 s")
+        .child("10 s")
 }
 
 fn video_settings(
@@ -897,7 +910,7 @@ fn video_settings(
     div()
         .flex()
         .flex_col()
-        .child(subheading(theme, "Defaults"))
+        .child(first_heading(theme, "Defaults"))
         .child(
             div()
                 .flex()
@@ -968,13 +981,9 @@ fn audio_settings(
     div()
         .flex()
         .flex_col()
-        .child(subheading(theme, "Defaults"))
+        .child(first_heading(theme, "Defaults"))
         .child(field(theme, "Audio Track", value_text(theme, "1")))
-        .child(field(
-            theme,
-            "Audio Language",
-            select(theme, "English", px(176.)),
-        ))
+        .child(field(theme, "Audio Language", value_text(theme, "English")))
         .child(field(
             theme,
             "Stereo Mode",
@@ -982,15 +991,20 @@ fn audio_settings(
                 .flex()
                 .items_center()
                 .justify_center()
-                .w(px(70.))
+                .w(px(68.))
                 .h(px(32.))
-                .rounded(px(4.))
-                .bg(theme.settings_field)
+                .rounded(px(6.))
+                .bg(theme.seek_played)
                 .text_sm()
                 .text_color(theme.accent)
                 .child("Test"),
         ))
-        .child(stacked_select(theme, "Speaker setup", "Mono"))
+        .child(
+            div()
+                .px(px(20.))
+                .pb(px(10.))
+                .child(select(theme, "Mono", px(360.))),
+        )
         .child(subheading(theme, "Synchronization"))
         .child(delay_slider(theme, "Audio Track Delay", cx, false))
         .child(subheading(theme, "Filters"))
@@ -1033,12 +1047,12 @@ fn subtitle_settings(theme: &Theme, cx: &Context<PlayerView>) -> impl IntoElemen
     div()
         .flex()
         .flex_col()
-        .child(subheading(theme, "Defaults"))
+        .child(first_heading(theme, "Defaults"))
         .child(field(theme, "Subtitle Track", value_text(theme, "1")))
         .child(field(
             theme,
             "Subtitle Language",
-            select(theme, "English", px(176.)),
+            value_text(theme, "English"),
         ))
         .child(subheading(theme, "Synchronization"))
         .child(delay_slider(theme, "Subtitle Track Delay", cx, true))

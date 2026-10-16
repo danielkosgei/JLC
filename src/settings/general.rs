@@ -3,7 +3,11 @@
 use gpui::{prelude::*, *};
 
 use super::{SettingsWindow, widgets::*};
-use crate::{player::icon::icon, theme::Theme};
+use crate::{
+    player::icon::icon,
+    prefs,
+    theme::{self, Theme},
+};
 
 /// Values behind the toggles on this page. Only these change; the other
 /// controls show their default state.
@@ -42,14 +46,30 @@ pub fn page(
 }
 
 fn appearance(theme: &Theme) -> impl IntoElement {
+    let saved = prefs::load().unwrap_or_default();
     section(theme, "Appearance")
         .child(row(theme, "Interface language", dropdown(theme, "English")))
         .child(row(
             theme,
             "Theme",
-            segmented(theme, &["Dark", "Light", "System"], 0),
+            // Shown Dark, Light, System; saved as 1, 0, 2.
+            segmented(
+                theme,
+                &["Dark", "Light", "System"],
+                [1, 0, 2]
+                    .iter()
+                    .position(|&choice| choice == saved.theme)
+                    .unwrap_or(2),
+                |index, _, cx| theme::set_choice(cx, [1, 0, 2][index]),
+            ),
         ))
-        .child(row(theme, "Accent color", swatches(theme, 0)))
+        .child(row(
+            theme,
+            "Accent color",
+            swatches(theme, saved.accent, |index, _, cx| {
+                theme::set_accent(cx, index)
+            }),
+        ))
 }
 
 fn startup(

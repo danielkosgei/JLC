@@ -720,6 +720,7 @@ fn volume_and_extras(
     }
     extras = extras
         .child(settings_button(
+            theme,
             matches!(open, Some(Panel::Settings(_))),
             cx,
         ))
@@ -990,7 +991,7 @@ fn volume_slider(
 /// The settings gear in its wrapper. The wrapper's hover state is a separate
 /// image, so the two are stacked and swapped on hover. While the quick
 /// settings are open, the gear is drawn in the accent colour instead.
-fn settings_button(open: bool, cx: &Context<PlayerView>) -> impl IntoElement {
+fn settings_button(theme: &Theme, open: bool, cx: &Context<PlayerView>) -> impl IntoElement {
     let mut gear = div()
         .id("open-settings")
         .group("settings-button")
@@ -1010,7 +1011,7 @@ fn settings_button(open: bool, cx: &Context<PlayerView>) -> impl IntoElement {
                 .items_center()
                 .justify_center()
                 .size_full()
-                .child(icon("ctl-settings", px(24.), gear_accent())),
+                .child(icon("ctl-settings", px(24.), theme.accent)),
         );
     } else {
         gear = gear
@@ -1029,9 +1030,4 @@ fn settings_button(open: bool, cx: &Context<PlayerView>) -> impl IntoElement {
             );
     }
     gear
-}
-
-/// The accent colour, for the gear while its panel is open.
-fn gear_accent() -> Hsla {
-    rgb(0xd37918).into()
 }

@@ -163,7 +163,7 @@ fn appearance(
         .child(row_with_info(
             theme,
             "Size values",
-            segmented(theme, &["Relative", "Pixels"], 0),
+            segmented(theme, &["Relative", "Pixels"], 0, |_, _, _| {}),
         ))
         .child(row(theme, "Font size", dropdown(theme, "Automatic")))
         .child(row(

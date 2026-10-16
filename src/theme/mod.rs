@@ -9,7 +9,7 @@ pub mod config;
 
 use std::time::{Duration, SystemTime};
 
-use gpui::{App, AsyncApp, Global, Hsla, WindowAppearance};
+use gpui::{App, AsyncApp, Global, Hsla, Window, WindowAppearance};
 
 use crate::prefs::{self, Prefs};
 pub use config::{Accents, Font, Palette, Shapes, Sizes, Typography, parse_color};
@@ -170,6 +170,33 @@ pub fn apply(cx: &mut App, choice: usize, accent_index: usize) {
     let accent = accent(&saved, accent_index);
     cx.set_global(Theme::new(light, accent, &saved));
     cx.refresh_windows();
+}
+
+/// Chooses the theme (0 Light, 1 Dark, 2 System), saves it and applies it.
+pub fn set_choice(cx: &mut App, choice: usize) {
+    prefs::set_theme(choice);
+    let saved = prefs::load().unwrap_or_default();
+    apply(cx, choice, saved.accent);
+}
+
+/// Chooses the accent swatch, saves it and applies it.
+pub fn set_accent(cx: &mut App, index: usize) {
+    prefs::set_accent(index);
+    let saved = prefs::load().unwrap_or_default();
+    apply(cx, saved.theme, index);
+}
+
+/// Follows the operating system's light or dark setting while the theme is System.
+/// The subscription lives as long as the window.
+pub fn follow_system(window: &Window) {
+    window
+        .observe_window_appearance(|_, cx| {
+            if prefs::load().is_some_and(|saved| saved.theme == 2) {
+                let saved = prefs::load().unwrap_or_default();
+                apply(cx, saved.theme, saved.accent);
+            }
+        })
+        .detach();
 }
 
 /// Applies the saved theme, or the default if the setup has not finished.

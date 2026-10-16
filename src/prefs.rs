@@ -125,6 +125,20 @@ pub fn set_player_layout(layout: crate::player::layout::Layout) {
     save(saved);
 }
 
+/// Saves the theme choice: 0 Light, 1 Dark, 2 System.
+pub fn set_theme(choice: usize) {
+    let mut saved = load().unwrap_or_default();
+    saved.theme = choice;
+    save(saved);
+}
+
+/// Saves the accent swatch index.
+pub fn set_accent(index: usize) {
+    let mut saved = load().unwrap_or_default();
+    saved.accent = index;
+    save(saved);
+}
+
 /// Saves whether the window resizes to fit a video.
 pub fn set_resize_to_video(resize: bool) {
     let mut saved = load().unwrap_or_default();

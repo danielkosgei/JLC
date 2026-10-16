@@ -197,8 +197,15 @@ fn header(theme: &Theme, title: &'static str) -> impl IntoElement {
                 .w(px(32.))
                 .h(px(32.))
                 .rounded(px(4.))
+                .id("settings-close")
+                // Blocks the header's drag area under the button, so the click
+                // closes the window instead of starting a drag.
+                .occlude()
                 .window_control_area(WindowControlArea::Close)
                 .hover(|style| style.bg(theme.hover))
+                .when(cfg!(not(target_os = "windows")), |close| {
+                    close.on_click(|_, window, _| window.remove_window())
+                })
                 .child(icon("settings-close", px(24.), theme.fg_secondary)),
         )
 }

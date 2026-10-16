@@ -1006,6 +1006,7 @@ fn video_settings(
                     theme,
                     &["None", "Horizontal", "Vertical"],
                     0,
+                    |_, _, _| {},
                 )),
         )
         .child(field(theme, "Rotate", value_text(theme, "0 deg")))

@@ -2,24 +2,22 @@
 
 use gpui::{prelude::*, *};
 
-use super::{SettingsWindow, general::advanced_options, slider::slider, widgets::*};
+use super::{SettingsWindow, general::advanced_options, widgets::*};
 use crate::theme::Theme;
 
 /// The ON/OFF switches on this page. The discriminant is the index into
 /// [`PlaybackSettings::switches`].
 #[derive(Clone, Copy)]
 pub enum Switch {
-    StartPlaying,
     PauseOtherAudio,
     Shuffle,
-    StopAfterEach,
     SeekPrecisely,
     ShowThumbnail,
     LoadMatchingMkv,
 }
 
 pub struct PlaybackSettings {
-    switches: [bool; 7],
+    switches: [bool; 5],
 }
 
 impl PlaybackSettings {
@@ -37,7 +35,7 @@ impl Default for PlaybackSettings {
     fn default() -> Self {
         // Every switch starts ON in the design.
         Self {
-            switches: [true; 7],
+            switches: [true; 5],
         }
     }
 }
@@ -88,28 +86,35 @@ fn startup(
         .child(row_with_info(
             theme,
             "Continue where you left off",
-            dropdown(theme, "Always"),
+            // Shown Always, Never; saved as on and off.
+            segmented(
+                theme,
+                &["Always", "Never"],
+                if crate::prefs::resume_playback() {
+                    0
+                } else {
+                    1
+                },
+                |index, window, _| {
+                    crate::prefs::set_resume_playback(index == 0);
+                    window.refresh();
+                },
+            ),
         ))
         .child(row_with_info(
             theme,
             "Start playing as soon as a file opens",
-            switch(
+            toggle(
                 theme,
-                settings,
-                cx,
                 "switch-start-playing",
-                Switch::StartPlaying,
+                crate::prefs::start_playing(),
+                |_, window, _| {
+                    crate::prefs::set_start_playing(!crate::prefs::start_playing());
+                    window.refresh();
+                },
             ),
         ))
-        .child(row(
-            theme,
-            "Default playback speed",
-            slider(
-                theme,
-                0.43,
-                &["0.25", "0.5", "0.75", "1", "1.25", "1.5", "1.75", "2"],
-            ),
-        ))
+        .child(row(theme, "Default playback speed", speed_stepper(theme)))
         .child(row_with_info(
             theme,
             "Pause when another app uses audio",
@@ -121,6 +126,27 @@ fn startup(
                 Switch::PauseOtherAudio,
             ),
         ))
+}
+
+/// The speeds a file can start at, from slowest to fastest.
+const SPEEDS: [f32; 8] = [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
+
+/// The default speed, with − and + that move one step through `SPEEDS`.
+fn speed_stepper(theme: &Theme) -> impl IntoElement {
+    let rate = crate::prefs::default_rate();
+    let index = SPEEDS
+        .iter()
+        .position(|speed| (speed - rate).abs() < 0.001)
+        .unwrap_or(3);
+    stepper(
+        theme,
+        format!("{}x", SPEEDS[index]),
+        move |step, window, _| {
+            let next = (index as i32 + step).clamp(0, SPEEDS.len() as i32 - 1) as usize;
+            crate::prefs::set_default_rate(SPEEDS[next]);
+            window.refresh();
+        },
+    )
 }
 
 fn tracks(theme: &Theme) -> impl IntoElement {
@@ -153,7 +179,20 @@ fn order(
     cx: &Context<SettingsWindow>,
 ) -> impl IntoElement {
     section(theme, "Order")
-        .child(row_with_info(theme, "Repeat", dropdown(theme, "Off")))
+        .child(row_with_info(
+            theme,
+            "Repeat",
+            // Shown Off, One, All; saved as 0, 1, 2.
+            segmented(
+                theme,
+                &["Off", "One", "All"],
+                crate::prefs::repeat() as usize,
+                |index, window, _| {
+                    crate::prefs::set_repeat(index as u8);
+                    window.refresh();
+                },
+            ),
+        ))
         .child(row_with_info(
             theme,
             "Shuffle",
@@ -162,12 +201,14 @@ fn order(
         .child(row_with_info(
             theme,
             "Stop after each item",
-            switch(
+            toggle(
                 theme,
-                settings,
-                cx,
                 "switch-stop-after-each",
-                Switch::StopAfterEach,
+                crate::prefs::stop_after_each(),
+                |_, window, _| {
+                    crate::prefs::set_stop_after_each(!crate::prefs::stop_after_each());
+                    window.refresh();
+                },
             ),
         ))
         .child(row_with_info(

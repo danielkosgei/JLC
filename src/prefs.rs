@@ -6,7 +6,10 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-use crate::media;
+use crate::{
+    media,
+    theme::config::{Accents, Colors, Font, Shapes, Sizes, Typography, is_default},
+};
 
 /// The saved settings.
 #[derive(Clone, Serialize, Deserialize)]
@@ -26,6 +29,45 @@ pub struct Prefs {
     pub player_layout: crate::player::layout::Layout,
     /// Whether the window takes the size of the video when one starts.
     pub resize_to_video: bool,
+    /// Colour overrides. Only the colours set here differ from the built-in ones.
+    #[serde(skip_serializing_if = "is_default")]
+    pub colors: Colors,
+    /// The accent swatches.
+    #[serde(skip_serializing_if = "is_default")]
+    pub accents: Accents,
+    /// The sizes of the bars, panels and windows.
+    #[serde(skip_serializing_if = "is_default")]
+    pub sizes: Sizes,
+    /// The corner radii of the surfaces.
+    #[serde(skip_serializing_if = "is_default")]
+    pub shapes: Shapes,
+    /// The text size.
+    #[serde(skip_serializing_if = "is_default")]
+    pub typography: Typography,
+    /// Whether a file picks up where it was left off.
+    #[serde(skip_serializing_if = "is_true")]
+    pub resume_playback: bool,
+    /// What happens after a file ends: 0 Off, 1 One (the same file again), 2 All (back to the start of the folder).
+    #[serde(skip_serializing_if = "is_default")]
+    pub repeat: u8,
+    /// Whether playback stops at the end of each file instead of moving on.
+    #[serde(skip_serializing_if = "is_default")]
+    pub stop_after_each: bool,
+    /// The playback speed a file starts at: 1.0 is normal.
+    #[serde(skip_serializing_if = "is_default")]
+    pub default_rate: f32,
+    /// Whether a file starts playing as soon as it opens.
+    #[serde(skip_serializing_if = "is_true")]
+    pub start_playing: bool,
+    /// How far the arrow keys skip, in seconds.
+    #[serde(skip_serializing_if = "is_default")]
+    pub short_skip_seconds: u32,
+    /// Whether the file lists show hidden files and folders.
+    #[serde(skip_serializing_if = "is_default")]
+    pub show_hidden: bool,
+    /// The font for all text.
+    #[serde(skip_serializing_if = "is_default")]
+    pub font: Font,
 }
 
 impl Default for Prefs {
@@ -38,8 +80,93 @@ impl Default for Prefs {
             snapshot_folder: default_snapshot_folder(),
             player_layout: Default::default(),
             resize_to_video: true,
+            colors: Colors::default(),
+            accents: Accents::default(),
+            sizes: Sizes::default(),
+            shapes: Shapes::default(),
+            typography: Typography::default(),
+            repeat: 0,
+            stop_after_each: false,
+            resume_playback: true,
+            default_rate: 1.0,
+            start_playing: true,
+            short_skip_seconds: SHORT_SKIP_SECONDS,
+            show_hidden: false,
+            font: Font::default(),
         }
     }
+}
+
+/// What happens after a file ends: 0 Off, 1 One, 2 All.
+pub fn repeat() -> u8 {
+    load().map_or(0, |saved| saved.repeat)
+}
+
+/// Saves what happens after a file ends.
+pub fn set_repeat(mode: u8) {
+    let mut saved = load().unwrap_or_default();
+    saved.repeat = mode;
+    save(saved);
+}
+
+/// Whether playback stops at the end of each file.
+pub fn stop_after_each() -> bool {
+    load().is_some_and(|saved| saved.stop_after_each)
+}
+
+/// Saves whether playback stops at the end of each file.
+pub fn set_stop_after_each(on: bool) {
+    let mut saved = load().unwrap_or_default();
+    saved.stop_after_each = on;
+    save(saved);
+}
+
+/// Whether a file picks up where it was left off. On unless turned off.
+pub fn resume_playback() -> bool {
+    load().is_none_or(|saved| saved.resume_playback)
+}
+
+/// Saves whether a file picks up where it was left off.
+pub fn set_resume_playback(on: bool) {
+    let mut saved = load().unwrap_or_default();
+    saved.resume_playback = on;
+    save(saved);
+}
+
+/// The playback speed a file starts at.
+pub fn default_rate() -> f32 {
+    load().map_or(1.0, |saved| saved.default_rate)
+}
+
+/// Saves the playback speed a file starts at.
+pub fn set_default_rate(rate: f32) {
+    let mut saved = load().unwrap_or_default();
+    saved.default_rate = rate;
+    save(saved);
+}
+
+/// Whether a file starts playing when it opens. On unless turned off.
+pub fn start_playing() -> bool {
+    load().is_none_or(|saved| saved.start_playing)
+}
+
+/// Saves whether a file starts playing when it opens.
+pub fn set_start_playing(on: bool) {
+    let mut saved = load().unwrap_or_default();
+    saved.start_playing = on;
+    save(saved);
+}
+
+fn is_true(value: &bool) -> bool {
+    *value
+}
+
+/// The default skip of the arrow keys, in seconds.
+pub const SHORT_SKIP_SECONDS: u32 = 10;
+
+/// How far the arrow keys skip, in milliseconds.
+pub fn short_skip_millis() -> i64 {
+    load().map_or(SHORT_SKIP_SECONDS, |saved| saved.short_skip_seconds) as i64 * 1000
 }
 
 /// The app's folder for its settings and saved data. Windows keeps it in
@@ -58,7 +185,7 @@ pub fn app_dir() -> Option<PathBuf> {
 }
 
 /// The file the settings are saved in.
-fn path() -> Option<PathBuf> {
+pub fn path() -> Option<PathBuf> {
     Some(app_dir()?.join("settings.toml"))
 }
 
@@ -95,6 +222,34 @@ pub fn set_snapshot_folder(folder: PathBuf) {
 pub fn set_player_layout(layout: crate::player::layout::Layout) {
     let mut saved = load().unwrap_or_default();
     saved.player_layout = layout;
+    save(saved);
+}
+
+/// Saves the theme choice: 0 Light, 1 Dark, 2 System.
+pub fn set_theme(choice: usize) {
+    let mut saved = load().unwrap_or_default();
+    saved.theme = choice;
+    save(saved);
+}
+
+/// Saves the accent swatch index.
+pub fn set_accent(index: usize) {
+    let mut saved = load().unwrap_or_default();
+    saved.accent = index;
+    save(saved);
+}
+
+/// Saves how far the arrow keys skip, in seconds. Kept between 1 and 600.
+pub fn set_short_skip(seconds: u32) {
+    let mut saved = load().unwrap_or_default();
+    saved.short_skip_seconds = seconds.clamp(1, 600);
+    save(saved);
+}
+
+/// Saves whether the file lists show hidden files and folders.
+pub fn set_show_hidden(show: bool) {
+    let mut saved = load().unwrap_or_default();
+    saved.show_hidden = show;
     save(saved);
 }
 

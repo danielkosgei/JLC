@@ -14,9 +14,6 @@ use super::{
 };
 use crate::{engine, theme::Theme};
 
-/// The height of the bar when it is on one row.
-pub const HEIGHT: Pixels = px(54.);
-
 /// How the bar is laid out. Video uses the standard bar. The design also has
 /// a waveform seek bar, and a music bar with 15-second skips.
 #[derive(Clone, Copy, PartialEq)]
@@ -74,13 +71,6 @@ pub struct BarState {
     pub length: i64,
 }
 
-/// The height of the seek row and of the controls row when the bar is on two rows.
-pub const SEEK_ROW: Pixels = px(44.);
-pub const CONTROLS_ROW: Pixels = px(56.);
-
-/// The two-row bar's total height, so the customize overlay can stop above it.
-pub const TWO_ROWS: Pixels = px(100.);
-
 /// Transport controls, seek bar and volume at the bottom of the window. A bar
 /// the user has put controls on is drawn on two rows, with the seek bar above
 /// the controls. While customizing, `draft` is drawn in place of the saved
@@ -103,10 +93,10 @@ pub fn controls(
             .items_center()
             .gap(px(20.))
             .w_full()
-            .h(HEIGHT)
+            .h(px(theme.sizes.controls_height))
             .px(px(20.))
             .py(px(11.))
-            .bg(theme.controls_background)
+            .bg(theme.background)
             .child(transport(theme, state.bar, state.playing, cx))
             .child(seek_bar(theme, state, seek, cx))
             .child(volume_and_extras(theme, state, track, cx))
@@ -120,12 +110,12 @@ pub fn controls(
         .flex_col()
         .flex_none()
         .w_full()
-        .bg(theme.controls_background)
+        .bg(theme.background)
         .child(
             div()
                 .flex()
                 .items_center()
-                .h(SEEK_ROW)
+                .h(px(theme.sizes.seek_row_height))
                 .px(px(20.))
                 .child(seek_bar(theme, state, seek, cx)),
         )
@@ -134,7 +124,7 @@ pub fn controls(
                 .flex()
                 .items_center()
                 .gap(px(20.))
-                .h(CONTROLS_ROW)
+                .h(px(theme.sizes.controls_row_height))
                 .px(px(20.))
                 .child(zone(
                     theme,
@@ -730,6 +720,7 @@ fn volume_and_extras(
     }
     extras = extras
         .child(settings_button(
+            theme,
             matches!(open, Some(Panel::Settings(_))),
             cx,
         ))
@@ -1000,7 +991,7 @@ fn volume_slider(
 /// The settings gear in its wrapper. The wrapper's hover state is a separate
 /// image, so the two are stacked and swapped on hover. While the quick
 /// settings are open, the gear is drawn in the accent colour instead.
-fn settings_button(open: bool, cx: &Context<PlayerView>) -> impl IntoElement {
+fn settings_button(theme: &Theme, open: bool, cx: &Context<PlayerView>) -> impl IntoElement {
     let mut gear = div()
         .id("open-settings")
         .group("settings-button")
@@ -1020,7 +1011,7 @@ fn settings_button(open: bool, cx: &Context<PlayerView>) -> impl IntoElement {
                 .items_center()
                 .justify_center()
                 .size_full()
-                .child(icon("ctl-settings", px(24.), gear_accent())),
+                .child(icon("ctl-settings", px(24.), theme.accent)),
         );
     } else {
         gear = gear
@@ -1039,9 +1030,4 @@ fn settings_button(open: bool, cx: &Context<PlayerView>) -> impl IntoElement {
             );
     }
     gear
-}
-
-/// The accent colour, for the gear while its panel is open.
-fn gear_accent() -> Hsla {
-    rgb(0xd37918).into()
 }

@@ -45,8 +45,6 @@ const RESUME_MIN_MS: i64 = 5_000;
 /// The volume a new player starts at, as a percentage.
 const START_VOLUME: i32 = 50;
 
-/// How far the arrow keys and the skip buttons move, in milliseconds.
-pub const SHORT_SEEK: i64 = 10_000;
 pub const SKIP_SEEK: i64 = 15_000;
 
 pub struct Engine {
@@ -361,6 +359,7 @@ pub fn open(cx: &mut App, path: &Path) -> Result<(), String> {
     remember(cx);
     let resume = progress::get(cx, path)
         .filter(|mark| !mark.watched() && mark.time > RESUME_MIN_MS)
+        .filter(|_| crate::prefs::resume_playback())
         .map(|mark| mark.time);
     let Some(engine) = engine_mut(cx) else {
         return Err("playback is unavailable".into());
@@ -400,6 +399,10 @@ fn start(
 ) -> Result<(), String> {
     engine.player.set_media(media);
     engine.player.play().map_err(|err| err.to_string())?;
+    engine.player.set_rate(crate::prefs::default_rate());
+    if !crate::prefs::start_playing() {
+        engine.player.set_paused(true);
+    }
 
     engine.now.message = None;
     engine.now.current = Some(current);
@@ -576,6 +579,17 @@ pub fn play_queued(cx: &mut App, index: usize) {
 /// Starts what follows a file that has ended: the first queued file, or else
 /// the next file in the media folder.
 fn advance(cx: &mut App) {
+    // Stop after each item leaves the file where it ended.
+    if crate::prefs::stop_after_each() {
+        return;
+    }
+    // Repeat one plays the same file again.
+    if crate::prefs::repeat() == 1
+        && let Some(path) = snapshot(cx).current
+    {
+        let _ = open(cx, &path);
+        return;
+    }
     let queued = engine_mut(cx).and_then(|engine| {
         if engine.queue.is_empty() {
             None
@@ -588,7 +602,17 @@ fn advance(cx: &mut App) {
             let _ = open(cx, &path);
         }
         None => {
-            step(cx, 1);
+            // Repeat all goes back to the first file of the folder at its end.
+            if !step(cx, 1) && crate::prefs::repeat() == 2 {
+                let first = media::library(cx)
+                    .entries
+                    .iter()
+                    .find(|entry| !entry.is_dir)
+                    .map(|entry| entry.path.clone());
+                if let Some(path) = first {
+                    let _ = open(cx, &path);
+                }
+            }
         }
     }
 }

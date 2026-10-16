@@ -1,19 +1,20 @@
 //! The app's colors, stored as a gpui global and read via [`ActiveTheme`].
 //!
-//! The palettes come from the VLC Redesign Figma file (the player at `187:328`
-//! and the settings at `999:5047`). The dark palette is the design's. The light
-//! palette is a light counterpart, chosen in the first-run setup. The accent
-//! colour can be any of the design's swatches.
+//! The colours, sizes, corner radii and font come from the settings file (see
+//! [`config`]). The built-in values are the Gruvbox palette, the dark theme is
+//! Gruvbox Dark Hard and the light theme is Gruvbox Light Hard. The accent colour
+//! is one of the swatches in the file. The file is re-read as it changes.
 
-use gpui::{App, Global, Hsla, Rgba, WindowAppearance, rgb, rgba};
+pub mod config;
 
-use crate::prefs;
+use std::time::{Duration, SystemTime};
 
-/// The nine accent swatches from the design.
-const ACCENTS: [u32; 9] = [
-    0xd37918, 0xe15032, 0xc49e23, 0x19a234, 0x18aad3, 0x185dd3, 0x8e42ff, 0xf052b3, 0xafafaf,
-];
+use gpui::{App, AsyncApp, Global, Hsla, Window, WindowAppearance};
 
+use crate::prefs::{self, Prefs};
+pub use config::{Accents, Font, Palette, Shapes, Sizes, Typography, parse_color};
+
+/// The colours and sizes of the app. Read it with [`ActiveTheme`].
 pub struct Theme {
     pub background: Hsla,
     pub border: Hsla,
@@ -23,16 +24,9 @@ pub struct Theme {
     pub sidebar_background: Hsla,
     pub video_background: Hsla,
     pub seek_track: Hsla,
-    pub seek_played: Hsla,
     pub hover: Hsla,
-    pub accent: Hsla,
-    /// Whether this is the light theme.
-    pub light: bool,
-    /// The unfilled part of the volume bar.
     pub volume_track: Hsla,
-    pub accent_dim: Hsla,
     pub accent_text: Hsla,
-    pub accent_swatches: [Hsla; 9],
     pub fg_bright: Hsla,
     pub fg_heading: Hsla,
     pub fg_primary: Hsla,
@@ -46,120 +40,115 @@ pub struct Theme {
     pub settings_nav_selected: Hsla,
     pub settings_field: Hsla,
     pub settings_option: Hsla,
+    pub menu_background: Hsla,
     pub settings_button: Hsla,
     pub toggle_off_knob: Hsla,
     pub white: Hsla,
     pub black: Hsla,
+    pub seek_played: Hsla,
+    pub accent: Hsla,
+    pub accent_dim: Hsla,
+    pub accent_swatches: [Hsla; 9],
+    /// Whether this is the light theme.
+    pub light: bool,
+    pub sizes: Sizes,
+    pub shapes: Shapes,
+    pub typography: Typography,
+    pub font: Font,
 }
 
 impl Global for Theme {}
 
 impl Theme {
-    /// A light or dark theme with the given accent colour.
-    pub fn new(light: bool, accent: Hsla) -> Self {
+    /// A light or dark theme with the given accent colour, from the saved settings.
+    pub fn new(light: bool, accent: Hsla, saved: &Prefs) -> Self {
+        let (palette, built_in) = if light {
+            (&saved.colors.light, Palette::light())
+        } else {
+            (&saved.colors.dark, Palette::dark())
+        };
+        let colour = |own: &Option<String>, fallback: &Option<String>| {
+            own.as_deref()
+                .and_then(parse_color)
+                .or_else(|| fallback.as_deref().and_then(parse_color))
+                .unwrap_or_default()
+        };
         let accent_dim = Hsla {
             l: accent.l * 0.8,
             ..accent
         };
-
-        if light {
-            Self {
-                background: hex(0xefefef),
-                border: hex(0x9b9b9b),
-                top_bar_background: hex(0xababaa),
-                controls_background: hex(0xababaa),
-                rail_background: hex(0xababaa),
-                sidebar_background: rgba(0xc1c1c0f2).into(),
-                video_background: hex(0x000000),
-                seek_track: hex(0xdedede),
-                // A pale tint of the accent for the played part of the bar.
-                seek_played: Hsla {
-                    s: accent.s * 0.55,
-                    l: 0.72,
-                    ..accent
-                },
-                hover: hex(0xd6d6d6),
-                accent,
-                light: true,
-                volume_track: hex(0x888888),
-                accent_dim,
-                accent_text: hex(0xffffff),
-                accent_swatches: swatches(),
-                fg_bright: hex(0x111111),
-                fg_heading: hex(0x222222),
-                fg_primary: hex(0x333333),
-                fg_secondary: hex(0x2e2e2e),
-                fg_tertiary: hex(0x6b6b6b),
-                fg_disabled: hex(0xaaaaaa),
-                divider: hex(0xacacac),
-                settings_header: hex(0xdedede),
-                settings_search: hex(0xe0e0e0),
-                settings_nav_panel: rgba(0xe4e4e4f2).into(),
-                settings_nav_selected: hex(0xd0d0d0),
-                settings_field: hex(0xffffff),
-                settings_option: hex(0xd5d5d5),
-                settings_button: rgba(0xd5d5d5f2).into(),
-                toggle_off_knob: hex(0x888888),
-                white: hex(0xffffff),
-                black: hex(0x000000),
-            }
-        } else {
-            Self {
-                background: hex(0x1b1b1b),
-                border: hex(0x373737),
-                top_bar_background: hex(0x1b1b1b),
-                controls_background: hex(0x1b1b1b),
-                rail_background: hex(0x191919),
-                sidebar_background: rgba(0x0e0e0ef2).into(),
-                video_background: hex(0x000000),
-                seek_track: hex(0x090909),
-                // A deep tint of the accent for the played part of the bar.
-                seek_played: Hsla { l: 0.12, ..accent },
-                // The design uses a green-to-yellow gradient here; a flat colour
-                // until the gradient stops are read from Figma.
-                // Not in the design's variables. Picked to sit between the
-                // sidebar and rail backgrounds.
-                hover: hex(0x252525),
-                accent,
-                light: false,
-                volume_track: hex(0x090909),
-                accent_dim,
-                accent_text: hex(0x161616),
-                accent_swatches: swatches(),
-                fg_bright: hex(0xeaeaea),
-                fg_heading: hex(0xc6c6c6),
-                fg_primary: hex(0x969696),
-                fg_secondary: hex(0x8f8f8f),
-                fg_tertiary: hex(0x6b6b6b),
-                fg_disabled: hex(0x404040),
-                divider: hex(0x222222),
-                settings_header: hex(0x090909),
-                settings_search: hex(0x151515),
-                settings_nav_panel: rgba(0x191919f2).into(),
-                settings_nav_selected: hex(0x222222),
-                settings_field: hex(0x090909),
-                settings_option: hex(0x191919),
-                settings_button: rgba(0x191919f2).into(),
-                toggle_off_knob: hex(0x404040),
-                white: hex(0xffffff),
-                black: hex(0x000000),
-            }
+        let seek_played = match palette.seek_played.as_deref().and_then(parse_color) {
+            Some(color) => color,
+            None if light => Hsla {
+                s: accent.s * 0.55,
+                l: 0.72,
+                ..accent
+            },
+            None => accent,
+        };
+        Self {
+            light,
+            accent,
+            accent_dim,
+            seek_played,
+            accent_swatches: std::array::from_fn(|i| {
+                saved
+                    .accents
+                    .swatches
+                    .get(i)
+                    .and_then(|swatch| parse_color(swatch))
+                    .unwrap_or(accent)
+            }),
+            sizes: saved.sizes.clone(),
+            shapes: saved.shapes.clone(),
+            typography: saved.typography.clone(),
+            font: saved.font.clone(),
+            background: colour(&palette.background, &built_in.background),
+            border: colour(&palette.border, &built_in.border),
+            top_bar_background: colour(&palette.top_bar_background, &built_in.top_bar_background),
+            controls_background: colour(
+                &palette.controls_background,
+                &built_in.controls_background,
+            ),
+            rail_background: colour(&palette.rail_background, &built_in.rail_background),
+            sidebar_background: colour(&palette.sidebar_background, &built_in.sidebar_background),
+            video_background: colour(&palette.video_background, &built_in.video_background),
+            seek_track: colour(&palette.seek_track, &built_in.seek_track),
+            hover: colour(&palette.hover, &built_in.hover),
+            volume_track: colour(&palette.volume_track, &built_in.volume_track),
+            accent_text: colour(&palette.accent_text, &built_in.accent_text),
+            fg_bright: colour(&palette.fg_bright, &built_in.fg_bright),
+            fg_heading: colour(&palette.fg_heading, &built_in.fg_heading),
+            fg_primary: colour(&palette.fg_primary, &built_in.fg_primary),
+            fg_secondary: colour(&palette.fg_secondary, &built_in.fg_secondary),
+            fg_tertiary: colour(&palette.fg_tertiary, &built_in.fg_tertiary),
+            fg_disabled: colour(&palette.fg_disabled, &built_in.fg_disabled),
+            divider: colour(&palette.divider, &built_in.divider),
+            settings_header: colour(&palette.settings_header, &built_in.settings_header),
+            settings_search: colour(&palette.settings_search, &built_in.settings_search),
+            settings_nav_panel: colour(&palette.settings_nav_panel, &built_in.settings_nav_panel),
+            settings_nav_selected: colour(
+                &palette.settings_nav_selected,
+                &built_in.settings_nav_selected,
+            ),
+            settings_field: colour(&palette.settings_field, &built_in.settings_field),
+            settings_option: colour(&palette.settings_option, &built_in.settings_option),
+            menu_background: colour(&palette.menu_background, &built_in.menu_background),
+            settings_button: colour(&palette.settings_button, &built_in.settings_button),
+            toggle_off_knob: colour(&palette.toggle_off_knob, &built_in.toggle_off_knob),
+            white: colour(&palette.white, &built_in.white),
+            black: colour(&palette.black, &built_in.black),
         }
     }
 }
 
-fn hex(value: u32) -> Hsla {
-    rgb(value).into()
-}
-
-fn swatches() -> [Hsla; 9] {
-    ACCENTS.map(hex)
-}
-
-/// The accent colour for a swatch index.
-pub fn accent(index: usize) -> Hsla {
-    let color: Rgba = rgb(ACCENTS[index.min(ACCENTS.len() - 1)]);
-    color.into()
+/// The accent colour at a swatch index, from the saved swatches.
+pub fn accent(saved: &Prefs, index: usize) -> Hsla {
+    let swatches = &saved.accents.swatches;
+    let swatch = swatches
+        .get(index.min(swatches.len().saturating_sub(1)))
+        .and_then(|swatch| parse_color(swatch));
+    swatch.unwrap_or_else(|| parse_color(&Accents::default().swatches[0]).unwrap_or_default())
 }
 
 /// Whether the theme choice (0 Light, 1 Dark, 2 System) is light right now.
@@ -176,15 +165,75 @@ fn is_light(choice: usize, cx: &App) -> bool {
 
 /// Sets the theme and redraws every window, so the change shows at once.
 pub fn apply(cx: &mut App, choice: usize, accent_index: usize) {
+    let saved = prefs::load().unwrap_or_default();
     let light = is_light(choice, cx);
-    cx.set_global(Theme::new(light, accent(accent_index)));
+    let accent = accent(&saved, accent_index);
+    cx.set_global(Theme::new(light, accent, &saved));
     cx.refresh_windows();
+}
+
+/// Chooses the theme (0 Light, 1 Dark, 2 System), saves it and applies it.
+pub fn set_choice(cx: &mut App, choice: usize) {
+    prefs::set_theme(choice);
+    let saved = prefs::load().unwrap_or_default();
+    apply(cx, choice, saved.accent);
+}
+
+/// Chooses the accent swatch, saves it and applies it.
+pub fn set_accent(cx: &mut App, index: usize) {
+    prefs::set_accent(index);
+    let saved = prefs::load().unwrap_or_default();
+    apply(cx, saved.theme, index);
+}
+
+/// Follows the operating system's light or dark setting while the theme is System.
+/// The subscription lives as long as the window.
+pub fn follow_system(window: &Window) {
+    window
+        .observe_window_appearance(|_, cx| {
+            if prefs::load().is_some_and(|saved| saved.theme == 2) {
+                let saved = prefs::load().unwrap_or_default();
+                apply(cx, saved.theme, saved.accent);
+            }
+        })
+        .detach();
 }
 
 /// Applies the saved theme, or the default if the setup has not finished.
 pub fn init(cx: &mut App) {
     let saved = prefs::load().unwrap_or_default();
     apply(cx, saved.theme, saved.accent);
+}
+
+/// Re-reads the settings file as it changes, so edits show while the app runs.
+/// The file is checked once a second. A file that doesn't parse is ignored until
+/// it does.
+pub fn watch(cx: &mut App) {
+    cx.spawn(async move |cx: &mut AsyncApp| {
+        let mut seen = modified();
+        loop {
+            cx.background_executor().timer(Duration::from_secs(1)).await;
+            let now = modified();
+            if now == seen {
+                continue;
+            }
+            seen = now;
+            let Some(saved) = prefs::load() else {
+                continue;
+            };
+            if cx
+                .update(|cx| apply(cx, saved.theme, saved.accent))
+                .is_err()
+            {
+                break;
+            }
+        }
+    })
+    .detach();
+}
+
+fn modified() -> Option<SystemTime> {
+    prefs::path()?.metadata().ok()?.modified().ok()
 }
 
 pub trait ActiveTheme {

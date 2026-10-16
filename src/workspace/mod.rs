@@ -21,6 +21,7 @@ impl Workspace {
     pub fn open_window(cx: &mut App) -> Result<WindowHandle<Self>> {
         cx.open_window(window_options(cx), |window, cx| {
             set_native_border_color(window, cx);
+            crate::theme::follow_system(window);
             let player = cx.new(PlayerView::new);
             // The keyboard shortcuts need the player to have focus from the start.
             window.focus(&player.read(cx).focus_handle());
@@ -65,13 +66,34 @@ fn window_decorations() -> WindowDecorations {
 impl Render for Workspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
+        // Text sizes are in rems, and `text_sm` is 0.875 rem, so this makes the small
+        // text the configured font size.
+        window.set_rem_size(px(theme.typography.font_size / 0.875));
 
         let content = div()
+            .relative()
             .flex()
             .flex_col()
             .size_full()
             .bg(theme.background)
             .text_color(theme.fg_primary)
+            .when(!theme.font.family.is_empty(), |content| {
+                content.font_family(theme.font.family.clone())
+            })
+            // Windows drags the window from this strip over the title bar, as in the
+            // template. It is painted first, so the player's controls sit above it and
+            // block it: they click, and everything else in the bar drags.
+            .when(cfg!(target_os = "windows"), |content| {
+                content.child(
+                    div()
+                        .absolute()
+                        .top_0()
+                        .left_0()
+                        .right_0()
+                        .h(px(theme.sizes.title_bar_height))
+                        .window_control_area(WindowControlArea::Drag),
+                )
+            })
             .child(self.player.clone());
 
         client_side_decorations(content, window, cx)

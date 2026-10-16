@@ -3,9 +3,6 @@ use gpui::{prelude::*, *};
 use super::{Category, SettingsWindow};
 use crate::{player::icon::icon, theme::Theme};
 
-const NAV_WIDTH: Pixels = px(200.);
-const ITEM_WIDTH: Pixels = px(188.);
-
 /// The category list, grouped into sections as in the design.
 const SECTIONS: &[(&str, &[Category])] = &[
     (
@@ -43,7 +40,7 @@ pub fn nav(theme: &Theme, selected: Category, cx: &Context<SettingsWindow>) -> i
         .flex()
         .flex_col()
         .gap(px(8.))
-        .w(NAV_WIDTH)
+        .w(px(theme.sizes.settings_nav_width))
         .flex_1()
         .p(px(6.))
         .rounded(px(6.))
@@ -92,7 +89,7 @@ fn category_item(
         .flex()
         .items_center()
         .gap(px(8.))
-        .w(ITEM_WIDTH)
+        .w(px(theme.sizes.settings_item_width))
         .p(px(4.))
         .rounded(px(2.))
         .cursor_pointer()

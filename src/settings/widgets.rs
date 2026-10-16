@@ -83,8 +83,13 @@ pub fn dropdown(theme: &Theme, value: &'static str) -> impl IntoElement {
         )
 }
 
-/// A row of options with one selected. Clicking does not change it yet.
-pub fn segmented(theme: &Theme, options: &[&'static str], selected: usize) -> impl IntoElement {
+/// A row of options with one selected. `on_pick` runs with the index of the option clicked.
+pub fn segmented(
+    theme: &Theme,
+    options: &[&'static str],
+    selected: usize,
+    on_pick: impl Fn(usize, &mut Window, &mut App) + Clone + 'static,
+) -> impl IntoElement {
     let mut group = div()
         .flex()
         .items_end()
@@ -98,12 +103,14 @@ pub fn segmented(theme: &Theme, options: &[&'static str], selected: usize) -> im
     for (index, option) in options.iter().enumerate() {
         let is_selected = index == selected;
         let (background, text) = if is_selected {
-            (theme.seek_played, theme.accent)
+            (theme.accent, theme.accent_text)
         } else {
             (theme.settings_option, theme.fg_tertiary)
         };
+        let pick = on_pick.clone();
         group = group.child(
             div()
+                .id(("segment", index))
                 .flex()
                 .flex_1()
                 .h_full()
@@ -113,6 +120,8 @@ pub fn segmented(theme: &Theme, options: &[&'static str], selected: usize) -> im
                 .bg(background)
                 .text_sm()
                 .text_color(text)
+                .cursor_pointer()
+                .on_click(move |_, window, cx| pick(index, window, cx))
                 .child(*option),
         );
     }
@@ -120,7 +129,12 @@ pub fn segmented(theme: &Theme, options: &[&'static str], selected: usize) -> im
 }
 
 /// Colour swatches for the accent colour. The selected one is full strength.
-pub fn swatches(theme: &Theme, selected: usize) -> impl IntoElement {
+/// `on_pick` runs with the index of the swatch clicked.
+pub fn swatches(
+    theme: &Theme,
+    selected: usize,
+    on_pick: impl Fn(usize, &mut Window, &mut App) + Clone + 'static,
+) -> impl IntoElement {
     let mut group = div()
         .flex()
         .items_end()
@@ -140,8 +154,10 @@ pub fn swatches(theme: &Theme, selected: usize) -> impl IntoElement {
             .bg(*color)
             .when(!is_selected, |swatch| swatch.opacity(0.7));
 
+        let pick = on_pick.clone();
         group = group.child(
             div()
+                .id(("swatch", index))
                 .flex()
                 .flex_1()
                 .h_full()
@@ -149,7 +165,9 @@ pub fn swatches(theme: &Theme, selected: usize) -> impl IntoElement {
                 .justify_center()
                 .p(px(6.))
                 .rounded(px(4.))
+                .cursor_pointer()
                 .when(is_selected, |cell| cell.bg(theme.seek_played))
+                .on_click(move |_, window, cx| pick(index, window, cx))
                 .child(swatch),
         );
     }
@@ -197,7 +215,7 @@ pub fn toggle(
 ) -> impl IntoElement {
     let track_left = if on { px(3.) } else { px(32.) };
     let track_color = if on {
-        theme.seek_played
+        theme.accent
     } else {
         theme.rail_background
     };
@@ -208,7 +226,7 @@ pub fn toggle(
         theme.toggle_off_knob
     };
     let (label, label_left, label_color) = if on {
-        ("ON", px(10.), theme.accent)
+        ("ON", px(10.), theme.accent_text)
     } else {
         ("OFF", px(34.), theme.fg_tertiary)
     };
@@ -250,6 +268,58 @@ pub fn toggle(
                 .text_color(label_color)
                 .child(label),
         )
+}
+
+/// A value with a − and a + button either side. `on_change` runs with -1 or +1.
+pub fn stepper(
+    theme: &Theme,
+    value: String,
+    on_change: impl Fn(i32, &mut Window, &mut App) + Clone + 'static,
+) -> impl IntoElement {
+    let minus = on_change.clone();
+    div()
+        .flex()
+        .items_center()
+        .justify_between()
+        .w(px(320.))
+        .h(px(36.))
+        .px(px(4.))
+        .rounded(px(6.))
+        .border_2()
+        .border_color(theme.rail_background)
+        .bg(theme.seek_track)
+        .child(step_button(
+            theme,
+            "step-minus",
+            "\u{2212}",
+            move |window, cx| minus(-1, window, cx),
+        ))
+        .child(div().text_sm().text_color(theme.fg_secondary).child(value))
+        .child(step_button(theme, "step-plus", "+", move |window, cx| {
+            on_change(1, window, cx)
+        }))
+}
+
+fn step_button(
+    theme: &Theme,
+    id: &'static str,
+    glyph: &'static str,
+    on_click: impl Fn(&mut Window, &mut App) + 'static,
+) -> impl IntoElement {
+    div()
+        .id(id)
+        .flex()
+        .items_center()
+        .justify_center()
+        .w(px(28.))
+        .h(px(28.))
+        .rounded(px(4.))
+        .cursor_pointer()
+        .text_size(px(18.))
+        .text_color(theme.fg_secondary)
+        .hover(|style| style.bg(theme.hover))
+        .on_click(move |_, window, cx| on_click(window, cx))
+        .child(glyph)
 }
 
 /// A 320px field showing a value. It is not editable yet.

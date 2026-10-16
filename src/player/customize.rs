@@ -8,14 +8,10 @@ use gpui::{prelude::*, *};
 
 use super::{
     PlayerView,
-    controls::TWO_ROWS,
     icon::icon,
     layout::{self, Dragged, Layout, PALETTE},
 };
 use crate::theme::Theme;
-
-/// The top bar's height, above which the overlay does not reach.
-const TOP_BAR: Pixels = px(40.);
 
 /// The preview that follows the pointer while a control is dragged.
 pub struct DragPreview(pub String);
@@ -113,7 +109,7 @@ pub fn overlay(theme: &Theme, draft: &Layout, cx: &Context<PlayerView>) -> impl 
         .max_w_full()
         .max_h_full()
         .overflow_hidden()
-        .rounded(px(14.))
+        .rounded(px(theme.shapes.panel_radius))
         .bg(theme.sidebar_background)
         .shadow(vec![BoxShadow {
             color: rgba(0x00000075).into(),
@@ -135,7 +131,7 @@ pub fn overlay(theme: &Theme, draft: &Layout, cx: &Context<PlayerView>) -> impl 
                 .justify_between()
                 .h(px(50.))
                 .px(px(20.))
-                .rounded_t(px(14.))
+                .rounded_t(px(theme.shapes.panel_radius))
                 .bg(theme.settings_header)
                 .child(
                     div()
@@ -221,10 +217,12 @@ pub fn overlay(theme: &Theme, draft: &Layout, cx: &Context<PlayerView>) -> impl 
     // Dim the video area, and leave the bars clear so the zones can be reached.
     div()
         .absolute()
-        .top(TOP_BAR)
+        .top(px(theme.sizes.title_bar_height))
         .left_0()
         .right_0()
-        .bottom(TWO_ROWS)
+        .bottom(px(
+            theme.sizes.seek_row_height + theme.sizes.controls_row_height
+        ))
         .flex()
         .items_center()
         .justify_center()

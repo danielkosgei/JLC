@@ -46,9 +46,18 @@ fn keyboard_shortcuts(theme: &Theme) -> impl IntoElement {
 }
 
 fn skip_amounts(theme: &Theme) -> impl IntoElement {
+    let short = crate::prefs::load().unwrap_or_default().short_skip_seconds;
     section(theme, "Skip Amounts")
         .child(row(theme, "Very short skip", value_field(theme, "3 s")))
-        .child(row(theme, "Short skip", value_field(theme, "10 s")))
+        .child(row(
+            theme,
+            "Short skip",
+            stepper(theme, format!("{short} s"), move |step, window, _| {
+                let seconds = (short as i64 + step as i64).max(1) as u32;
+                crate::prefs::set_short_skip(seconds);
+                window.refresh();
+            }),
+        ))
         .child(row(theme, "Medium skip", value_field(theme, "60 s")))
         .child(row(theme, "Long skip", value_field(theme, "300 s")))
 }

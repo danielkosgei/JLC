@@ -10,10 +10,6 @@ use std::path::PathBuf;
 
 use crate::{engine, media, playlists, streams, theme::Theme};
 
-const RAIL_WIDTH: Pixels = px(50.);
-const PANEL_WIDTH: Pixels = px(377.);
-const THUMB_SIZE: Pixels = px(32.);
-
 /// A screen in the sidebar. The panel shows a path of these, starting at a
 /// root from the icon rail and going one level deeper for each folder opened.
 #[derive(Clone, Copy, PartialEq)]
@@ -313,7 +309,7 @@ fn rail(theme: &Theme, path: &[Place], cx: &Context<PlayerView>) -> impl IntoEle
         .flex_col()
         .items_center()
         .gap(px(14.))
-        .w(RAIL_WIDTH)
+        .w(px(theme.sizes.sidebar_rail_width))
         .h_full()
         .py(px(8.))
         .bg(theme.rail_background)
@@ -358,7 +354,7 @@ fn panel(
         .flex()
         .flex_col()
         .flex_none()
-        .w(PANEL_WIDTH)
+        .w(px(theme.sizes.sidebar_panel_width))
         .h_full()
         .gap(px(17.))
         .p(px(20.))
@@ -871,7 +867,7 @@ fn thumbnail(
         .items_center()
         .justify_center()
         .flex_none()
-        .size(THUMB_SIZE)
+        .size(px(theme.sizes.sidebar_thumb_size))
         .rounded(px(2.))
         .bg(theme.settings_option);
 

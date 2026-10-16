@@ -305,8 +305,8 @@ impl PlayerView {
         let playback = engine::snapshot(cx);
         match event.keystroke.key.as_str() {
             "space" => engine::toggle_play(cx),
-            "left" => engine::seek_by(cx, -engine::SHORT_SEEK),
-            "right" => engine::seek_by(cx, engine::SHORT_SEEK),
+            "left" => engine::seek_by(cx, -crate::prefs::short_skip_millis()),
+            "right" => engine::seek_by(cx, crate::prefs::short_skip_millis()),
             "up" => engine::set_volume(cx, playback.volume + 5),
             "down" => engine::set_volume(cx, playback.volume - 5),
             "m" => engine::set_muted(cx, !playback.muted),
@@ -386,9 +386,9 @@ impl Render for PlayerView {
             .unwrap_or_else(|| layout::current(cx));
         // The bar is two rows tall once the user has put controls on it.
         let bar_height = if bar_layout.customized() {
-            controls::TWO_ROWS
+            px(theme.sizes.seek_row_height + theme.sizes.controls_row_height)
         } else {
-            controls::HEIGHT
+            px(theme.sizes.controls_height)
         };
 
         // A video that has just started sets the size of the window.
@@ -406,7 +406,6 @@ impl Render for PlayerView {
             .flex()
             .flex_col()
             .size_full()
-            .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::on_key))
             .child(top_bar::top_bar(
                 theme,
@@ -424,6 +423,7 @@ impl Render for PlayerView {
                     .relative()
                     .flex_1()
                     .min_h_0()
+                    .track_focus(&self.focus)
                     .when(self.browse, |row| {
                         row.child(sidebar::nav(theme, &self.sidebar, cx))
                     })

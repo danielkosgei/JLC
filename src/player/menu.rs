@@ -400,7 +400,7 @@ fn panel(
         .w(kind.width())
         .p(px(PADDING))
         .rounded(px(6.))
-        .bg(theme.settings_option);
+        .bg(theme.menu_background);
 
     // Each row's top edge, from the menu's top, so submenus can open beside it.
     let mut top = PADDING;

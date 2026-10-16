@@ -18,12 +18,9 @@ use crate::{
     theme::Theme,
 };
 
-const WIDTH: Pixels = px(400.);
 /// Space between the panel's bottom edge and the top of the controls bar.
 /// The gap between a panel and the bars around it.
-const GAP: Pixels = px(20.);
 /// The top bar's height, which a panel stays below.
-const TOP_BAR: Pixels = px(40.);
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Panel {
@@ -196,14 +193,14 @@ pub fn panel(
 ) -> impl IntoElement {
     let mut root = div()
         .absolute()
-        .right(GAP)
-        .bottom(bar_height + GAP)
-        .w(WIDTH)
+        .right(px(theme.sizes.panel_gap))
+        .bottom(bar_height + px(theme.sizes.panel_gap))
+        .w(px(theme.sizes.panel_width))
         // A narrow window leaves room beside the panel.
         .max_w(relative(0.9))
         .flex()
         .flex_col()
-        .rounded(px(14.))
+        .rounded(px(theme.shapes.panel_radius))
         .overflow_hidden()
         .bg(Hsla {
             a: 1.0,
@@ -212,7 +209,11 @@ pub fn panel(
 
     // A panel is as tall as its content, up to the room between the bars. A
     // long one scrolls.
-    let room = (window_height - TOP_BAR - GAP * 2. - bar_height).max(px(160.));
+    let room = (window_height
+        - px(theme.sizes.title_bar_height)
+        - px(theme.sizes.panel_gap) * 2.
+        - bar_height)
+        .max(px(160.));
     root = root.max_h(room);
 
     let (tabs, body, footer) = match panel {
@@ -350,7 +351,7 @@ fn tab_bar(theme: &Theme, tabs: Vec<Tab>, cx: &Context<PlayerView>) -> impl Into
         .w_full()
         .h(px(50.))
         // The panel's clip is square, so the bar rounds its own top corners.
-        .rounded_t(px(14.))
+        .rounded_t(px(theme.shapes.panel_radius))
         .bg(theme.settings_header);
 
     for (mark, label, target, active) in tabs {
@@ -1005,6 +1006,7 @@ fn video_settings(
                     theme,
                     &["None", "Horizontal", "Vertical"],
                     0,
+                    |_, _, _| {},
                 )),
         )
         .child(field(theme, "Rotate", value_text(theme, "0 deg")))

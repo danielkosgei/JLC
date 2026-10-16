@@ -102,18 +102,22 @@ fn scan_with(folder: &Path, extensions: &[&str]) -> Vec<Entry> {
         return Vec::new();
     };
 
+    let show_hidden = crate::prefs::load().is_some_and(|saved| saved.show_hidden);
     let mut entries: Vec<Entry> = read
         .filter_map(|entry| entry.ok())
         .filter_map(|entry| {
             let path = entry.path();
+            let metadata = entry.metadata().ok();
+            if !show_hidden && is_hidden(&entry.file_name(), metadata.as_ref()) {
+                return None;
+            }
             let is_dir = path.is_dir();
             let is_video = path
                 .extension()
                 .and_then(|ext| ext.to_str())
                 .is_some_and(|ext| extensions.contains(&ext.to_lowercase().as_str()));
-            let modified = entry
-                .metadata()
-                .ok()
+            let modified = metadata
+                .as_ref()
                 .and_then(|metadata| metadata.modified().ok())
                 .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
                 .map_or(0, |elapsed| elapsed.as_secs());
@@ -132,6 +136,23 @@ fn scan_with(folder: &Path, extensions: &[&str]) -> Vec<Entry> {
             .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
     });
     entries
+}
+
+/// Whether an entry is hidden: a dot name, or the hidden attribute on Windows.
+fn is_hidden(name: &std::ffi::OsStr, metadata: Option<&std::fs::Metadata>) -> bool {
+    if name.to_string_lossy().starts_with('.') {
+        return true;
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        const HIDDEN: u32 = 0x2;
+        if metadata.is_some_and(|metadata| metadata.file_attributes() & HIDDEN != 0) {
+            return true;
+        }
+    }
+    let _ = metadata;
+    false
 }
 
 /// Whether a path is a song, which is not tracked for progress.

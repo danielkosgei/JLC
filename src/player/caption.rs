@@ -7,7 +7,6 @@ use gpui::{prelude::*, *};
 
 use crate::theme::{ActiveTheme, Theme};
 
-const CAPTION_BUTTON_WIDTH: Pixels = px(36.);
 const CAPTION_ICON_SIZE: Pixels = px(10.);
 /// Windows' standard close-button red: rgb(232, 17, 32).
 const CLOSE_HOVER: u32 = 0xe81120;
@@ -131,7 +130,7 @@ impl RenderOnce for CaptionButton {
             .justify_center()
             .content_center()
             .occlude()
-            .w(CAPTION_BUTTON_WIDTH)
+            .w(px(theme.sizes.caption_button_width))
             .h_full()
             .text_size(CAPTION_ICON_SIZE)
             .hover(move |style| style.bg(hover_bg).text_color(hover_fg))

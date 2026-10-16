@@ -45,8 +45,6 @@ const RESUME_MIN_MS: i64 = 5_000;
 /// The volume a new player starts at, as a percentage.
 const START_VOLUME: i32 = 50;
 
-/// How far the arrow keys and the skip buttons move, in milliseconds.
-pub const SHORT_SEEK: i64 = 10_000;
 pub const SKIP_SEEK: i64 = 15_000;
 
 pub struct Engine {

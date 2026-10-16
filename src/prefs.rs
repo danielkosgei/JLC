@@ -44,6 +44,9 @@ pub struct Prefs {
     /// The text size.
     #[serde(skip_serializing_if = "is_default")]
     pub typography: Typography,
+    /// How far the arrow keys skip, in seconds.
+    #[serde(skip_serializing_if = "is_default")]
+    pub short_skip_seconds: u32,
     /// Whether the file lists show hidden files and folders.
     #[serde(skip_serializing_if = "is_default")]
     pub show_hidden: bool,
@@ -67,10 +70,19 @@ impl Default for Prefs {
             sizes: Sizes::default(),
             shapes: Shapes::default(),
             typography: Typography::default(),
+            short_skip_seconds: SHORT_SKIP_SECONDS,
             show_hidden: false,
             font: Font::default(),
         }
     }
+}
+
+/// The default skip of the arrow keys, in seconds.
+pub const SHORT_SKIP_SECONDS: u32 = 10;
+
+/// How far the arrow keys skip, in milliseconds.
+pub fn short_skip_millis() -> i64 {
+    load().map_or(SHORT_SKIP_SECONDS, |saved| saved.short_skip_seconds) as i64 * 1000
 }
 
 /// The app's folder for its settings and saved data. Windows keeps it in
@@ -140,6 +152,13 @@ pub fn set_theme(choice: usize) {
 pub fn set_accent(index: usize) {
     let mut saved = load().unwrap_or_default();
     saved.accent = index;
+    save(saved);
+}
+
+/// Saves how far the arrow keys skip, in seconds. Kept between 1 and 600.
+pub fn set_short_skip(seconds: u32) {
+    let mut saved = load().unwrap_or_default();
+    saved.short_skip_seconds = seconds.clamp(1, 600);
     save(saved);
 }
 

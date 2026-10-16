@@ -270,6 +270,58 @@ pub fn toggle(
         )
 }
 
+/// A value with a − and a + button either side. `on_change` runs with -1 or +1.
+pub fn stepper(
+    theme: &Theme,
+    value: String,
+    on_change: impl Fn(i32, &mut Window, &mut App) + Clone + 'static,
+) -> impl IntoElement {
+    let minus = on_change.clone();
+    div()
+        .flex()
+        .items_center()
+        .justify_between()
+        .w(px(320.))
+        .h(px(36.))
+        .px(px(4.))
+        .rounded(px(6.))
+        .border_2()
+        .border_color(theme.rail_background)
+        .bg(theme.seek_track)
+        .child(step_button(
+            theme,
+            "step-minus",
+            "\u{2212}",
+            move |window, cx| minus(-1, window, cx),
+        ))
+        .child(div().text_sm().text_color(theme.fg_secondary).child(value))
+        .child(step_button(theme, "step-plus", "+", move |window, cx| {
+            on_change(1, window, cx)
+        }))
+}
+
+fn step_button(
+    theme: &Theme,
+    id: &'static str,
+    glyph: &'static str,
+    on_click: impl Fn(&mut Window, &mut App) + 'static,
+) -> impl IntoElement {
+    div()
+        .id(id)
+        .flex()
+        .items_center()
+        .justify_center()
+        .w(px(28.))
+        .h(px(28.))
+        .rounded(px(4.))
+        .cursor_pointer()
+        .text_size(px(18.))
+        .text_color(theme.fg_secondary)
+        .hover(|style| style.bg(theme.hover))
+        .on_click(move |_, window, cx| on_click(window, cx))
+        .child(glyph)
+}
+
 /// A 320px field showing a value. It is not editable yet.
 pub fn value_field(theme: &Theme, value: &'static str) -> impl IntoElement {
     div()

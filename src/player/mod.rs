@@ -305,8 +305,8 @@ impl PlayerView {
         let playback = engine::snapshot(cx);
         match event.keystroke.key.as_str() {
             "space" => engine::toggle_play(cx),
-            "left" => engine::seek_by(cx, -engine::SHORT_SEEK),
-            "right" => engine::seek_by(cx, engine::SHORT_SEEK),
+            "left" => engine::seek_by(cx, -crate::prefs::short_skip_millis()),
+            "right" => engine::seek_by(cx, crate::prefs::short_skip_millis()),
             "up" => engine::set_volume(cx, playback.volume + 5),
             "down" => engine::set_volume(cx, playback.volume - 5),
             "m" => engine::set_muted(cx, !playback.muted),

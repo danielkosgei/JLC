@@ -70,6 +70,8 @@ pub struct Prefs {
     pub snapshot_prefix: String,
     /// The width snapshots are saved at, in pixels. Zero keeps the video's own size.
     pub snapshot_width: u32,
+    /// Text a file's path can contain to keep its progress from being remembered. Empty means none.
+    pub never_remember: String,
     /// Whether the recently played videos are listed under Continue Watching.
     #[serde(skip_serializing_if = "is_true")]
     pub save_recent: bool,
@@ -168,6 +170,7 @@ impl Default for Prefs {
             snapshot_prefix: "snapshot".into(),
             snapshot_width: 0,
             save_recent: true,
+            never_remember: String::new(),
             save_log: true,
             log_detail: "Errors only".into(),
             keep_above: false,
@@ -542,6 +545,18 @@ pub fn set_snapshot_prefix(prefix: &str) {
     } else {
         prefix.to_string()
     };
+    save(saved);
+}
+
+/// The text that keeps a file's progress from being remembered. Empty unless set.
+pub fn never_remember() -> String {
+    load().map_or_else(String::new, |saved| saved.never_remember)
+}
+
+/// Saves the text that keeps a file's progress from being remembered.
+pub fn set_never_remember(text: &str) {
+    let mut saved = load().unwrap_or_default();
+    saved.never_remember = text.trim().to_string();
     save(saved);
 }
 

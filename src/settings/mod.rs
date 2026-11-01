@@ -82,6 +82,7 @@ pub enum Category {
 pub enum Field {
     SnapshotPrefix,
     HttpProxy,
+    NeverRemember,
 }
 
 impl Field {
@@ -94,6 +95,7 @@ impl Field {
         match self {
             Field::SnapshotPrefix => !r#"\/:*?"<>|"#.contains(c),
             Field::HttpProxy => !c.is_whitespace(),
+            Field::NeverRemember => true,
         }
     }
 }
@@ -197,6 +199,7 @@ impl SettingsWindow {
             "enter" => {
                 match field {
                     Field::SnapshotPrefix => crate::prefs::set_snapshot_prefix(&self.draft),
+                    Field::NeverRemember => crate::prefs::set_never_remember(&self.draft),
                     Field::HttpProxy => {
                         let proxy = self.draft.clone();
                         crate::prefs::update(|saved| saved.options.http_proxy = proxy);
@@ -228,7 +231,9 @@ impl Render for SettingsWindow {
         let page = match self.category {
             Category::General => general::page(theme, &self.general, cx).into_any_element(),
             Category::Interface => interface::page(theme, &self.interface, cx).into_any_element(),
-            Category::Privacy => privacy::page(theme, &self.privacy, cx).into_any_element(),
+            Category::Privacy => {
+                privacy::page(theme, &self.privacy, &self.typing(), cx).into_any_element()
+            }
             Category::Playback => playback::page(theme, &self.playback, cx).into_any_element(),
             Category::Video => {
                 video::page(theme, &self.video, &self.typing(), cx).into_any_element()

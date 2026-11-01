@@ -111,8 +111,13 @@ pub fn clear(cx: &mut App) {
     cx.set_global(Progress::default());
 }
 
-/// Records where a video was left, and saves the file.
+/// Records where a video was left, and saves the file. A path that contains the
+/// Never remember text is not recorded.
 pub fn set(cx: &mut App, path: &Path, time: i64, length: i64) {
+    let pattern = crate::prefs::never_remember().to_lowercase();
+    if !pattern.is_empty() && path.to_string_lossy().to_lowercase().contains(&pattern) {
+        return;
+    }
     let updated = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|elapsed| elapsed.as_secs())

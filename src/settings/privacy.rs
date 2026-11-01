@@ -2,7 +2,7 @@
 
 use gpui::{prelude::*, *};
 
-use super::{SettingsWindow, widgets::*};
+use super::{Field, SettingsWindow, Typing, editable_field, widgets::*};
 use crate::theme::Theme;
 
 /// The switches on this page that are not saved yet.
@@ -15,6 +15,7 @@ pub struct PrivacySettings {
 pub fn page(
     theme: &Theme,
     settings: &PrivacySettings,
+    typing: &Typing,
     cx: &Context<SettingsWindow>,
 ) -> impl IntoElement {
     div()
@@ -22,11 +23,11 @@ pub fn page(
         .flex_col()
         .gap(px(20.))
         .w_full()
-        .child(history(theme, cx))
+        .child(history(theme, typing, cx))
         .child(network(theme, settings, cx))
 }
 
-fn history(theme: &Theme, cx: &Context<SettingsWindow>) -> impl IntoElement {
+fn history(theme: &Theme, typing: &Typing, cx: &Context<SettingsWindow>) -> impl IntoElement {
     section(theme, "History")
         .child(row_with_info(
             theme,
@@ -57,7 +58,15 @@ fn history(theme: &Theme, cx: &Context<SettingsWindow>) -> impl IntoElement {
         .child(row_with_info(
             theme,
             "Never remember items matching",
-            wide_field(theme),
+            editable_field(
+                theme,
+                cx,
+                "never-remember",
+                Field::NeverRemember,
+                typing,
+                crate::prefs::never_remember(),
+                "",
+            ),
         ))
         .child(row_with_info(
             theme,

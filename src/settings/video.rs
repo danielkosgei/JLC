@@ -249,24 +249,6 @@ fn framing(
         ))
 }
 
-/// The folder a snapshot is saved to, shown in a field.
-fn folder_field(theme: &Theme, folder: &std::path::Path) -> impl IntoElement {
-    div()
-        .w(px(210.))
-        .h(px(36.))
-        .px(px(12.))
-        .flex()
-        .items_center()
-        .overflow_hidden()
-        .rounded(px(6.))
-        .border_2()
-        .border_color(theme.rail_background)
-        .bg(theme.seek_track)
-        .text_sm()
-        .text_color(theme.fg_secondary)
-        .child(folder.display().to_string())
-}
-
 const SNAPSHOT_SIZE_LABELS: &[&str] = &[
     "Same as video",
     "1920 px wide",

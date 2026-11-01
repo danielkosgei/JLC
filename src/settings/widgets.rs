@@ -341,6 +341,24 @@ fn step_button(
         .child(glyph)
 }
 
+/// A 210px field showing a folder or file path, cut off when it is too long.
+pub fn folder_field(theme: &Theme, folder: &std::path::Path) -> impl IntoElement {
+    div()
+        .w(px(210.))
+        .h(px(36.))
+        .px(px(12.))
+        .flex()
+        .items_center()
+        .overflow_hidden()
+        .rounded(px(6.))
+        .border_2()
+        .border_color(theme.rail_background)
+        .bg(theme.seek_track)
+        .text_sm()
+        .text_color(theme.fg_secondary)
+        .child(folder.display().to_string())
+}
+
 /// A 320px field showing typed text. `active` marks the field being edited, with
 /// an accent border.
 pub fn typed_field(theme: &Theme, text: String, active: bool) -> impl IntoElement {

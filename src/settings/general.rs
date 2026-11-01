@@ -137,7 +137,10 @@ fn diagnostics(
                 .justify_end()
                 .gap(px(10.))
                 .w(px(320.))
-                .child(text_field(theme))
+                .child(folder_field(
+                    theme,
+                    &crate::logfile::path().unwrap_or_default(),
+                ))
                 .child(browse_button(theme)),
         ))
         .child(row_with_info(

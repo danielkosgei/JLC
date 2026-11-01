@@ -18,19 +18,26 @@ pub fn info(message: impl Display) {
     record(false, message);
 }
 
+/// Where the log file is kept.
+pub fn path() -> Option<std::path::PathBuf> {
+    Some(crate::prefs::app_dir()?.join("jlc.log"))
+}
+
 fn record(is_error: bool, message: impl Display) {
     eprintln!("{message}");
     if !crate::prefs::save_log() || (!is_error && crate::prefs::log_detail() == "Errors only") {
         return;
     }
-    let Some(dir) = crate::prefs::app_dir() else {
+    let Some(path) = path() else {
         return;
     };
-    let _ = std::fs::create_dir_all(&dir);
+    if let Some(dir) = path.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
     let Ok(mut file) = std::fs::OpenOptions::new()
         .create(true)
         .append(true)
-        .open(dir.join("jlc.log"))
+        .open(path)
     else {
         return;
     };

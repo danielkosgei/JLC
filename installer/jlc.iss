@@ -54,17 +54,17 @@ Root: HKA; Subkey: "Software\Classes\JLC.Media"; ValueType: string; ValueName: "
 Root: HKA; Subkey: "Software\Classes\JLC.Media\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\jlc.exe,0"
 Root: HKA; Subkey: "Software\Classes\JLC.Media\shell\open"; ValueType: string; ValueName: ""; ValueData: "Open with JLC"
 Root: HKA; Subkey: "Software\Classes\JLC.Media\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\jlc.exe"" ""%1"""
-Root: HKA; Subkey: "Software\Classes\.mkv\OpenWithProgids"; ValueType: none; ValueName: "JLC.Media"; Flags: uninsdeletevalue
-Root: HKA; Subkey: "Software\Classes\.mp4\OpenWithProgids"; ValueType: none; ValueName: "JLC.Media"; Flags: uninsdeletevalue
-Root: HKA; Subkey: "Software\Classes\.m4v\OpenWithProgids"; ValueType: none; ValueName: "JLC.Media"; Flags: uninsdeletevalue
-Root: HKA; Subkey: "Software\Classes\.avi\OpenWithProgids"; ValueType: none; ValueName: "JLC.Media"; Flags: uninsdeletevalue
-Root: HKA; Subkey: "Software\Classes\.mov\OpenWithProgids"; ValueType: none; ValueName: "JLC.Media"; Flags: uninsdeletevalue
-Root: HKA; Subkey: "Software\Classes\.webm\OpenWithProgids"; ValueType: none; ValueName: "JLC.Media"; Flags: uninsdeletevalue
-Root: HKA; Subkey: "Software\Classes\.wmv\OpenWithProgids"; ValueType: none; ValueName: "JLC.Media"; Flags: uninsdeletevalue
-Root: HKA; Subkey: "Software\Classes\.mpg\OpenWithProgids"; ValueType: none; ValueName: "JLC.Media"; Flags: uninsdeletevalue
-Root: HKA; Subkey: "Software\Classes\.mpeg\OpenWithProgids"; ValueType: none; ValueName: "JLC.Media"; Flags: uninsdeletevalue
-Root: HKA; Subkey: "Software\Classes\.ts\OpenWithProgids"; ValueType: none; ValueName: "JLC.Media"; Flags: uninsdeletevalue
-Root: HKA; Subkey: "Software\Classes\.flv\OpenWithProgids"; ValueType: none; ValueName: "JLC.Media"; Flags: uninsdeletevalue
+Root: HKA; Subkey: "Software\Classes\.mkv\OpenWithProgids"; ValueType: string; ValueName: "JLC.Media"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKA; Subkey: "Software\Classes\.mp4\OpenWithProgids"; ValueType: string; ValueName: "JLC.Media"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKA; Subkey: "Software\Classes\.m4v\OpenWithProgids"; ValueType: string; ValueName: "JLC.Media"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKA; Subkey: "Software\Classes\.avi\OpenWithProgids"; ValueType: string; ValueName: "JLC.Media"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKA; Subkey: "Software\Classes\.mov\OpenWithProgids"; ValueType: string; ValueName: "JLC.Media"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKA; Subkey: "Software\Classes\.webm\OpenWithProgids"; ValueType: string; ValueName: "JLC.Media"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKA; Subkey: "Software\Classes\.wmv\OpenWithProgids"; ValueType: string; ValueName: "JLC.Media"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKA; Subkey: "Software\Classes\.mpg\OpenWithProgids"; ValueType: string; ValueName: "JLC.Media"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKA; Subkey: "Software\Classes\.mpeg\OpenWithProgids"; ValueType: string; ValueName: "JLC.Media"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKA; Subkey: "Software\Classes\.ts\OpenWithProgids"; ValueType: string; ValueName: "JLC.Media"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKA; Subkey: "Software\Classes\.flv\OpenWithProgids"; ValueType: string; ValueName: "JLC.Media"; ValueData: ""; Flags: uninsdeletevalue
 
 [Icons]
 Name: "{group}\JLC"; Filename: "{app}\jlc.exe"

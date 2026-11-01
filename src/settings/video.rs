@@ -267,6 +267,7 @@ fn snapshot_size(theme: &Theme) -> impl IntoElement {
         .unwrap_or(0);
     stepper(
         theme,
+        SNAPSHOT_WIDTHS.as_ptr() as u64,
         SNAPSHOT_SIZE_LABELS[index].to_string(),
         move |step, window, _| {
             let next = (index as i32 + step).clamp(0, SNAPSHOT_WIDTHS.len() as i32 - 1) as usize;
@@ -286,6 +287,7 @@ fn snapshot_format(theme: &Theme) -> impl IntoElement {
         .unwrap_or(0);
     stepper(
         theme,
+        SNAPSHOT_FORMATS.as_ptr() as u64,
         SNAPSHOT_FORMATS[index].to_string(),
         move |step, window, _| {
             let next = (index as i32 + step).clamp(0, SNAPSHOT_FORMATS.len() as i32 - 1) as usize;

@@ -59,7 +59,7 @@ fn skip_amounts(theme: &Theme) -> impl IntoElement {
         .child(row(
             theme,
             "Short skip",
-            stepper(theme, format!("{short} s"), move |step, window, _| {
+            stepper(theme, 2, format!("{short} s"), move |step, window, _| {
                 let seconds = (short as i64 + step as i64).max(1) as u32;
                 crate::prefs::set_short_skip(seconds);
                 window.refresh();
@@ -83,7 +83,7 @@ fn skip_amounts(theme: &Theme) -> impl IntoElement {
 
 /// A skip length in seconds that steps by `unit` with − and +.
 fn skip_stepper(theme: &Theme, seconds: u32, unit: i64, set: fn(u32)) -> impl IntoElement {
-    stepper(theme, format!("{seconds} s"), move |step, window, _| {
+    stepper(theme, set as usize as u64, format!("{seconds} s"), move |step, window, _| {
         let next = (seconds as i64 + step as i64 * unit).max(1) as u32;
         set(next);
         window.refresh();

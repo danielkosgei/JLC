@@ -119,11 +119,16 @@ fn pref_cycle(
         .iter()
         .position(|choice| *choice == current)
         .unwrap_or(0);
-    stepper(theme, choices[index].to_string(), move |step, window, _| {
-        let next = (index as i32 + step).clamp(0, choices.len() as i32 - 1) as usize;
-        set(choices[next]);
-        window.refresh();
-    })
+    stepper(
+        theme,
+        choices.as_ptr() as u64,
+        choices[index].to_string(),
+        move |step, window, _| {
+            let next = (index as i32 + step).clamp(0, choices.len() as i32 - 1) as usize;
+            set(choices[next]);
+            window.refresh();
+        },
+    )
 }
 
 fn skin(

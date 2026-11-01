@@ -138,6 +138,7 @@ fn speed_stepper(theme: &Theme) -> impl IntoElement {
         .unwrap_or(3);
     stepper(
         theme,
+        SPEEDS.as_ptr() as u64,
         format!("{}x", SPEEDS[index]),
         move |step, window, _| {
             let next = (index as i32 + step).clamp(0, SPEEDS.len() as i32 - 1) as usize;

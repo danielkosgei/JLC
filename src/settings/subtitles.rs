@@ -101,6 +101,7 @@ pub fn option_cycle(
         .unwrap_or(0);
     stepper(
         theme,
+        choices.as_ptr() as u64,
         choices[index].to_string(),
         move |step, window, cx| {
             let next = (index as i32 + step).clamp(0, choices.len() as i32 - 1) as usize;

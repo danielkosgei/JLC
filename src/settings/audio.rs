@@ -137,7 +137,7 @@ fn max_volume(theme: &Theme) -> impl IntoElement {
 /// away, and the next key press uses it.
 fn volume_step(theme: &Theme) -> impl IntoElement {
     let step = crate::prefs::volume_step();
-    stepper(theme, format!("{step}%"), move |delta, window, _| {
+    stepper(theme, 1, format!("{step}%"), move |delta, window, _| {
         crate::prefs::set_volume_step((step as i32 + delta).max(1) as u32);
         window.refresh();
     })

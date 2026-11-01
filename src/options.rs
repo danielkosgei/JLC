@@ -49,6 +49,8 @@ pub struct Options {
     pub drop_late_frames: bool,
     /// Whether the player gets real-time priority from the system.
     pub realtime_priority: bool,
+    /// How much network stream is buffered: "Low", "Normal" or "High".
+    pub buffering: String,
 }
 
 impl Default for Options {
@@ -75,6 +77,7 @@ impl Default for Options {
             decoding_threads: 0,
             drop_late_frames: true,
             realtime_priority: false,
+            buffering: "Normal".into(),
         }
     }
 }
@@ -159,6 +162,11 @@ pub fn instance_args(options: &Options) -> Vec<String> {
     }
     if options.realtime_priority {
         args.push("--realrt-priority".to_string());
+    }
+    match options.buffering.as_str() {
+        "Low" => args.push("--network-caching=300".to_string()),
+        "High" => args.push("--network-caching=3000".to_string()),
+        _ => {}
     }
     args
 }

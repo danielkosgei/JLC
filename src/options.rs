@@ -54,6 +54,8 @@ pub struct Options {
     /// Which frames skip the H.264 loop filter: "Automatic", "Never", "Non-reference frames",
     /// "Bidirectional frames", "Non-key frames" or "Always".
     pub skip_loop_filter: String,
+    /// The HTTP proxy network streams go through, as a URL. Empty means the system's.
+    pub http_proxy: String,
     /// Whether seeking lands on the exact frame. Off seeks to the nearest key frame, which is faster.
     pub seek_precisely: bool,
 }
@@ -85,6 +87,7 @@ impl Default for Options {
             post_processing: "Automatic".into(),
             skip_loop_filter: "Automatic".into(),
             seek_precisely: true,
+            http_proxy: String::new(),
         }
     }
 }
@@ -184,6 +187,9 @@ pub fn instance_args(options: &Options) -> Vec<String> {
     }
     if !options.seek_precisely {
         args.push("--input-fast-seek".to_string());
+    }
+    if !options.http_proxy.is_empty() {
+        args.push(format!("--http-proxy={}", options.http_proxy));
     }
     args
 }
@@ -327,6 +333,25 @@ mod tests {
             instance_args(&options)
                 .iter()
                 .any(|arg| arg == "--input-fast-seek")
+        );
+    }
+
+    #[test]
+    fn http_proxy_becomes_an_instance_argument_only_when_set() {
+        let default_args = instance_args(&Options::default());
+        assert!(
+            !default_args
+                .iter()
+                .any(|arg| arg.starts_with("--http-proxy"))
+        );
+        let options = Options {
+            http_proxy: "http://proxy.example:8080".into(),
+            ..Options::default()
+        };
+        assert!(
+            instance_args(&options)
+                .iter()
+                .any(|arg| arg == "--http-proxy=http://proxy.example:8080")
         );
     }
 

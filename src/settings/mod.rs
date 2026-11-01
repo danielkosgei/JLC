@@ -81,6 +81,59 @@ pub enum Category {
 #[derive(Clone, Copy, PartialEq)]
 pub enum Field {
     SnapshotPrefix,
+    HttpProxy,
+}
+
+impl Field {
+    /// Whether `c` can be typed into this field. A snapshot name cannot hold the
+    /// characters a file name cannot, and a proxy address cannot hold spaces.
+    fn accepts(self, c: char) -> bool {
+        if c.is_control() {
+            return false;
+        }
+        match self {
+            Field::SnapshotPrefix => !r#"\/:*?"<>|"#.contains(c),
+            Field::HttpProxy => !c.is_whitespace(),
+        }
+    }
+}
+
+/// The field being typed into, and the text typed so far, as the pages see them.
+pub struct Typing<'a> {
+    pub field: Option<Field>,
+    pub draft: &'a str,
+}
+
+/// A text field on a settings page that is edited in place. Clicking it starts
+/// editing with the saved text. The typed text is shown with a caret until Enter
+/// saves it or Escape drops it. When nothing is saved, `placeholder` is shown.
+pub fn editable_field(
+    theme: &Theme,
+    cx: &Context<SettingsWindow>,
+    id: &'static str,
+    field: Field,
+    typing: &Typing,
+    saved: String,
+    placeholder: &'static str,
+) -> impl IntoElement {
+    let active = typing.field == Some(field);
+    let text = if active {
+        format!("{}|", typing.draft)
+    } else if saved.is_empty() {
+        placeholder.to_string()
+    } else {
+        saved.clone()
+    };
+    div()
+        .id(id)
+        .cursor_text()
+        .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+            this.draft = saved.clone();
+            this.editing = Some(field);
+            window.focus(&this.focus);
+            cx.notify();
+        }))
+        .child(widgets::typed_field(theme, text, active))
 }
 
 pub struct SettingsWindow {
@@ -126,6 +179,14 @@ impl SettingsWindow {
         }
     }
 
+    /// The field being typed into, and the text typed so far.
+    fn typing(&self) -> Typing<'_> {
+        Typing {
+            field: self.editing,
+            draft: &self.draft,
+        }
+    }
+
     /// Types into the field being edited. Enter saves it, Escape drops the change,
     /// and Backspace removes the last character.
     fn on_key(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
@@ -136,6 +197,12 @@ impl SettingsWindow {
             "enter" => {
                 match field {
                     Field::SnapshotPrefix => crate::prefs::set_snapshot_prefix(&self.draft),
+                    Field::HttpProxy => {
+                        let proxy = self.draft.clone();
+                        crate::prefs::update(|saved| saved.options.http_proxy = proxy);
+                        // The proxy is an option the engine starts with, so it restarts.
+                        crate::engine::restart(cx);
+                    }
                 }
                 self.editing = None;
             }
@@ -145,11 +212,8 @@ impl SettingsWindow {
             }
             _ => {
                 if let Some(text) = event.keystroke.key_char.as_deref() {
-                    // Characters that cannot be in a file name are left out.
-                    self.draft.extend(
-                        text.chars()
-                            .filter(|c| !r#"\/:*?"<>|"#.contains(*c) && !c.is_control()),
-                    );
+                    self.draft
+                        .extend(text.chars().filter(|c| field.accepts(*c)));
                 }
             }
         }
@@ -167,13 +231,15 @@ impl Render for SettingsWindow {
             Category::Privacy => privacy::page(theme, &self.privacy, cx).into_any_element(),
             Category::Playback => playback::page(theme, &self.playback, cx).into_any_element(),
             Category::Video => {
-                video::page(theme, &self.video, self.editing, &self.draft, cx).into_any_element()
+                video::page(theme, &self.video, &self.typing(), cx).into_any_element()
             }
             Category::Audio => audio::page(theme, &self.audio, cx).into_any_element(),
             Category::Controls => controls::page(theme, &self.controls, cx).into_any_element(),
             Category::Subtitles => subtitles::page(theme, &self.subtitles, cx).into_any_element(),
             Category::Library => library::page(theme, &self.library, cx).into_any_element(),
-            Category::Network => network::page(theme, &self.network, cx).into_any_element(),
+            Category::Network => {
+                network::page(theme, &self.network, &self.typing(), cx).into_any_element()
+            }
             Category::Performance => performance::page(theme).into_any_element(),
             Category::Recording => recording::page(theme, &self.recording, cx).into_any_element(),
             Category::Extensions => {

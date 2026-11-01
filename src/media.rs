@@ -42,6 +42,7 @@ pub enum Order {
 
 /// What the media folder holds, read when the folder is set.
 pub struct MediaLibrary {
+    pub folder: PathBuf,
     pub entries: Vec<Entry>,
 }
 
@@ -75,7 +76,35 @@ pub fn init(cx: &mut App) {
 /// Sets the media folder and reads its contents.
 pub fn set_folder(cx: &mut App, folder: PathBuf) {
     let entries = scan(&folder);
-    cx.set_global(MediaLibrary { entries });
+    cx.set_global(MediaLibrary { folder, entries });
+}
+
+/// The videos to move between, in the order the file list shows them. With
+/// "Include subfolders" on, the videos in the subfolders are included too, each
+/// subfolder's after the videos of the folder above it.
+pub fn videos(cx: &App) -> Vec<PathBuf> {
+    let library = library(cx);
+    if !prefs::include_subfolders() {
+        return library
+            .entries
+            .iter()
+            .filter(|entry| !entry.is_dir)
+            .map(|entry| entry.path.clone())
+            .collect();
+    }
+    let mut found = Vec::new();
+    collect_videos(&library.folder, &mut found);
+    found
+}
+
+fn collect_videos(folder: &Path, found: &mut Vec<PathBuf>) {
+    for entry in scan(folder) {
+        if entry.is_dir {
+            collect_videos(&entry.path, found);
+        } else {
+            found.push(entry.path);
+        }
+    }
 }
 
 pub fn library(cx: &App) -> &MediaLibrary {

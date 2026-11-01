@@ -817,7 +817,7 @@ pub fn stop(cx: &mut App) {
 /// folder, and starts it. Returns whether there was one to move to.
 pub fn step(cx: &mut App, delta: isize) -> bool {
     let current = snapshot(cx).current;
-    let files = folder_files(cx);
+    let files = media::videos(cx);
 
     // A stream, or a file outside the media folder, has no neighbours.
     let next = match current {
@@ -834,21 +834,11 @@ pub fn step(cx: &mut App, delta: isize) -> bool {
     open(cx, &files[next as usize]).is_ok()
 }
 
-/// The videos in the media folder, in the order the file list shows them.
-fn folder_files(cx: &App) -> Vec<PathBuf> {
-    media::library(cx)
-        .entries
-        .iter()
-        .filter(|entry| !entry.is_dir)
-        .map(|entry| entry.path.clone())
-        .collect()
-}
-
 /// Opens a random video from the media folder other than the current one.
 /// Returns whether there was one to open.
 fn step_random(cx: &mut App) -> bool {
     let current = snapshot(cx).current;
-    let others: Vec<PathBuf> = folder_files(cx)
+    let others: Vec<PathBuf> = media::videos(cx)
         .into_iter()
         .filter(|file| Some(file) != current.as_ref())
         .collect();

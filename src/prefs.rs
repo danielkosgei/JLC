@@ -47,6 +47,9 @@ pub struct Prefs {
     /// Whether a file picks up where it was left off.
     #[serde(skip_serializing_if = "is_true")]
     pub resume_playback: bool,
+    /// Whether the videos in a folder's subfolders are included in the folder's list.
+    #[serde(skip_serializing_if = "is_true")]
+    pub include_subfolders: bool,
     /// Whether the next file after one ends is picked at random from the folder.
     #[serde(skip_serializing_if = "is_default")]
     pub shuffle: bool,
@@ -88,6 +91,7 @@ impl Default for Prefs {
             sizes: Sizes::default(),
             shapes: Shapes::default(),
             typography: Typography::default(),
+            include_subfolders: true,
             shuffle: false,
             repeat: 0,
             stop_after_each: false,
@@ -99,6 +103,18 @@ impl Default for Prefs {
             font: Font::default(),
         }
     }
+}
+
+/// Whether the videos in subfolders are included in a folder's list. On unless turned off.
+pub fn include_subfolders() -> bool {
+    load().is_none_or(|saved| saved.include_subfolders)
+}
+
+/// Saves whether the videos in subfolders are included in a folder's list.
+pub fn set_include_subfolders(on: bool) {
+    let mut saved = load().unwrap_or_default();
+    saved.include_subfolders = on;
+    save(saved);
 }
 
 /// Whether the next file is picked at random. Off unless turned on.

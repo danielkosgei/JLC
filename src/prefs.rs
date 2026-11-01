@@ -51,6 +51,12 @@ pub struct Prefs {
     /// Whether the window title shows the name of the file playing.
     #[serde(skip_serializing_if = "is_true")]
     pub file_name_in_title: bool,
+    /// Whether the window reopens where and how big it was last closed.
+    #[serde(skip_serializing_if = "is_true")]
+    pub remember_window: bool,
+    /// The window's place and size when it was last closed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub window_bounds: Option<SavedBounds>,
     /// Options the playback engine starts with, such as subtitles.
     #[serde(skip_serializing_if = "options_are_default")]
     pub options: Options,
@@ -109,6 +115,8 @@ impl Default for Prefs {
             stop_after_each: false,
             resume_playback: true,
             file_name_in_title: true,
+            remember_window: true,
+            window_bounds: None,
             default_rate: 1.0,
             start_playing: true,
             short_skip_seconds: SHORT_SKIP_SECONDS,
@@ -188,6 +196,39 @@ pub fn set_stop_after_each(on: bool) {
 /// Whether a file picks up where it was left off. On unless turned off.
 pub fn resume_playback() -> bool {
     load().is_none_or(|saved| saved.resume_playback)
+}
+
+/// A window's place and size, in pixels.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+pub struct SavedBounds {
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+}
+
+/// Whether the window reopens where and how big it was last closed.
+pub fn remember_window() -> bool {
+    load().is_none_or(|saved| saved.remember_window)
+}
+
+/// Saves whether the window reopens where and how big it was last closed.
+pub fn set_remember_window(on: bool) {
+    let mut saved = load().unwrap_or_default();
+    saved.remember_window = on;
+    save(saved);
+}
+
+/// Where the window was last closed, if it was saved.
+pub fn window_bounds() -> Option<SavedBounds> {
+    load().and_then(|saved| saved.window_bounds)
+}
+
+/// Saves where the window is, for the next time it opens.
+pub fn save_window_bounds(bounds: SavedBounds) {
+    let mut saved = load().unwrap_or_default();
+    saved.window_bounds = Some(bounds);
+    save(saved);
 }
 
 /// Whether the window title shows the name of the file playing.

@@ -11,7 +11,6 @@ use crate::{prefs, theme::Theme};
 pub enum Switch {
     CustomSkin,
     PlayInMainWindow,
-    RememberWindow,
     KeepAbove,
     Decorations,
     CompactMode,
@@ -22,7 +21,7 @@ pub enum Switch {
 }
 
 pub struct InterfaceSettings {
-    switches: [bool; 10],
+    switches: [bool; 9],
 }
 
 impl InterfaceSettings {
@@ -42,7 +41,6 @@ impl Default for InterfaceSettings {
             switches: [
                 true,  // CustomSkin
                 true,  // PlayInMainWindow
-                true,  // RememberWindow
                 false, // KeepAbove
                 true,  // Decorations
                 false, // CompactMode
@@ -163,12 +161,14 @@ fn window(
         .child(row(
             theme,
             "Remember window size and position",
-            switch(
+            toggle(
                 theme,
-                settings,
-                cx,
                 "switch-remember-window",
-                Switch::RememberWindow,
+                prefs::remember_window(),
+                |_, window, _| {
+                    prefs::set_remember_window(!prefs::remember_window());
+                    window.refresh();
+                },
             ),
         ))
         .child(row_with_info(

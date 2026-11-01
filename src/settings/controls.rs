@@ -83,11 +83,16 @@ fn skip_amounts(theme: &Theme) -> impl IntoElement {
 
 /// A skip length in seconds that steps by `unit` with − and +.
 fn skip_stepper(theme: &Theme, seconds: u32, unit: i64, set: fn(u32)) -> impl IntoElement {
-    stepper(theme, set as usize as u64, format!("{seconds} s"), move |step, window, _| {
-        let next = (seconds as i64 + step as i64 * unit).max(1) as u32;
-        set(next);
-        window.refresh();
-    })
+    stepper(
+        theme,
+        set as usize as u64,
+        format!("{seconds} s"),
+        move |step, window, _| {
+            let next = (seconds as i64 + step as i64 * unit).max(1) as u32;
+            set(next);
+            window.refresh();
+        },
+    )
 }
 
 fn mouse(

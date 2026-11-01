@@ -449,6 +449,19 @@ pub enum SkipLength {
     Long,
 }
 
+impl SkipLength {
+    /// The skip an arrow key makes with these modifiers. `None` without Ctrl or
+    /// Shift, which is the short skip.
+    pub fn from_modifiers(control: bool, shift: bool) -> Option<Self> {
+        match (control, shift) {
+            (true, true) => Some(SkipLength::Long),
+            (true, false) => Some(SkipLength::Medium),
+            (false, true) => Some(SkipLength::VeryShort),
+            (false, false) => None,
+        }
+    }
+}
+
 /// The skip for a modifier-and-arrow key, in milliseconds.
 pub fn skip_millis(length: SkipLength) -> i64 {
     load().unwrap_or_default().skip_seconds(length) as i64 * 1000
@@ -713,5 +726,61 @@ pub fn save(prefs: Prefs) {
     }
     if let Ok(text) = toml::to_string_pretty(&prefs) {
         let _ = std::fs::write(path, text);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn modifiers_pick_the_skip_length() {
+        assert!(SkipLength::from_modifiers(false, false).is_none());
+        assert!(matches!(
+            SkipLength::from_modifiers(false, true),
+            Some(SkipLength::VeryShort)
+        ));
+        assert!(matches!(
+            SkipLength::from_modifiers(true, false),
+            Some(SkipLength::Medium)
+        ));
+        assert!(matches!(
+            SkipLength::from_modifiers(true, true),
+            Some(SkipLength::Long)
+        ));
+    }
+
+    #[test]
+    fn defaults_survive_a_round_trip_through_the_file() {
+        let text = toml::to_string_pretty(&Prefs::default()).unwrap();
+        let back: Prefs = toml::from_str(&text).unwrap();
+        assert_eq!(back.snapshot_prefix, "snapshot");
+        assert_eq!(back.snapshot_format, "PNG");
+        assert_eq!(back.snapshot_width, 0);
+        assert_eq!(back.max_volume, 200);
+        assert_eq!(back.volume_step, 5);
+        assert_eq!(back.hide_controls, "Never");
+        assert_eq!(back.hide_after_seconds, 3);
+        assert_eq!(back.log_detail, "Errors only");
+        assert!(back.save_log && back.save_recent && back.show_controls_fullscreen);
+        assert!(!back.keep_above);
+        assert_eq!(back.very_short_skip_seconds, 3);
+        assert_eq!(back.medium_skip_seconds, 60);
+        assert_eq!(back.long_skip_seconds, 300);
+        assert_eq!(back.options.http_proxy, "");
+        assert!(back.options.seek_precisely);
+    }
+
+    #[test]
+    fn a_file_from_before_these_settings_loads_with_their_defaults() {
+        // Only a few settings, as an older version wrote them.
+        let old: Prefs = toml::from_str("theme = 1\nshort_skip_seconds = 15\n").unwrap();
+        assert_eq!(old.short_skip_seconds, 15);
+        assert_eq!(old.snapshot_prefix, "snapshot");
+        assert_eq!(old.max_volume, 200);
+        assert_eq!(old.hide_after_seconds, 3);
+        assert_eq!(old.log_detail, "Errors only");
+        assert!(old.save_log && old.save_recent && old.show_controls_fullscreen);
+        assert!(old.options.seek_precisely);
     }
 }

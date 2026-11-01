@@ -111,11 +111,17 @@ pub fn clear(cx: &mut App) {
     cx.set_global(Progress::default());
 }
 
+/// Whether a path matches the Never remember text, ignoring case. An empty text
+/// matches nothing.
+pub fn never_remembered(path: &Path, text: &str) -> bool {
+    let text = text.to_lowercase();
+    !text.is_empty() && path.to_string_lossy().to_lowercase().contains(&text)
+}
+
 /// Records where a video was left, and saves the file. A path that contains the
 /// Never remember text is not recorded.
 pub fn set(cx: &mut App, path: &Path, time: i64, length: i64) {
-    let pattern = crate::prefs::never_remember().to_lowercase();
-    if !pattern.is_empty() && path.to_string_lossy().to_lowercase().contains(&pattern) {
+    if never_remembered(path, &crate::prefs::never_remember()) {
         return;
     }
     let updated = SystemTime::now()
@@ -154,4 +160,20 @@ pub fn set(cx: &mut App, path: &Path, time: i64, length: i64) {
         let _ = std::fs::write(file, text);
     }
     cx.set_global(Progress { marks });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::never_remembered;
+    use std::path::Path;
+
+    #[test]
+    fn never_remember_text_matches_any_part_of_a_path_ignoring_case() {
+        let episode = Path::new(r"F:\Series\Eyes of Wakanda - Season 1\E01.mkv");
+        assert!(never_remembered(episode, "wakanda"));
+        assert!(never_remembered(episode, "SEASON 1"));
+        assert!(!never_remembered(episode, "Constellation"));
+        // Empty text matches nothing, so nothing is left out by default.
+        assert!(!never_remembered(episode, ""));
+    }
 }

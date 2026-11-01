@@ -522,17 +522,25 @@ pub fn next_frame(cx: &mut App) {
 /// The size a snapshot is saved at, in pixels. The chosen width is kept at the
 /// video's aspect ratio. Zero for a side keeps the video's own size.
 fn snapshot_size(cx: &App) -> (u32, u32) {
-    let width = crate::prefs::snapshot_width();
     let Some(image) = frame(cx) else {
         return (0, 0);
     };
     let video = image.size(0);
-    let (video_width, video_height) = (video.width.0.max(1) as u64, video.height.0.max(1) as u64);
+    sized_snapshot(
+        crate::prefs::snapshot_width(),
+        video.width.0.max(1) as u32,
+        video.height.0.max(1) as u32,
+    )
+}
+
+/// The snapshot size for a chosen width, with the height from the video's aspect
+/// ratio. A width of zero means the video's own size.
+fn sized_snapshot(width: u32, video_width: u32, video_height: u32) -> (u32, u32) {
     if width == 0 {
         return (0, 0);
     }
-    let height = (video_height * width as u64 / video_width) as u32;
-    (width, height.max(1))
+    let height = video_height as u64 * width as u64 / video_width as u64;
+    (width, (height as u32).max(1))
 }
 
 /// Saves the current picture in the user's Pictures folder, in the format and at
@@ -962,7 +970,17 @@ fn step_random(cx: &mut App) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::next_snapshot_number;
+    use super::{next_snapshot_number, sized_snapshot};
+
+    #[test]
+    fn a_chosen_width_keeps_the_video_aspect_ratio() {
+        // 1920x1080 at 640 wide is 360 high.
+        assert_eq!(sized_snapshot(640, 1920, 1080), (640, 360));
+        // A width of zero keeps the video's own size.
+        assert_eq!(sized_snapshot(0, 1920, 1080), (0, 0));
+        // Never a zero height, even for a very wide, very short picture.
+        assert_eq!(sized_snapshot(1280, 10000, 1), (1280, 1));
+    }
 
     #[test]
     fn snapshots_count_on_from_the_highest_number() {

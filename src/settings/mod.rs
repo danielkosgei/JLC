@@ -384,3 +384,24 @@ impl SettingsWindow {
         .detach();
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::Field;
+
+    #[test]
+    fn a_snapshot_name_leaves_out_characters_a_file_name_cannot_hold() {
+        assert!(Field::SnapshotPrefix.accepts('a'));
+        assert!(Field::SnapshotPrefix.accepts(' '));
+        for c in ['\\', '/', ':', '*', '?', '"', '<', '>', '|'] {
+            assert!(!Field::SnapshotPrefix.accepts(c), "{c} should be refused");
+        }
+        assert!(!Field::SnapshotPrefix.accepts('\n'));
+    }
+
+    #[test]
+    fn a_proxy_address_leaves_out_spaces() {
+        assert!(Field::HttpProxy.accepts(':'));
+        assert!(!Field::HttpProxy.accepts(' '));
+    }
+}

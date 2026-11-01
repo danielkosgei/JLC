@@ -388,12 +388,8 @@ impl PlayerView {
             "space" => engine::toggle_play(cx),
             "left" | "right" => {
                 let direction = if event.keystroke.key == "left" { -1 } else { 1 };
-                let length = match (modifiers.control, modifiers.shift) {
-                    (true, true) => Some(crate::prefs::SkipLength::Long),
-                    (true, false) => Some(crate::prefs::SkipLength::Medium),
-                    (false, true) => Some(crate::prefs::SkipLength::VeryShort),
-                    (false, false) => None,
-                };
+                let length =
+                    crate::prefs::SkipLength::from_modifiers(modifiers.control, modifiers.shift);
                 let millis = match length {
                     Some(length) => crate::prefs::skip_millis(length),
                     None => crate::prefs::short_skip_millis(),

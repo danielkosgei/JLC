@@ -45,6 +45,29 @@ fn record(is_error: bool, message: impl Display) {
         .duration_since(UNIX_EPOCH)
         .map(|elapsed| elapsed.as_secs())
         .unwrap_or_default();
+    let _ = writeln!(file, "{}", line(is_error, seconds, &message.to_string()));
+}
+
+/// One line of the log: the time in seconds since the Unix epoch, the level, and
+/// the message.
+fn line(is_error: bool, seconds: u64, message: &str) -> String {
     let level = if is_error { "ERROR" } else { "INFO" };
-    let _ = writeln!(file, "{seconds} {level} {message}");
+    format!("{seconds} {level} {message}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::line;
+
+    #[test]
+    fn a_log_line_gives_the_time_the_level_and_the_message() {
+        assert_eq!(
+            line(true, 1700, "snapshot failed"),
+            "1700 ERROR snapshot failed"
+        );
+        assert_eq!(
+            line(false, 1701, "snapshot saved"),
+            "1701 INFO snapshot saved"
+        );
+    }
 }

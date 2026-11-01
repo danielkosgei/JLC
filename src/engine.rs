@@ -868,7 +868,7 @@ pub fn seek_to(cx: &mut App, position: f32) {
 
 /// Sets the volume from 0 to 200, where above 100 boosts the sound.
 pub fn set_volume(cx: &mut App, percent: i32) {
-    let percent = percent.clamp(0, 200);
+    let percent = percent.clamp(0, crate::prefs::max_volume());
     let Some(engine) = engine_mut(cx) else {
         return;
     };

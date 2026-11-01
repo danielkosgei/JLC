@@ -77,6 +77,8 @@ pub struct Prefs {
     pub hide_after_seconds: u32,
     /// How much the Up and Down keys change the volume, in percent.
     pub volume_step: u32,
+    /// The loudest the volume can be set, in percent: 100, 200 or 300.
+    pub max_volume: u32,
     /// The image format snapshots are saved in: "PNG" or "JPEG".
     #[serde(skip_serializing_if = "is_default")]
     pub snapshot_format: String,
@@ -158,6 +160,7 @@ impl Default for Prefs {
             hide_controls: "Never".into(),
             hide_after_seconds: 3,
             volume_step: 5,
+            max_volume: 200,
             window_bounds: None,
             default_rate: 1.0,
             start_playing: true,
@@ -297,6 +300,18 @@ pub fn volume_step() -> u32 {
 pub fn set_volume_step(step: u32) {
     let mut saved = load().unwrap_or_default();
     saved.volume_step = step.clamp(1, 20);
+    save(saved);
+}
+
+/// The loudest the volume can be set, in percent. 200 unless changed.
+pub fn max_volume() -> i32 {
+    load().map_or(200, |saved| saved.max_volume) as i32
+}
+
+/// Saves the loudest the volume can be set, in percent: 100, 200 or 300.
+pub fn set_max_volume(percent: u32) {
+    let mut saved = load().unwrap_or_default();
+    saved.max_volume = percent.clamp(100, 300);
     save(saved);
 }
 

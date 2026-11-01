@@ -8,7 +8,7 @@ use gpui::{prelude::*, *};
 
 use super::{
     SettingsWindow,
-    slider::slider,
+    slider::stop_slider,
     subtitles::{option_cycle, option_toggle},
     widgets::*,
 };
@@ -108,17 +108,29 @@ fn output(theme: &Theme) -> impl IntoElement {
 
 fn volume(theme: &Theme) -> impl IntoElement {
     section(theme, "Volume")
-        .child(row(
-            theme,
-            "Maximum volume",
-            slider(theme, 0.5, &["100%", "200%", "300%"]),
-        ))
+        .child(row(theme, "Maximum volume", max_volume(theme)))
         .child(row_with_info(
             theme,
             "Startup volume",
             startup_volume(theme),
         ))
         .child(row_with_info(theme, "Volume step", volume_step(theme)))
+}
+
+const MAX_VOLUME_LABELS: &[&str] = &["100%", "200%", "300%"];
+const MAX_VOLUMES: &[u32] = &[100, 200, 300];
+
+/// The loudest volume, as a slider with a stop for each choice. Saved as the
+/// stop is picked, and the volume keys stop at it.
+fn max_volume(theme: &Theme) -> impl IntoElement {
+    let current = crate::prefs::max_volume() as u32;
+    let index = MAX_VOLUMES
+        .iter()
+        .position(|stop| *stop == current)
+        .unwrap_or(1);
+    stop_slider(theme, index, MAX_VOLUME_LABELS, |index| {
+        crate::prefs::set_max_volume(MAX_VOLUMES[index])
+    })
 }
 
 /// How much the Up and Down keys change the volume, in percent. Saved straight

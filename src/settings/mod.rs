@@ -31,7 +31,6 @@ use general::GeneralSettings;
 use interface::InterfaceSettings;
 use library::LibrarySettings;
 use network::NetworkSettings;
-use performance::PerformanceSettings;
 use playback::PlaybackSettings;
 use privacy::PrivacySettings;
 use recording::RecordingSettings;
@@ -90,7 +89,6 @@ pub struct SettingsWindow {
     subtitles: SubtitleSettings,
     library: LibrarySettings,
     network: NetworkSettings,
-    performance: PerformanceSettings,
     recording: RecordingSettings,
     extensions: ExtensionSettings,
 }
@@ -109,7 +107,6 @@ impl Default for SettingsWindow {
             subtitles: SubtitleSettings::default(),
             library: LibrarySettings::default(),
             network: NetworkSettings::default(),
-            performance: PerformanceSettings::default(),
             recording: RecordingSettings::default(),
             extensions: ExtensionSettings::default(),
         }
@@ -131,9 +128,7 @@ impl Render for SettingsWindow {
             Category::Subtitles => subtitles::page(theme, &self.subtitles, cx).into_any_element(),
             Category::Library => library::page(theme, &self.library, cx).into_any_element(),
             Category::Network => network::page(theme, &self.network, cx).into_any_element(),
-            Category::Performance => {
-                performance::page(theme, &self.performance, cx).into_any_element()
-            }
+            Category::Performance => performance::page(theme).into_any_element(),
             Category::Recording => recording::page(theme, &self.recording, cx).into_any_element(),
             Category::Extensions => {
                 extensions::page(theme, &self.extensions, cx).into_any_element()

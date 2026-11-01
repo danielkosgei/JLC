@@ -41,6 +41,14 @@ pub struct Options {
     pub audio_enabled: bool,
     /// Replay gain: "Off", "Track" or "Album".
     pub replay_gain: String,
+    /// Hardware decoding: "Automatic", "Off", "D3D11VA" or "DXVA2".
+    pub hardware_decoding: String,
+    /// The number of decoding threads. Zero means automatic.
+    pub decoding_threads: u32,
+    /// Whether frames that come too late are dropped to keep up.
+    pub drop_late_frames: bool,
+    /// Whether the player gets real-time priority from the system.
+    pub realtime_priority: bool,
 }
 
 impl Default for Options {
@@ -63,6 +71,10 @@ impl Default for Options {
             crop: "None".into(),
             audio_enabled: true,
             replay_gain: "Off".into(),
+            hardware_decoding: "Automatic".into(),
+            decoding_threads: 0,
+            drop_late_frames: true,
+            realtime_priority: false,
         }
     }
 }
@@ -132,6 +144,21 @@ pub fn instance_args(options: &Options) -> Vec<String> {
         "Track" => args.push("--audio-replay-gain-mode=track".to_string()),
         "Album" => args.push("--audio-replay-gain-mode=album".to_string()),
         _ => {}
+    }
+    match options.hardware_decoding.as_str() {
+        "Off" => args.push("--avcodec-hw=none".to_string()),
+        "D3D11VA" => args.push("--avcodec-hw=d3d11va".to_string()),
+        "DXVA2" => args.push("--avcodec-hw=dxva2".to_string()),
+        _ => {}
+    }
+    if options.decoding_threads > 0 {
+        args.push(format!("--avcodec-threads={}", options.decoding_threads));
+    }
+    if !options.drop_late_frames {
+        args.push("--no-drop-late-frames".to_string());
+    }
+    if options.realtime_priority {
+        args.push("--realrt-priority".to_string());
     }
     args
 }

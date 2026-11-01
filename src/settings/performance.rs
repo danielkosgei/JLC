@@ -6,46 +6,40 @@
 
 use gpui::{prelude::*, *};
 
-use super::{SettingsWindow, widgets::*};
-use crate::{player::icon::icon, theme::Theme};
+use super::{
+    subtitles::{option_cycle, option_toggle},
+    widgets::*,
+};
+use crate::{player::icon::icon, prefs, theme::Theme};
 
-/// The switches on this page that can be changed.
-pub struct PerformanceSettings {
-    pub drop_frames: bool,
-    pub realtime_priority: bool,
-}
+const HARDWARE_DECODING: &[&str] = &["Automatic", "Off", "D3D11VA", "DXVA2"];
+const DECODING_THREADS: &[&str] = &["0", "1", "2", "4", "8"];
 
-impl Default for PerformanceSettings {
-    fn default() -> Self {
-        Self {
-            drop_frames: true,
-            realtime_priority: false,
-        }
-    }
-}
-
-pub fn page(
-    theme: &Theme,
-    settings: &PerformanceSettings,
-    cx: &Context<SettingsWindow>,
-) -> impl IntoElement {
+pub fn page(theme: &Theme) -> impl IntoElement {
     div()
         .flex()
         .flex_col()
         .gap(px(20.))
         .w_full()
         .child(decoding(theme))
-        .child(smooth_playback(theme, settings, cx))
+        .child(smooth_playback(theme))
         .child(expanded_options(theme))
         .child(developer(theme))
 }
 
 fn decoding(theme: &Theme) -> impl IntoElement {
+    let options = prefs::load().unwrap_or_default().options;
+    let threads = options.decoding_threads.to_string();
     section(theme, "Decoding")
         .child(row_with_info(
             theme,
             "Hardware-accelerated decoding",
-            dropdown(theme, "Automatic"),
+            option_cycle(
+                theme,
+                HARDWARE_DECODING,
+                &options.hardware_decoding,
+                |options, value| options.hardware_decoding = value.to_string(),
+            ),
         ))
         .child(row_with_info(
             theme,
@@ -60,40 +54,33 @@ fn decoding(theme: &Theme) -> impl IntoElement {
         .child(row_with_info(
             theme,
             "Decoding threads",
-            value_field(theme, "0"),
+            option_cycle(theme, DECODING_THREADS, &threads, |options, value| {
+                options.decoding_threads = value.parse().unwrap_or(0)
+            }),
         ))
 }
 
-fn smooth_playback(
-    theme: &Theme,
-    settings: &PerformanceSettings,
-    cx: &Context<SettingsWindow>,
-) -> impl IntoElement {
+fn smooth_playback(theme: &Theme) -> impl IntoElement {
+    let options = prefs::load().unwrap_or_default().options;
     section(theme, "Smooth Playback")
         .child(row(
             theme,
             "Drop frames when the system can't keep up",
-            toggle(
+            option_toggle(
                 theme,
                 "toggle-drop-frames",
-                settings.drop_frames,
-                cx.listener(|this, _, _, cx| {
-                    this.performance.drop_frames = !this.performance.drop_frames;
-                    cx.notify();
-                }),
+                options.drop_late_frames,
+                |options, on| options.drop_late_frames = on,
             ),
         ))
         .child(row(
             theme,
             concat!("Give ", env!("APP_NAME"), " real-time priority"),
-            toggle(
+            option_toggle(
                 theme,
                 "toggle-realtime-priority",
-                settings.realtime_priority,
-                cx.listener(|this, _, _, cx| {
-                    this.performance.realtime_priority = !this.performance.realtime_priority;
-                    cx.notify();
-                }),
+                options.realtime_priority,
+                |options, on| options.realtime_priority = on,
             ),
         ))
         .child(row_with_info(

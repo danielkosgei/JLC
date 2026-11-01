@@ -76,12 +76,8 @@ fn smooth_playback(theme: &Theme) -> impl IntoElement {
         .child(row(
             theme,
             concat!("Give ", env!("APP_NAME"), " real-time priority"),
-            option_toggle(
-                theme,
-                "toggle-realtime-priority",
-                options.realtime_priority,
-                |options, on| options.realtime_priority = on,
-            ),
+            // Not wired: the libVLC build here has no real-time priority option.
+            toggle(theme, "toggle-realtime-priority", false, |_, _, _| {}),
         ))
         .child(row_with_info(
             theme,

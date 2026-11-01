@@ -47,8 +47,6 @@ pub struct Options {
     pub decoding_threads: u32,
     /// Whether frames that come too late are dropped to keep up.
     pub drop_late_frames: bool,
-    /// Whether the player gets real-time priority from the system.
-    pub realtime_priority: bool,
     /// How much network stream is buffered: "Low", "Normal" or "High".
     pub buffering: String,
 }
@@ -76,7 +74,6 @@ impl Default for Options {
             hardware_decoding: "Automatic".into(),
             decoding_threads: 0,
             drop_late_frames: true,
-            realtime_priority: false,
             buffering: "Normal".into(),
         }
     }
@@ -111,7 +108,11 @@ pub fn instance_args(options: &Options) -> Vec<String> {
             options.subtitle_font_size
         ));
     }
-    args.push(format!("--freetype-bold={}", options.subtitle_bold as u8));
+    args.push(if options.subtitle_bold {
+        "--freetype-bold".to_string()
+    } else {
+        "--no-freetype-bold".to_string()
+    });
     args.push(format!(
         "--freetype-color={}",
         decimal_colour(&options.subtitle_colour)
@@ -159,9 +160,6 @@ pub fn instance_args(options: &Options) -> Vec<String> {
     }
     if !options.drop_late_frames {
         args.push("--no-drop-late-frames".to_string());
-    }
-    if options.realtime_priority {
-        args.push("--realrt-priority".to_string());
     }
     match options.buffering.as_str() {
         "Low" => args.push("--network-caching=300".to_string()),

@@ -8,7 +8,6 @@ use crate::theme::Theme;
 /// The switches on this page.
 pub struct PrivacySettings {
     pub save_recent: bool,
-    pub remember_position: bool,
     pub fetch_metadata: bool,
     pub lastfm_submit: bool,
 }
@@ -17,7 +16,6 @@ impl Default for PrivacySettings {
     fn default() -> Self {
         Self {
             save_recent: true,
-            remember_position: true,
             fetch_metadata: false,
             lastfm_submit: false,
         }
@@ -63,11 +61,11 @@ fn history(
             toggle(
                 theme,
                 "toggle-remember-position",
-                settings.remember_position,
-                cx.listener(|this, _, _, cx| {
-                    this.privacy.remember_position = !this.privacy.remember_position;
-                    cx.notify();
-                }),
+                crate::prefs::resume_playback(),
+                |_, window, _| {
+                    crate::prefs::set_resume_playback(!crate::prefs::resume_playback());
+                    window.refresh();
+                },
             ),
         ))
         .child(row_with_info(

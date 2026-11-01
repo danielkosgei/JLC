@@ -14,7 +14,12 @@ mod top_bar;
 
 use gpui::{prelude::*, *};
 
-use std::{cell::Cell, rc::Rc, sync::Arc};
+use std::{
+    cell::Cell,
+    rc::Rc,
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 use crate::{
     engine, media, playlists,
@@ -29,6 +34,10 @@ const FRAME_MILLIS: i64 = 40;
 /// The whole player window: top bar, sidebar beside the video, and controls.
 /// It holds the sidebar's current view, so the rail icons can switch it.
 pub struct PlayerView {
+    /// The window title last set, so it is only set again when it changes.
+    shown_title: String,
+    /// The video the window last went fullscreen for, so it goes fullscreen once per video.
+    fullscreened_for: Option<std::path::PathBuf>,
     sidebar: Vec<Place>,
     menu: Option<Opened>,
     bar: controls::Bar,
@@ -69,7 +78,18 @@ pub struct PlayerView {
     fitted: Option<std::path::PathBuf>,
     /// Takes the keyboard shortcuts while the player is shown.
     focus: FocusHandle,
+    /// Whether the top bar and controls are hidden because the pointer is still.
+    controls_hidden: bool,
+    /// When the pointer last moved over the player.
+    pointer_moved_at: Instant,
+    /// Whether the timer that hides the controls is running.
+    hide_timer_running: bool,
+    /// Whether the window was fullscreen when last drawn.
+    fullscreen: bool,
 }
+
+/// How often the timer checks whether the pointer has been still long enough.
+const HIDE_CHECK_INTERVAL: Duration = Duration::from_millis(250);
 
 impl PlayerView {
     /// Sets the volume from a pointer position along the volume bar.
@@ -170,6 +190,8 @@ impl PlayerView {
     /// Opens on the Playlists view, as in the main design.
     pub fn new(cx: &mut Context<Self>) -> Self {
         Self {
+            shown_title: String::new(),
+            fullscreened_for: None,
             sidebar: vec![Place::Playlists],
             menu: None,
             bar: controls::Bar::Standard,
@@ -192,7 +214,63 @@ impl PlayerView {
             seek_track: Rc::new(Cell::new(None)),
             fitted: None,
             focus: cx.focus_handle(),
+            controls_hidden: false,
+            pointer_moved_at: Instant::now(),
+            hide_timer_running: false,
+            fullscreen: false,
         }
+    }
+
+    /// Shows the controls again, and starts the timer that hides them once the
+    /// pointer has been still for a while.
+    fn pointer_moved(&mut self, cx: &mut Context<Self>) {
+        self.pointer_moved_at = Instant::now();
+        if self.controls_hidden {
+            self.controls_hidden = false;
+            cx.notify();
+        }
+        if self.hide_timer_running {
+            return;
+        }
+        self.hide_timer_running = true;
+        cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor().timer(HIDE_CHECK_INTERVAL).await;
+                let keep_going = this
+                    .update(cx, |view, cx| view.check_hide(cx))
+                    .unwrap_or(false);
+                if !keep_going {
+                    break;
+                }
+            }
+        })
+        .detach();
+    }
+
+    /// Hides the controls if the pointer has been still long enough and the
+    /// setting asks for it. Returns whether the timer should keep running.
+    fn check_hide(&mut self, cx: &mut Context<Self>) -> bool {
+        let choice = crate::prefs::hide_controls();
+        let applies = match choice.as_str() {
+            "Always" => engine::snapshot(cx).playing(),
+            "In fullscreen only" => self.fullscreen && engine::snapshot(cx).playing(),
+            _ => false,
+        };
+        if !applies {
+            // Nothing to hide: show the controls, and let the timer stop until the
+            // pointer moves again.
+            self.hide_timer_running = false;
+            if self.controls_hidden {
+                self.controls_hidden = false;
+                cx.notify();
+            }
+            return false;
+        }
+        if !self.controls_hidden && self.pointer_moved_at.elapsed() >= crate::prefs::hide_after() {
+            self.controls_hidden = true;
+            cx.notify();
+        }
+        true
     }
 
     /// Sizes the window to a video that has just started: the video at its own
@@ -254,7 +332,7 @@ impl PlayerView {
             Control::Stop => engine::stop(cx),
             Control::Snapshot => {
                 if let Err(reason) = engine::take_snapshot(cx) {
-                    eprintln!("snapshot failed: {reason}");
+                    crate::logfile::error(format_args!("snapshot failed: {reason}"));
                 }
             }
             Control::Sidebar => self.sidebar_open = !self.sidebar_open,
@@ -277,7 +355,9 @@ impl PlayerView {
     /// The keyboard shortcuts from the onboarding page, plus mute.
     fn on_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let modifiers = event.keystroke.modifiers;
-        if modifiers.control || modifiers.alt || modifiers.platform {
+        // Ctrl with an arrow key is a skip, so only the other keys leave it out.
+        let is_skip = matches!(event.keystroke.key.as_str(), "left" | "right");
+        if (modifiers.control && !is_skip) || modifiers.alt || modifiers.platform {
             return;
         }
 
@@ -303,12 +383,21 @@ impl PlayerView {
         }
 
         let playback = engine::snapshot(cx);
+        let step = crate::prefs::volume_step() as i32;
         match event.keystroke.key.as_str() {
             "space" => engine::toggle_play(cx),
-            "left" => engine::seek_by(cx, -crate::prefs::short_skip_millis()),
-            "right" => engine::seek_by(cx, crate::prefs::short_skip_millis()),
-            "up" => engine::set_volume(cx, playback.volume + 5),
-            "down" => engine::set_volume(cx, playback.volume - 5),
+            "left" | "right" => {
+                let direction = if event.keystroke.key == "left" { -1 } else { 1 };
+                let length =
+                    crate::prefs::SkipLength::from_modifiers(modifiers.control, modifiers.shift);
+                let millis = match length {
+                    Some(length) => crate::prefs::skip_millis(length),
+                    None => crate::prefs::short_skip_millis(),
+                };
+                engine::seek_by(cx, direction * millis);
+            }
+            "up" => engine::set_volume(cx, playback.volume + step),
+            "down" => engine::set_volume(cx, playback.volume - step),
             "m" => engine::set_muted(cx, !playback.muted),
             "f" => window.toggle_fullscreen(),
             "l" => self.browse = !self.browse,
@@ -318,8 +407,10 @@ impl PlayerView {
             "v" => engine::cycle_subtitles(cx),
             "b" => engine::cycle_audio(cx),
             "s" if modifiers.shift => match engine::take_snapshot(cx) {
-                Ok(path) => eprintln!("snapshot saved to {}", path.display()),
-                Err(reason) => eprintln!("snapshot failed: {reason}"),
+                Ok(path) => {
+                    crate::logfile::info(format_args!("snapshot saved to {}", path.display()))
+                }
+                Err(reason) => crate::logfile::error(format_args!("snapshot failed: {reason}")),
             },
             _ => match event.keystroke.key_char.as_deref() {
                 Some("<") => {
@@ -338,14 +429,40 @@ impl PlayerView {
     }
 }
 
+/// The window title: the file's name first when the setting asks for it.
+fn window_title(cx: &App) -> String {
+    let names = controls::Names::of(cx);
+    if crate::prefs::file_name_in_title() && !names.file.is_empty() {
+        format!("{} - {}", names.file, env!("APP_NAME"))
+    } else {
+        env!("APP_NAME").to_string()
+    }
+}
+
 impl Render for PlayerView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // Frames the engine replaced are freed here, since only a window can free them.
         for old in engine::take_retired(cx) {
             let _ = window.drop_image(old);
         }
+        self.fullscreen = window.is_fullscreen();
         let frame = engine::frame(cx);
         let notice = engine::notice(cx);
+        let title = window_title(cx);
+        if title != self.shown_title {
+            window.set_window_title(&title);
+            self.shown_title = title;
+        }
+        let snapshot = engine::snapshot(cx);
+        if snapshot.state == libvlc::State::Playing
+            && let Some(current) = snapshot.current
+            && self.fullscreened_for.as_ref() != Some(&current)
+        {
+            self.fullscreened_for = Some(current);
+            if crate::prefs::start_fullscreen() && !window.is_fullscreen() {
+                window.toggle_fullscreen();
+            }
+        }
         // The track lists are read from the engine only while a panel shows them.
         let tracks = if self.panel.is_some() {
             engine::tracks(cx)
@@ -401,22 +518,26 @@ impl Render for PlayerView {
             self.fit_window_to(image.size(0), bar_height, window, cx);
         }
 
+        let names = controls::Names::of(cx);
+        let bar_info = top_bar::Bar {
+            layout: &bar_layout,
+            customizing: self.customizing.is_some(),
+            browsing: self.browse,
+            names: &names,
+        };
+        // Auto-hide hides the bars while the pointer is still. In fullscreen they can
+        // also be kept hidden altogether, by the Show controls in fullscreen setting.
+        let chrome_shown =
+            !self.controls_hidden && (!self.fullscreen || crate::prefs::show_controls_fullscreen());
+        let top = chrome_shown.then(|| top_bar::top_bar(theme, &bar_info, cx));
         div()
             .relative()
             .flex()
             .flex_col()
             .size_full()
             .on_key_down(cx.listener(Self::on_key))
-            .child(top_bar::top_bar(
-                theme,
-                &top_bar::Bar {
-                    layout: &bar_layout,
-                    customizing: self.customizing.is_some(),
-                    browsing: self.browse,
-                    names: &controls::Names::of(cx),
-                },
-                cx,
-            ))
+            .on_mouse_move(cx.listener(|this, _: &MouseMoveEvent, _, cx| this.pointer_moved(cx)))
+            .children(top)
             .child(
                 div()
                     .flex()
@@ -473,7 +594,7 @@ impl Render for PlayerView {
                         ))
                     }),
             )
-            .when(!self.browse, |root| {
+            .when(!self.browse && chrome_shown, |root| {
                 root.child(controls::controls(
                     theme,
                     controls::BarState {

@@ -270,9 +270,36 @@ pub fn toggle(
         )
 }
 
+/// A value that steps through `choices` with − and +, and saves the one picked
+/// with `set`. The change is saved to the settings, so it does not restart playback.
+pub fn pref_cycle(
+    theme: &Theme,
+    choices: &'static [&'static str],
+    current: &str,
+    set: fn(&str),
+) -> impl IntoElement {
+    let index = choices
+        .iter()
+        .position(|choice| *choice == current)
+        .unwrap_or(0);
+    stepper(
+        theme,
+        choices.as_ptr() as u64,
+        choices[index].to_string(),
+        move |step, window, _| {
+            let next = (index as i32 + step).clamp(0, choices.len() as i32 - 1) as usize;
+            set(choices[next]);
+            window.refresh();
+        },
+    )
+}
+
 /// A value with a − and a + button either side. `on_change` runs with -1 or +1.
+/// `key` tells this stepper's buttons apart from the others on the same page, so
+/// each one needs its own. A list of choices can use the address of its slice.
 pub fn stepper(
     theme: &Theme,
+    key: u64,
     value: String,
     on_change: impl Fn(i32, &mut Window, &mut App) + Clone + 'static,
 ) -> impl IntoElement {
@@ -290,24 +317,27 @@ pub fn stepper(
         .bg(theme.seek_track)
         .child(step_button(
             theme,
-            "step-minus",
+            ("step-minus", key),
             "\u{2212}",
             move |window, cx| minus(-1, window, cx),
         ))
         .child(div().text_sm().text_color(theme.fg_secondary).child(value))
-        .child(step_button(theme, "step-plus", "+", move |window, cx| {
-            on_change(1, window, cx)
-        }))
+        .child(step_button(
+            theme,
+            ("step-plus", key),
+            "+",
+            move |window, cx| on_change(1, window, cx),
+        ))
 }
 
 fn step_button(
     theme: &Theme,
-    id: &'static str,
+    (name, key): (&'static str, u64),
     glyph: &'static str,
     on_click: impl Fn(&mut Window, &mut App) + 'static,
 ) -> impl IntoElement {
     div()
-        .id(id)
+        .id(ElementId::NamedInteger(name.into(), key))
         .flex()
         .items_center()
         .justify_center()
@@ -320,6 +350,46 @@ fn step_button(
         .hover(|style| style.bg(theme.hover))
         .on_click(move |_, window, cx| on_click(window, cx))
         .child(glyph)
+}
+
+/// A 210px field showing a folder or file path, cut off when it is too long.
+pub fn folder_field(theme: &Theme, folder: &std::path::Path) -> impl IntoElement {
+    div()
+        .w(px(210.))
+        .h(px(36.))
+        .px(px(12.))
+        .flex()
+        .items_center()
+        .overflow_hidden()
+        .rounded(px(6.))
+        .border_2()
+        .border_color(theme.rail_background)
+        .bg(theme.seek_track)
+        .text_sm()
+        .text_color(theme.fg_secondary)
+        .child(folder.display().to_string())
+}
+
+/// A 320px field showing typed text. `active` marks the field being edited, with
+/// an accent border.
+pub fn typed_field(theme: &Theme, text: String, active: bool) -> impl IntoElement {
+    div()
+        .flex()
+        .items_center()
+        .w(px(320.))
+        .h(px(36.))
+        .px(px(12.))
+        .rounded(px(6.))
+        .border_2()
+        .border_color(if active {
+            theme.accent
+        } else {
+            theme.rail_background
+        })
+        .bg(theme.seek_track)
+        .text_sm()
+        .text_color(theme.fg_secondary)
+        .child(text)
 }
 
 /// A 320px field showing a value. It is not editable yet.

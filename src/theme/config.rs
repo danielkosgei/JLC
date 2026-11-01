@@ -129,10 +129,6 @@ pub struct Palette {
     pub settings_button: Option<String>,
     /// The knob of a switch that is off.
     pub toggle_off_knob: Option<String>,
-    /// Pure white.
-    pub white: Option<String>,
-    /// Pure black.
-    pub black: Option<String>,
     /// The played part of the seek bar. Unset, it follows the accent colour.
     pub seek_played: Option<String>,
 }
@@ -168,8 +164,6 @@ impl Palette {
             menu_background: Some("#1d2021".into()),
             settings_button: Some("#282828f2".into()),
             toggle_off_knob: Some("#665c54".into()),
-            white: Some("#ffffff".into()),
-            black: Some("#000000".into()),
             seek_played: None,
         }
     }
@@ -204,8 +198,6 @@ impl Palette {
             menu_background: Some("#f9f5d7".into()),
             settings_button: Some("#ebdbb2f2".into()),
             toggle_off_knob: Some("#a89984".into()),
-            white: Some("#ffffff".into()),
-            black: Some("#000000".into()),
             seek_played: None,
         }
     }

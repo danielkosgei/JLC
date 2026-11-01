@@ -69,7 +69,16 @@ fn opening_files(
         .child(row_with_info(
             theme,
             "When opening a folder",
-            dropdown(theme, "Include subfolders"),
+            // Shown Include subfolders, This folder only; saved as on and off.
+            segmented(
+                theme,
+                &["Include subfolders", "This folder only"],
+                if prefs::include_subfolders() { 0 } else { 1 },
+                |index, window, _| {
+                    prefs::set_include_subfolders(index == 0);
+                    window.refresh();
+                },
+            ),
         ))
         .child(row_with_info(
             theme,

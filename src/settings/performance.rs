@@ -6,95 +6,97 @@
 
 use gpui::{prelude::*, *};
 
-use super::{SettingsWindow, widgets::*};
-use crate::{player::icon::icon, theme::Theme};
+use super::{
+    subtitles::{option_cycle, option_toggle},
+    widgets::*,
+};
+use crate::{player::icon::icon, prefs, theme::Theme};
 
-/// The switches on this page that can be changed.
-pub struct PerformanceSettings {
-    pub drop_frames: bool,
-    pub realtime_priority: bool,
-}
+const HARDWARE_DECODING: &[&str] = &["Automatic", "Off", "D3D11VA", "DXVA2"];
+const DECODING_THREADS: &[&str] = &["0", "1", "2", "4", "8"];
+const POST_PROCESSING: &[&str] = &["Automatic", "Off", "Low", "Medium", "High"];
+const SKIP_LOOP_FILTER: &[&str] = &[
+    "Automatic",
+    "Never",
+    "Non-reference frames",
+    "Bidirectional frames",
+    "Non-key frames",
+    "Always",
+];
 
-impl Default for PerformanceSettings {
-    fn default() -> Self {
-        Self {
-            drop_frames: true,
-            realtime_priority: false,
-        }
-    }
-}
-
-pub fn page(
-    theme: &Theme,
-    settings: &PerformanceSettings,
-    cx: &Context<SettingsWindow>,
-) -> impl IntoElement {
+pub fn page(theme: &Theme) -> impl IntoElement {
     div()
         .flex()
         .flex_col()
         .gap(px(20.))
         .w_full()
         .child(decoding(theme))
-        .child(smooth_playback(theme, settings, cx))
+        .child(smooth_playback(theme))
         .child(expanded_options(theme))
         .child(developer(theme))
 }
 
 fn decoding(theme: &Theme) -> impl IntoElement {
+    let options = prefs::load().unwrap_or_default().options;
+    let threads = options.decoding_threads.to_string();
     section(theme, "Decoding")
         .child(row_with_info(
             theme,
             "Hardware-accelerated decoding",
-            dropdown(theme, "Automatic"),
+            option_cycle(
+                theme,
+                HARDWARE_DECODING,
+                &options.hardware_decoding,
+                |options, value| options.hardware_decoding = value.to_string(),
+            ),
         ))
         .child(row_with_info(
             theme,
             "Video post-processing",
-            dropdown(theme, "Off"),
+            option_cycle(
+                theme,
+                POST_PROCESSING,
+                &options.post_processing,
+                |options, value| options.post_processing = value.to_string(),
+            ),
         ))
         .child(row_with_info(
             theme,
             "Skip the H.264 loop filter",
-            dropdown(theme, "Never"),
+            option_cycle(
+                theme,
+                SKIP_LOOP_FILTER,
+                &options.skip_loop_filter,
+                |options, value| options.skip_loop_filter = value.to_string(),
+            ),
         ))
         .child(row_with_info(
             theme,
             "Decoding threads",
-            value_field(theme, "0"),
+            option_cycle(theme, DECODING_THREADS, &threads, |options, value| {
+                options.decoding_threads = value.parse().unwrap_or(0)
+            }),
         ))
 }
 
-fn smooth_playback(
-    theme: &Theme,
-    settings: &PerformanceSettings,
-    cx: &Context<SettingsWindow>,
-) -> impl IntoElement {
+fn smooth_playback(theme: &Theme) -> impl IntoElement {
+    let options = prefs::load().unwrap_or_default().options;
     section(theme, "Smooth Playback")
         .child(row(
             theme,
             "Drop frames when the system can't keep up",
-            toggle(
+            option_toggle(
                 theme,
                 "toggle-drop-frames",
-                settings.drop_frames,
-                cx.listener(|this, _, _, cx| {
-                    this.performance.drop_frames = !this.performance.drop_frames;
-                    cx.notify();
-                }),
+                options.drop_late_frames,
+                |options, on| options.drop_late_frames = on,
             ),
         ))
         .child(row(
             theme,
             concat!("Give ", env!("APP_NAME"), " real-time priority"),
-            toggle(
-                theme,
-                "toggle-realtime-priority",
-                settings.realtime_priority,
-                cx.listener(|this, _, _, cx| {
-                    this.performance.realtime_priority = !this.performance.realtime_priority;
-                    cx.notify();
-                }),
-            ),
+            // Not wired: the libVLC build here has no real-time priority option.
+            toggle(theme, "toggle-realtime-priority", false, |_, _, _| {}),
         ))
         .child(row_with_info(
             theme,

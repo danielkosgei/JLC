@@ -31,7 +31,6 @@ use general::GeneralSettings;
 use interface::InterfaceSettings;
 use library::LibrarySettings;
 use network::NetworkSettings;
-use performance::PerformanceSettings;
 use playback::PlaybackSettings;
 use privacy::PrivacySettings;
 use recording::RecordingSettings;
@@ -57,7 +56,7 @@ pub fn open_window(cx: &mut App) {
         ..Default::default()
     };
 
-    cx.open_window(options, |_, cx| cx.new(|_| SettingsWindow::default()))
+    cx.open_window(options, |_, cx| cx.new(SettingsWindow::new))
         .expect("failed to open settings window");
 }
 
@@ -78,7 +77,73 @@ pub enum Category {
     Extensions,
 }
 
+/// A text field on a settings page that can be typed into.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Field {
+    SnapshotPrefix,
+    HttpProxy,
+    NeverRemember,
+}
+
+impl Field {
+    /// Whether `c` can be typed into this field. A snapshot name cannot hold the
+    /// characters a file name cannot, and a proxy address cannot hold spaces.
+    fn accepts(self, c: char) -> bool {
+        if c.is_control() {
+            return false;
+        }
+        match self {
+            Field::SnapshotPrefix => !r#"\/:*?"<>|"#.contains(c),
+            Field::HttpProxy => !c.is_whitespace(),
+            Field::NeverRemember => true,
+        }
+    }
+}
+
+/// The field being typed into, and the text typed so far, as the pages see them.
+pub struct Typing<'a> {
+    pub field: Option<Field>,
+    pub draft: &'a str,
+}
+
+/// A text field on a settings page that is edited in place. Clicking it starts
+/// editing with the saved text. The typed text is shown with a caret until Enter
+/// saves it or Escape drops it. When nothing is saved, `placeholder` is shown.
+pub fn editable_field(
+    theme: &Theme,
+    cx: &Context<SettingsWindow>,
+    id: &'static str,
+    field: Field,
+    typing: &Typing,
+    saved: String,
+    placeholder: &'static str,
+) -> impl IntoElement {
+    let active = typing.field == Some(field);
+    let text = if active {
+        format!("{}|", typing.draft)
+    } else if saved.is_empty() {
+        placeholder.to_string()
+    } else {
+        saved.clone()
+    };
+    div()
+        .id(id)
+        .cursor_text()
+        .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+            this.draft = saved.clone();
+            this.editing = Some(field);
+            window.focus(&this.focus);
+            cx.notify();
+        }))
+        .child(widgets::typed_field(theme, text, active))
+}
+
 pub struct SettingsWindow {
+    /// Takes the typed text while a field is being edited.
+    focus: FocusHandle,
+    /// The field being edited, if any, and the text typed into it so far.
+    editing: Option<Field>,
+    draft: String,
     category: Category,
     general: GeneralSettings,
     interface: InterfaceSettings,
@@ -90,14 +155,16 @@ pub struct SettingsWindow {
     subtitles: SubtitleSettings,
     library: LibrarySettings,
     network: NetworkSettings,
-    performance: PerformanceSettings,
     recording: RecordingSettings,
     extensions: ExtensionSettings,
 }
 
-impl Default for SettingsWindow {
-    fn default() -> Self {
+impl SettingsWindow {
+    fn new(cx: &mut Context<Self>) -> Self {
         Self {
+            focus: cx.focus_handle(),
+            editing: None,
+            draft: String::new(),
             category: Category::General,
             general: GeneralSettings::default(),
             interface: InterfaceSettings::default(),
@@ -109,10 +176,51 @@ impl Default for SettingsWindow {
             subtitles: SubtitleSettings::default(),
             library: LibrarySettings::default(),
             network: NetworkSettings::default(),
-            performance: PerformanceSettings::default(),
             recording: RecordingSettings::default(),
             extensions: ExtensionSettings::default(),
         }
+    }
+
+    /// The field being typed into, and the text typed so far.
+    fn typing(&self) -> Typing<'_> {
+        Typing {
+            field: self.editing,
+            draft: &self.draft,
+        }
+    }
+
+    /// Types into the field being edited. Enter saves it, Escape drops the change,
+    /// and Backspace removes the last character.
+    fn on_key(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+        let Some(field) = self.editing else {
+            return;
+        };
+        match event.keystroke.key.as_str() {
+            "enter" => {
+                match field {
+                    Field::SnapshotPrefix => crate::prefs::set_snapshot_prefix(&self.draft),
+                    Field::NeverRemember => crate::prefs::set_never_remember(&self.draft),
+                    Field::HttpProxy => {
+                        let proxy = self.draft.clone();
+                        crate::prefs::update(|saved| saved.options.http_proxy = proxy);
+                        // The proxy is an option the engine starts with, so it restarts.
+                        crate::engine::restart(cx);
+                    }
+                }
+                self.editing = None;
+            }
+            "escape" => self.editing = None,
+            "backspace" => {
+                self.draft.pop();
+            }
+            _ => {
+                if let Some(text) = event.keystroke.key_char.as_deref() {
+                    self.draft
+                        .extend(text.chars().filter(|c| field.accepts(*c)));
+                }
+            }
+        }
+        cx.notify();
     }
 }
 
@@ -123,17 +231,21 @@ impl Render for SettingsWindow {
         let page = match self.category {
             Category::General => general::page(theme, &self.general, cx).into_any_element(),
             Category::Interface => interface::page(theme, &self.interface, cx).into_any_element(),
-            Category::Privacy => privacy::page(theme, &self.privacy, cx).into_any_element(),
+            Category::Privacy => {
+                privacy::page(theme, &self.privacy, &self.typing(), cx).into_any_element()
+            }
             Category::Playback => playback::page(theme, &self.playback, cx).into_any_element(),
-            Category::Video => video::page(theme, &self.video, cx).into_any_element(),
+            Category::Video => {
+                video::page(theme, &self.video, &self.typing(), cx).into_any_element()
+            }
             Category::Audio => audio::page(theme, &self.audio, cx).into_any_element(),
             Category::Controls => controls::page(theme, &self.controls, cx).into_any_element(),
             Category::Subtitles => subtitles::page(theme, &self.subtitles, cx).into_any_element(),
             Category::Library => library::page(theme, &self.library, cx).into_any_element(),
-            Category::Network => network::page(theme, &self.network, cx).into_any_element(),
-            Category::Performance => {
-                performance::page(theme, &self.performance, cx).into_any_element()
+            Category::Network => {
+                network::page(theme, &self.network, &self.typing(), cx).into_any_element()
             }
+            Category::Performance => performance::page(theme).into_any_element(),
             Category::Recording => recording::page(theme, &self.recording, cx).into_any_element(),
             Category::Extensions => {
                 extensions::page(theme, &self.extensions, cx).into_any_element()
@@ -146,6 +258,8 @@ impl Render for SettingsWindow {
             .size_full()
             .bg(theme.sidebar_background)
             .text_color(theme.fg_primary)
+            .track_focus(&self.focus)
+            .on_key_down(cx.listener(Self::on_key))
             .child(header(theme, title(self.category)))
             .child(
                 div()
@@ -268,5 +382,26 @@ impl SettingsWindow {
             }
         })
         .detach();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Field;
+
+    #[test]
+    fn a_snapshot_name_leaves_out_characters_a_file_name_cannot_hold() {
+        assert!(Field::SnapshotPrefix.accepts('a'));
+        assert!(Field::SnapshotPrefix.accepts(' '));
+        for c in ['\\', '/', ':', '*', '?', '"', '<', '>', '|'] {
+            assert!(!Field::SnapshotPrefix.accepts(c), "{c} should be refused");
+        }
+        assert!(!Field::SnapshotPrefix.accepts('\n'));
+    }
+
+    #[test]
+    fn a_proxy_address_leaves_out_spaces() {
+        assert!(Field::HttpProxy.accepts(':'));
+        assert!(!Field::HttpProxy.accepts(' '));
     }
 }

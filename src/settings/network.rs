@@ -6,8 +6,13 @@
 
 use gpui::{prelude::*, *};
 
-use super::{SettingsWindow, general::advanced_options, widgets::*};
-use crate::theme::Theme;
+use super::{
+    Field, SettingsWindow, Typing, editable_field, general::advanced_options,
+    subtitles::option_cycle, widgets::*,
+};
+use crate::{prefs, theme::Theme};
+
+const BUFFERING: &[&str] = &["Low", "Normal", "High"];
 
 /// The switches on this page that can be changed.
 pub struct NetworkSettings {
@@ -25,6 +30,7 @@ impl Default for NetworkSettings {
 pub fn page(
     theme: &Theme,
     settings: &NetworkSettings,
+    typing: &Typing,
     cx: &Context<SettingsWindow>,
 ) -> impl IntoElement {
     div()
@@ -33,26 +39,44 @@ pub fn page(
         .gap(px(20.))
         .w_full()
         .child(buffering(theme))
-        .child(proxy(theme))
+        .child(proxy(theme, typing, cx))
         .child(security(theme, settings, cx))
         .child(advanced_options(theme))
 }
 
 fn buffering(theme: &Theme) -> impl IntoElement {
     section(theme, "Buffering")
-        .child(row_with_info(theme, "Buffering", dropdown(theme, "Normal")))
+        .child(row_with_info(
+            theme,
+            "Buffering",
+            option_cycle(
+                theme,
+                BUFFERING,
+                &prefs::load().unwrap_or_default().options.buffering,
+                |options, value| options.buffering = value.to_string(),
+            ),
+        ))
         .child(disabled_row(theme, "Local files"))
         .child(disabled_row(theme, "Discs"))
         .child(disabled_row(theme, "Network streams"))
         .child(disabled_row(theme, "Live capture"))
 }
 
-fn proxy(theme: &Theme) -> impl IntoElement {
+fn proxy(theme: &Theme, typing: &Typing, cx: &Context<SettingsWindow>) -> impl IntoElement {
+    let saved = prefs::load().unwrap_or_default().options.http_proxy;
     section(theme, "Proxy")
         .child(row_with_info(
             theme,
             "HTTP proxy",
-            value_field(theme, "System proxy"),
+            editable_field(
+                theme,
+                cx,
+                "http-proxy",
+                Field::HttpProxy,
+                typing,
+                saved,
+                "System proxy",
+            ),
         ))
         .child(row_with_info(
             theme,

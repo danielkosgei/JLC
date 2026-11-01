@@ -46,20 +46,53 @@ fn keyboard_shortcuts(theme: &Theme) -> impl IntoElement {
 }
 
 fn skip_amounts(theme: &Theme) -> impl IntoElement {
-    let short = crate::prefs::load().unwrap_or_default().short_skip_seconds;
+    let prefs = crate::prefs::load().unwrap_or_default();
+    let short = prefs.short_skip_seconds;
     section(theme, "Skip Amounts")
-        .child(row(theme, "Very short skip", value_field(theme, "3 s")))
+        .child(row(
+            theme,
+            "Very short skip",
+            skip_stepper(theme, prefs.very_short_skip_seconds, 1, |seconds| {
+                crate::prefs::set_skip(crate::prefs::SkipLength::VeryShort, seconds)
+            }),
+        ))
         .child(row(
             theme,
             "Short skip",
-            stepper(theme, format!("{short} s"), move |step, window, _| {
+            stepper(theme, 2, format!("{short} s"), move |step, window, _| {
                 let seconds = (short as i64 + step as i64).max(1) as u32;
                 crate::prefs::set_short_skip(seconds);
                 window.refresh();
             }),
         ))
-        .child(row(theme, "Medium skip", value_field(theme, "60 s")))
-        .child(row(theme, "Long skip", value_field(theme, "300 s")))
+        .child(row(
+            theme,
+            "Medium skip",
+            skip_stepper(theme, prefs.medium_skip_seconds, 5, |seconds| {
+                crate::prefs::set_skip(crate::prefs::SkipLength::Medium, seconds)
+            }),
+        ))
+        .child(row(
+            theme,
+            "Long skip",
+            skip_stepper(theme, prefs.long_skip_seconds, 30, |seconds| {
+                crate::prefs::set_skip(crate::prefs::SkipLength::Long, seconds)
+            }),
+        ))
+}
+
+/// A skip length in seconds that steps by `unit` with − and +.
+fn skip_stepper(theme: &Theme, seconds: u32, unit: i64, set: fn(u32)) -> impl IntoElement {
+    stepper(
+        theme,
+        set as usize as u64,
+        format!("{seconds} s"),
+        move |step, window, _| {
+            let next = (seconds as i64 + step as i64 * unit).max(1) as u32;
+            set(next);
+            window.refresh();
+        },
+    )
 }
 
 fn mouse(

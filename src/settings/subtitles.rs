@@ -1,27 +1,17 @@
 //! The Subtitles page of the settings window.
 //!
 //! Built from exported PNGs, not the Figma data, so exact spacing is
-//! approximate. The exports end at the "Shadow" switch, so anything below it
-//! is not built.
+//! approximate. The values are saved to settings.toml, and the engine restarts
+//! when one changes so the new subtitle options apply.
 
 use gpui::{prelude::*, *};
 
-use super::{SettingsWindow, slider::slider, widgets::*};
-use crate::player::icon::icon;
-use crate::theme::Theme;
+use super::{SettingsWindow, widgets::*};
+use crate::{options::Options, player::icon::icon, prefs, theme::Theme};
 
-/// The ON/OFF switches on this page. The discriminant is the index into
-/// [`SubtitleSettings::switches`].
-#[derive(Clone, Copy)]
-pub enum Switch {
-    EnableSubtitles,
-    LoadAutomatically,
-    Bold,
-    Shadow,
-}
-
+/// The file name matching rule, and whether its list is open. The other values
+/// on this page are saved in settings.toml.
 pub struct SubtitleSettings {
-    switches: [bool; 4],
     /// Index into MATCHING for the file name matching rule.
     file_match: usize,
     match_open: bool,
@@ -36,28 +26,34 @@ const MATCHING: &[&str] = &[
     "Exact title match",
 ];
 
-impl SubtitleSettings {
-    fn is_on(&self, switch: Switch) -> bool {
-        self.switches[switch as usize]
-    }
-
-    pub fn flip(&mut self, switch: Switch) {
-        let value = &mut self.switches[switch as usize];
-        *value = !*value;
-    }
-}
+const LANGUAGES: &[&str] = &[
+    "System language",
+    "English",
+    "French",
+    "German",
+    "Spanish",
+    "Japanese",
+];
+const ENCODINGS: &[&str] = &["Automatic", "UTF-8", "Windows-1252", "ISO-8859-1"];
+const FONTS: &[&str] = &[
+    "System, sans-serif",
+    "Arial",
+    "Segoe UI",
+    "Verdana",
+    "Georgia",
+];
+const SIZES: &[&str] = &["Automatic", "12", "16", "24", "32", "48"];
+const COLOURS: &[&str] = &[
+    "#ffffff", "#ffff00", "#00ff00", "#00ffff", "#ff00ff", "#ff0000",
+];
+const OUTLINE_COLOURS: &[&str] = &["#000000", "#ffffff", "#ffff00", "#ff0000"];
+const OPACITIES: &[&str] = &["100%", "75%", "50%", "25%"];
 
 impl Default for SubtitleSettings {
     fn default() -> Self {
         Self {
             file_match: 3,
             match_open: false,
-            switches: [
-                true,  // EnableSubtitles
-                true,  // LoadAutomatically
-                false, // Bold
-                true,  // Shadow
-            ],
         }
     }
 }
@@ -72,56 +68,88 @@ pub fn page(
         .flex_col()
         .gap(px(20.))
         .w_full()
-        .child(tracks_and_languages(theme, settings, cx))
+        .child(tracks_and_languages(theme))
         .child(loading(theme, settings, cx))
-        .child(appearance(theme, settings, cx))
+        .child(appearance(theme))
 }
 
-/// A toggle wired to flip `which` on the settings window.
-fn switch(
+/// A switch that saves to the options. Turning it restarts the engine, so the
+/// change applies at once.
+pub fn option_toggle(
     theme: &Theme,
-    settings: &SubtitleSettings,
-    cx: &Context<SettingsWindow>,
     id: &'static str,
-    which: Switch,
+    on: bool,
+    set: fn(&mut Options, bool),
 ) -> impl IntoElement {
-    toggle(
+    toggle(theme, id, on, move |_, window, cx| {
+        prefs::update(|saved| set(&mut saved.options, !on));
+        crate::engine::restart(cx);
+        window.refresh();
+    })
+}
+
+/// A value that steps through `choices` with − and +, and saves the one picked.
+pub fn option_cycle(
+    theme: &Theme,
+    choices: &'static [&'static str],
+    current: &str,
+    set: fn(&mut Options, &'static str),
+) -> impl IntoElement {
+    let index = choices
+        .iter()
+        .position(|choice| *choice == current)
+        .unwrap_or(0);
+    stepper(
         theme,
-        id,
-        settings.is_on(which),
-        cx.listener(move |this, _, _, cx| {
-            this.subtitles.flip(which);
-            cx.notify();
-        }),
+        choices.as_ptr() as u64,
+        choices[index].to_string(),
+        move |step, window, cx| {
+            let next = (index as i32 + step).clamp(0, choices.len() as i32 - 1) as usize;
+            prefs::update(|saved| set(&mut saved.options, choices[next]));
+            crate::engine::restart(cx);
+            window.refresh();
+        },
     )
 }
 
-fn tracks_and_languages(
-    theme: &Theme,
-    settings: &SubtitleSettings,
-    cx: &Context<SettingsWindow>,
-) -> impl IntoElement {
+fn tracks_and_languages(theme: &Theme) -> impl IntoElement {
+    let options = prefs::load().unwrap_or_default().options;
+    let language = if options.subtitle_language.is_empty() {
+        LANGUAGES[0]
+    } else {
+        options.subtitle_language.as_str()
+    };
     section(theme, "Tracks & Languages")
         .child(row_with_info(
             theme,
             "Enable subtitles",
-            switch(
+            option_toggle(
                 theme,
-                settings,
-                cx,
                 "switch-enable-subtitles",
-                Switch::EnableSubtitles,
+                options.subtitles_enabled,
+                |options, on| options.subtitles_enabled = on,
             ),
         ))
         .child(row_with_info(
             theme,
             "Preferred language",
-            dropdown(theme, "System language"),
+            option_cycle(theme, LANGUAGES, language, |options, value| {
+                options.subtitle_language = if value == LANGUAGES[0] {
+                    String::new()
+                } else {
+                    value.to_string()
+                };
+            }),
         ))
         .child(row_with_info(
             theme,
             "Text encoding",
-            dropdown(theme, "Automatic"),
+            option_cycle(
+                theme,
+                ENCODINGS,
+                &options.subtitle_encoding,
+                |options, value| options.subtitle_encoding = value.to_string(),
+            ),
         ))
 }
 
@@ -130,16 +158,16 @@ fn loading(
     settings: &SubtitleSettings,
     cx: &Context<SettingsWindow>,
 ) -> impl IntoElement {
+    let options = prefs::load().unwrap_or_default().options;
     section(theme, "Loading Subtitles")
         .child(row_with_info(
             theme,
             "Load subtitle files automatically",
-            switch(
+            option_toggle(
                 theme,
-                settings,
-                cx,
                 "switch-load-automatically",
-                Switch::LoadAutomatically,
+                options.subtitle_autoload,
+                |options, on| options.subtitle_autoload = on,
             ),
         ))
         .child(row_with_info(
@@ -149,68 +177,91 @@ fn loading(
         ))
 }
 
-fn appearance(
-    theme: &Theme,
-    settings: &SubtitleSettings,
-    cx: &Context<SettingsWindow>,
-) -> impl IntoElement {
+fn appearance(theme: &Theme) -> impl IntoElement {
+    let options = prefs::load().unwrap_or_default().options;
+    let font = if options.subtitle_font.is_empty() {
+        FONTS[0]
+    } else {
+        options.subtitle_font.as_str()
+    };
+    let size = if options.subtitle_font_size == 0 {
+        SIZES[0].to_string()
+    } else {
+        options.subtitle_font_size.to_string()
+    };
+    let opacity = format!("{}%", options.subtitle_opacity);
     section(theme, "Appearance")
         .child(row_with_info(
             theme,
             "Font",
-            value_field(theme, "System, sans-serif"),
+            option_cycle(theme, FONTS, font, |options, value| {
+                options.subtitle_font = if value == FONTS[0] {
+                    String::new()
+                } else {
+                    value.to_string()
+                };
+            }),
         ))
         .child(row_with_info(
             theme,
             "Size values",
             segmented(theme, &["Relative", "Pixels"], 0, |_, _, _| {}),
         ))
-        .child(row(theme, "Font size", dropdown(theme, "Automatic")))
+        .child(row(
+            theme,
+            "Font size",
+            option_cycle(theme, SIZES, &size, |options, value| {
+                options.subtitle_font_size = value.parse().unwrap_or(0);
+            }),
+        ))
         .child(row(
             theme,
             "Bold",
-            switch(theme, settings, cx, "switch-bold", Switch::Bold),
+            option_toggle(
+                theme,
+                "switch-bold",
+                options.subtitle_bold,
+                |options, on| options.subtitle_bold = on,
+            ),
         ))
         .child(row(
             theme,
             "Text color",
-            color_field(theme, "#FFFFFF", theme.white),
+            option_cycle(
+                theme,
+                COLOURS,
+                &options.subtitle_colour,
+                |options, value| options.subtitle_colour = value.to_string(),
+            ),
         ))
         .child(row(
             theme,
             "Text opacity",
-            slider(theme, 0.5, &["0%", "50%", "100%"]),
+            option_cycle(theme, OPACITIES, &opacity, |options, value| {
+                options.subtitle_opacity = value.trim_end_matches('%').parse().unwrap_or(100)
+            }),
         ))
         .child(row(theme, "Outline thickness", dropdown(theme, "Normal")))
         .child(row(
             theme,
             "Outline color",
-            color_field(theme, "#000000", theme.black),
+            option_cycle(
+                theme,
+                OUTLINE_COLOURS,
+                &options.subtitle_outline_colour,
+                |options, value| options.subtitle_outline_colour = value.to_string(),
+            ),
         ))
         .child(row(
             theme,
             "Shadow",
-            switch(theme, settings, cx, "switch-shadow", Switch::Shadow),
+            option_toggle(
+                theme,
+                "switch-shadow",
+                options.subtitle_shadow,
+                |options, on| options.subtitle_shadow = on,
+            ),
         ))
-}
-
-/// A 320px field showing a hex colour, with a swatch of that colour on the right.
-fn color_field(theme: &Theme, hex: &'static str, swatch: Hsla) -> impl IntoElement {
-    div()
-        .flex()
-        .items_center()
-        .justify_between()
-        .w(px(320.))
-        .h(px(36.))
-        .px(px(12.))
-        .rounded(px(6.))
-        .border_2()
-        .border_color(theme.rail_background)
-        .bg(theme.seek_track)
-        .text_sm()
-        .text_color(theme.fg_bright)
-        .child(hex)
-        .child(div().size(px(16.)).rounded(px(2.)).bg(swatch))
 }
 
 /// The file name matching rule. Its list opens below it, and picking an

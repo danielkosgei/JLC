@@ -22,6 +22,20 @@ impl Workspace {
         cx.open_window(window_options(cx), |window, cx| {
             set_native_border_color(window, cx);
             crate::theme::follow_system(window);
+            crate::topmost::set(window, crate::prefs::keep_above());
+            window.on_window_should_close(cx, |window, _| {
+                if crate::prefs::remember_window()
+                    && let WindowBounds::Windowed(bounds) = window.window_bounds()
+                {
+                    crate::prefs::save_window_bounds(crate::prefs::SavedBounds {
+                        x: f32::from(bounds.origin.x),
+                        y: f32::from(bounds.origin.y),
+                        width: f32::from(bounds.size.width),
+                        height: f32::from(bounds.size.height),
+                    });
+                }
+                true
+            });
             let player = cx.new(PlayerView::new);
             // The keyboard shortcuts need the player to have focus from the start.
             window.focus(&player.read(cx).focus_handle());
@@ -31,12 +45,18 @@ impl Workspace {
 }
 
 fn window_options(cx: &App) -> WindowOptions {
+    let saved = crate::prefs::remember_window()
+        .then(crate::prefs::window_bounds)
+        .flatten();
+    let bounds = match saved {
+        Some(saved) => Bounds::new(
+            point(px(saved.x), px(saved.y)),
+            size(px(saved.width), px(saved.height)),
+        ),
+        None => Bounds::centered(None, DEFAULT_WINDOW_SIZE, cx),
+    };
     WindowOptions {
-        window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
-            None,
-            DEFAULT_WINDOW_SIZE,
-            cx,
-        ))),
+        window_bounds: Some(WindowBounds::Windowed(bounds)),
         titlebar: Some(TitlebarOptions {
             title: Some(APP_NAME.into()),
             // Hides the native caption; the player draws its own top bar.

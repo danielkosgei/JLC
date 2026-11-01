@@ -2,22 +2,20 @@
 
 use gpui::{prelude::*, *};
 
-use super::{SettingsWindow, general::advanced_options, widgets::*};
-use crate::theme::Theme;
+use super::{SettingsWindow, general::advanced_options, subtitles::option_toggle, widgets::*};
+use crate::{prefs, theme::Theme};
 
 /// The ON/OFF switches on this page. The discriminant is the index into
 /// [`PlaybackSettings::switches`].
 #[derive(Clone, Copy)]
 pub enum Switch {
     PauseOtherAudio,
-    Shuffle,
-    SeekPrecisely,
     ShowThumbnail,
     LoadMatchingMkv,
 }
 
 pub struct PlaybackSettings {
-    switches: [bool; 5],
+    switches: [bool; 3],
 }
 
 impl PlaybackSettings {
@@ -35,7 +33,7 @@ impl Default for PlaybackSettings {
     fn default() -> Self {
         // Every switch starts ON in the design.
         Self {
-            switches: [true; 5],
+            switches: [true; 3],
         }
     }
 }
@@ -52,7 +50,7 @@ pub fn page(
         .w_full()
         .child(startup(theme, settings, cx))
         .child(tracks(theme))
-        .child(order(theme, settings, cx))
+        .child(order(theme))
         .child(seeking(theme, settings, cx))
         .child(files_and_discs(theme, settings, cx))
         .child(advanced_options(theme))
@@ -140,6 +138,7 @@ fn speed_stepper(theme: &Theme) -> impl IntoElement {
         .unwrap_or(3);
     stepper(
         theme,
+        SPEEDS.as_ptr() as u64,
         format!("{}x", SPEEDS[index]),
         move |step, window, _| {
             let next = (index as i32 + step).clamp(0, SPEEDS.len() as i32 - 1) as usize;
@@ -173,11 +172,7 @@ fn tracks(theme: &Theme) -> impl IntoElement {
         ))
 }
 
-fn order(
-    theme: &Theme,
-    settings: &PlaybackSettings,
-    cx: &Context<SettingsWindow>,
-) -> impl IntoElement {
+fn order(theme: &Theme) -> impl IntoElement {
     section(theme, "Order")
         .child(row_with_info(
             theme,
@@ -196,7 +191,15 @@ fn order(
         .child(row_with_info(
             theme,
             "Shuffle",
-            switch(theme, settings, cx, "switch-shuffle", Switch::Shuffle),
+            toggle(
+                theme,
+                "switch-shuffle",
+                crate::prefs::shuffle(),
+                |_, window, _| {
+                    crate::prefs::set_shuffle(!crate::prefs::shuffle());
+                    window.refresh();
+                },
+            ),
         ))
         .child(row_with_info(
             theme,
@@ -227,12 +230,11 @@ fn seeking(
         .child(row_with_info(
             theme,
             "Seek precisely",
-            switch(
+            option_toggle(
                 theme,
-                settings,
-                cx,
                 "switch-seek-precisely",
-                Switch::SeekPrecisely,
+                prefs::load().unwrap_or_default().options.seek_precisely,
+                |options, on| options.seek_precisely = on,
             ),
         ))
         .child(row_with_info(

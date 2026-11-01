@@ -43,8 +43,6 @@ pub struct Theme {
     pub menu_background: Hsla,
     pub settings_button: Hsla,
     pub toggle_off_knob: Hsla,
-    pub white: Hsla,
-    pub black: Hsla,
     pub seek_played: Hsla,
     pub accent: Hsla,
     pub accent_dim: Hsla,
@@ -136,8 +134,6 @@ impl Theme {
             menu_background: colour(&palette.menu_background, &built_in.menu_background),
             settings_button: colour(&palette.settings_button, &built_in.settings_button),
             toggle_off_knob: colour(&palette.toggle_off_knob, &built_in.toggle_off_knob),
-            white: colour(&palette.white, &built_in.white),
-            black: colour(&palette.black, &built_in.black),
         }
     }
 }

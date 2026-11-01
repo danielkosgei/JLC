@@ -173,6 +173,9 @@ pub fn init(cx: &mut App) -> Result<(), String> {
     if cfg!(windows) {
         options.push("--avcodec-hw=none");
     }
+    let saved = crate::prefs::load().unwrap_or_default();
+    let instance_args = crate::options::instance_args(&saved.options);
+    options.extend(instance_args.iter().map(String::as_str));
     let instance = Instance::new(&lib, &options).map_err(|err| err.to_string())?;
     let player = Player::new(&instance).map_err(|err| err.to_string())?;
     player
@@ -208,6 +211,24 @@ pub fn init(cx: &mut App) -> Result<(), String> {
         delay_bounds,
     });
     Ok(())
+}
+
+/// Starts the playback engine again, so options it starts with take effect. The
+/// file that was playing starts again from where it was.
+pub fn restart(cx: &mut App) {
+    let current = snapshot(cx).current;
+    if let Some(engine) = cx.try_global::<Engine>() {
+        engine.player.stop();
+    }
+    cx.remove_global::<Engine>();
+    if let Err(reason) = init(cx) {
+        set_unavailable(cx, reason);
+        return;
+    }
+    if let Some(path) = current {
+        let _ = open(cx, &path);
+    }
+    cx.refresh_windows();
 }
 
 /// Starts the timer that applies the player's events to the UI.
@@ -277,6 +298,7 @@ pub fn pump(cx: &mut App) {
     }
 
     let mut ended = false;
+    let mut errored = false;
     let started = events.iter().any(|event| matches!(event, Event::Playing));
     let timed = events
         .iter()
@@ -290,16 +312,41 @@ pub fn pump(cx: &mut App) {
             let now = &mut engine.now;
             match event {
                 Event::Opening => now.state = State::Opening,
-                Event::Buffering(_) => now.state = State::Buffering,
-                Event::Playing => now.state = State::Playing,
-                Event::Paused => now.state = State::Paused,
-                Event::Stopped => now.state = State::Stopped,
+                // libVLC reports buffering while a file plays too. Only a cache that
+                // is still filling counts as buffering; once it is full the player
+                // is back to playing, or paused if it was paused.
+                Event::Buffering(progress) => {
+                    if progress < 1.0 {
+                        now.state = State::Buffering;
+                    } else if now.state == State::Buffering {
+                        now.state = if engine.player.is_playing() {
+                            State::Playing
+                        } else {
+                            State::Paused
+                        };
+                    }
+                }
+                Event::Playing => {
+                    now.state = State::Playing;
+                    crate::screensaver::set_playing(true);
+                }
+                Event::Paused => {
+                    now.state = State::Paused;
+                    crate::screensaver::set_playing(false);
+                }
+                Event::Stopped => {
+                    now.state = State::Stopped;
+                    crate::screensaver::set_playing(false);
+                }
                 Event::EndReached => {
                     now.state = State::Ended;
+                    crate::screensaver::set_playing(false);
                     ended = true;
                 }
                 Event::EncounteredError => {
+                    errored = true;
                     now.state = State::Error;
+                    crate::screensaver::set_playing(false);
                     now.message = Some("This file could not be played.".into());
                 }
                 Event::TimeChanged(ms) => now.time = ms,
@@ -320,6 +367,13 @@ pub fn pump(cx: &mut App) {
         .map_or(0, |engine| engine.last_saved);
     if timed && snapshot(cx).time - last_saved >= SAVE_INTERVAL_MS {
         remember(cx);
+    }
+    if errored {
+        crate::alert::error(
+            cx,
+            "Playback failed",
+            "This file could not be played.".into(),
+        );
     }
     if ended {
         let now = snapshot(cx);
@@ -373,6 +427,10 @@ pub fn open(cx: &mut App, path: &Path) -> Result<(), String> {
             .map(|name| name.to_string_lossy().into_owned())
             .unwrap_or_default();
         engine.now.message = Some(format!("{name} could not be opened: {reason}"));
+    }
+    if result.is_err() {
+        let message = engine.now.message.clone().unwrap_or_default();
+        crate::alert::error(cx, "Could not open the file", message);
     }
     cx.refresh_windows();
     result
@@ -461,9 +519,34 @@ pub fn next_frame(cx: &mut App) {
     cx.refresh_windows();
 }
 
-/// Saves the current picture as a PNG in the user's Pictures folder, and
-/// returns where it went.
+/// The size a snapshot is saved at, in pixels. The chosen width is kept at the
+/// video's aspect ratio. Zero for a side keeps the video's own size.
+fn snapshot_size(cx: &App) -> (u32, u32) {
+    let Some(image) = frame(cx) else {
+        return (0, 0);
+    };
+    let video = image.size(0);
+    sized_snapshot(
+        crate::prefs::snapshot_width(),
+        video.width.0.max(1) as u32,
+        video.height.0.max(1) as u32,
+    )
+}
+
+/// The snapshot size for a chosen width, with the height from the video's aspect
+/// ratio. A width of zero means the video's own size.
+fn sized_snapshot(width: u32, video_width: u32, video_height: u32) -> (u32, u32) {
+    if width == 0 {
+        return (0, 0);
+    }
+    let height = video_height as u64 * width as u64 / video_width as u64;
+    (width, (height as u32).max(1))
+}
+
+/// Saves the current picture in the user's Pictures folder, in the format and at
+/// the size the settings choose, and returns where it went.
 pub fn take_snapshot(cx: &mut App) -> Result<PathBuf, String> {
+    let (width, height) = snapshot_size(cx);
     let Some(engine) = engine_mut(cx) else {
         return Err("playback is unavailable".into());
     };
@@ -474,12 +557,57 @@ pub fn take_snapshot(cx: &mut App) -> Result<PathBuf, String> {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|elapsed| elapsed.as_secs())
         .unwrap_or_default();
-    let path = folder.join(format!("snapshot-{stamp}.png"));
+    let extension = crate::prefs::snapshot_extension();
+    let prefix = crate::prefs::snapshot_prefix();
+    let name = if crate::prefs::number_snapshots() {
+        let number = next_snapshot_number(&folder, &prefix, extension);
+        format!("{prefix}-{number:03}.{extension}")
+    } else {
+        format!("{prefix}-{stamp}.{extension}")
+    };
+    let path = folder.join(name);
     engine
         .player
-        .take_snapshot(&path)
+        .take_snapshot_sized(&path, width, height)
         .map_err(|err| err.to_string())?;
+    if extension == "jpg" {
+        // libVLC writes PNG data even under a .jpg name, so the picture is decoded
+        // from its bytes and saved again as a JPEG.
+        let picture = image::ImageReader::open(&path)
+            .map_err(|err| err.to_string())?
+            .with_guessed_format()
+            .map_err(|err| err.to_string())?
+            .decode()
+            .map_err(|err| err.to_string())?;
+        picture
+            .save_with_format(&path, image::ImageFormat::Jpeg)
+            .map_err(|err| err.to_string())?;
+    }
+    if crate::prefs::preview_snapshots() {
+        crate::preview::open(cx, path.clone());
+    }
     Ok(path)
+}
+
+/// The number after the highest `<prefix>-NNN.<extension>` in the folder, or 1.
+fn next_snapshot_number(folder: &Path, prefix: &str, extension: &str) -> u32 {
+    let highest = std::fs::read_dir(folder)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|entry| {
+            let name = entry.file_name();
+            let number = name
+                .to_str()?
+                .strip_prefix(prefix)?
+                .strip_prefix('-')?
+                .strip_suffix(extension)?
+                .strip_suffix('.')?;
+            number.parse::<u32>().ok()
+        })
+        .max()
+        .unwrap_or(0);
+    highest + 1
 }
 
 /// The audio and subtitle tracks of the current file, and which are playing.
@@ -602,8 +730,14 @@ fn advance(cx: &mut App) {
             let _ = open(cx, &path);
         }
         None => {
+            // Shuffle picks another file at random; otherwise the next file in the folder plays.
+            let moved = if crate::prefs::shuffle() {
+                step_random(cx)
+            } else {
+                step(cx, 1)
+            };
             // Repeat all goes back to the first file of the folder at its end.
-            if !step(cx, 1) && crate::prefs::repeat() == 2 {
+            if !moved && crate::prefs::repeat() == 2 {
                 let first = media::library(cx)
                     .entries
                     .iter()
@@ -772,7 +906,7 @@ pub fn seek_to(cx: &mut App, position: f32) {
 
 /// Sets the volume from 0 to 200, where above 100 boosts the sound.
 pub fn set_volume(cx: &mut App, percent: i32) {
-    let percent = percent.clamp(0, 200);
+    let percent = percent.clamp(0, crate::prefs::max_volume());
     let Some(engine) = engine_mut(cx) else {
         return;
     };
@@ -811,12 +945,7 @@ pub fn stop(cx: &mut App) {
 /// folder, and starts it. Returns whether there was one to move to.
 pub fn step(cx: &mut App, delta: isize) -> bool {
     let current = snapshot(cx).current;
-    let files: Vec<PathBuf> = media::library(cx)
-        .entries
-        .iter()
-        .filter(|entry| !entry.is_dir)
-        .map(|entry| entry.path.clone())
-        .collect();
+    let files = media::videos(cx);
 
     // A stream, or a file outside the media folder, has no neighbours.
     let next = match current {
@@ -831,4 +960,59 @@ pub fn step(cx: &mut App, delta: isize) -> bool {
         return false;
     }
     open(cx, &files[next as usize]).is_ok()
+}
+
+/// Opens a random video from the media folder other than the current one.
+/// Returns whether there was one to open.
+fn step_random(cx: &mut App) -> bool {
+    let current = snapshot(cx).current;
+    let others: Vec<PathBuf> = media::videos(cx)
+        .into_iter()
+        .filter(|file| Some(file) != current.as_ref())
+        .collect();
+    if others.is_empty() {
+        return false;
+    }
+    use std::hash::{BuildHasher, Hasher};
+    // A hasher's seed is random for each new one, which is enough for a shuffle.
+    let mut hasher = std::collections::hash_map::RandomState::new().build_hasher();
+    hasher.write_u8(0);
+    let index = hasher.finish() as usize % others.len();
+    open(cx, &others[index]).is_ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{next_snapshot_number, sized_snapshot};
+
+    #[test]
+    fn a_chosen_width_keeps_the_video_aspect_ratio() {
+        // 1920x1080 at 640 wide is 360 high.
+        assert_eq!(sized_snapshot(640, 1920, 1080), (640, 360));
+        // A width of zero keeps the video's own size.
+        assert_eq!(sized_snapshot(0, 1920, 1080), (0, 0));
+        // Never a zero height, even for a very wide, very short picture.
+        assert_eq!(sized_snapshot(1280, 10000, 1), (1280, 1));
+    }
+
+    #[test]
+    fn snapshots_count_on_from_the_highest_number() {
+        let folder = std::env::temp_dir().join(format!("jlc-snapshot-test-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        assert_eq!(next_snapshot_number(&folder, "snapshot", "png"), 1);
+        for name in [
+            "snapshot-001.png",
+            "snapshot-007.png",
+            "notes.txt",
+            "snapshot-x.png",
+            "snapshot-020.jpg",
+            "trip-090.png",
+        ] {
+            std::fs::write(folder.join(name), b"").unwrap();
+        }
+        assert_eq!(next_snapshot_number(&folder, "snapshot", "png"), 8);
+        assert_eq!(next_snapshot_number(&folder, "snapshot", "jpg"), 21);
+        assert_eq!(next_snapshot_number(&folder, "trip", "png"), 91);
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
 }

@@ -2,31 +2,20 @@
 
 use gpui::{prelude::*, *};
 
-use super::{SettingsWindow, widgets::*};
+use super::{Field, SettingsWindow, Typing, editable_field, widgets::*};
 use crate::theme::Theme;
 
-/// The switches on this page.
+/// The switches on this page that are not saved yet.
+#[derive(Default)]
 pub struct PrivacySettings {
-    pub save_recent: bool,
-    pub remember_position: bool,
     pub fetch_metadata: bool,
     pub lastfm_submit: bool,
-}
-
-impl Default for PrivacySettings {
-    fn default() -> Self {
-        Self {
-            save_recent: true,
-            remember_position: true,
-            fetch_metadata: false,
-            lastfm_submit: false,
-        }
-    }
 }
 
 pub fn page(
     theme: &Theme,
     settings: &PrivacySettings,
+    typing: &Typing,
     cx: &Context<SettingsWindow>,
 ) -> impl IntoElement {
     div()
@@ -34,15 +23,11 @@ pub fn page(
         .flex_col()
         .gap(px(20.))
         .w_full()
-        .child(history(theme, settings, cx))
+        .child(history(theme, typing, cx))
         .child(network(theme, settings, cx))
 }
 
-fn history(
-    theme: &Theme,
-    settings: &PrivacySettings,
-    cx: &Context<SettingsWindow>,
-) -> impl IntoElement {
+fn history(theme: &Theme, typing: &Typing, cx: &Context<SettingsWindow>) -> impl IntoElement {
     section(theme, "History")
         .child(row_with_info(
             theme,
@@ -50,11 +35,11 @@ fn history(
             toggle(
                 theme,
                 "toggle-save-recent",
-                settings.save_recent,
-                cx.listener(|this, _, _, cx| {
-                    this.privacy.save_recent = !this.privacy.save_recent;
-                    cx.notify();
-                }),
+                crate::prefs::save_recent(),
+                |_, window, _| {
+                    crate::prefs::set_save_recent(!crate::prefs::save_recent());
+                    window.refresh();
+                },
             ),
         ))
         .child(row_with_info(
@@ -63,17 +48,25 @@ fn history(
             toggle(
                 theme,
                 "toggle-remember-position",
-                settings.remember_position,
-                cx.listener(|this, _, _, cx| {
-                    this.privacy.remember_position = !this.privacy.remember_position;
-                    cx.notify();
-                }),
+                crate::prefs::resume_playback(),
+                |_, window, _| {
+                    crate::prefs::set_resume_playback(!crate::prefs::resume_playback());
+                    window.refresh();
+                },
             ),
         ))
         .child(row_with_info(
             theme,
             "Never remember items matching",
-            wide_field(theme),
+            editable_field(
+                theme,
+                cx,
+                "never-remember",
+                Field::NeverRemember,
+                typing,
+                crate::prefs::never_remember(),
+                "",
+            ),
         ))
         .child(row_with_info(
             theme,
@@ -82,7 +75,13 @@ fn history(
                 .id("clear-history")
                 .cursor_pointer()
                 .on_click(cx.listener(|_, _: &ClickEvent, _, cx| {
-                    crate::progress::clear(cx);
+                    crate::alert::confirm(
+                        cx,
+                        "Clear history",
+                        "Clear the history of watched files? This can't be undone.",
+                        "Clear",
+                        crate::progress::clear,
+                    );
                     cx.notify();
                 }))
                 .child(action_button(theme, "Clear")),

@@ -6,8 +6,15 @@
 
 use gpui::{prelude::*, *};
 
-use super::{SettingsWindow, slider::slider, widgets::*};
-use crate::{player::icon::icon, theme::Theme};
+use super::{
+    SettingsWindow,
+    slider::stop_slider,
+    subtitles::{option_cycle, option_toggle},
+    widgets::*,
+};
+use crate::{player::icon::icon, prefs, theme::Theme};
+
+const REPLAY_GAIN: &[&str] = &["Off", "Track", "Album"];
 
 /// Height of each equalizer track, in pixels.
 const EQ_TRACK: f32 = 320.;
@@ -16,7 +23,6 @@ const EQ_TRACK: f32 = 320.;
 /// [`AudioSettings::switches`].
 #[derive(Clone, Copy)]
 pub enum Switch {
-    EnableAudio,
     NormalizeLoudness,
     NightMode,
     Equalizer,
@@ -25,8 +31,9 @@ pub enum Switch {
     StereoWidening,
 }
 
+#[derive(Default)]
 pub struct AudioSettings {
-    switches: [bool; 7],
+    switches: [bool; 6],
 }
 
 impl AudioSettings {
@@ -40,22 +47,6 @@ impl AudioSettings {
     }
 }
 
-impl Default for AudioSettings {
-    fn default() -> Self {
-        Self {
-            switches: [
-                true,  // EnableAudio
-                false, // NormalizeLoudness
-                false, // NightMode
-                false, // Equalizer
-                false, // TwoPass
-                false, // SpatialAudio
-                false, // StereoWidening
-            ],
-        }
-    }
-}
-
 pub fn page(
     theme: &Theme,
     settings: &AudioSettings,
@@ -66,7 +57,7 @@ pub fn page(
         .flex_col()
         .gap(px(20.))
         .w_full()
-        .child(output(theme, settings, cx))
+        .child(output(theme))
         .child(volume(theme))
         .child(loudness(theme, settings, cx))
         .child(effects(theme, settings, cx))
@@ -91,21 +82,16 @@ fn switch(
     )
 }
 
-fn output(
-    theme: &Theme,
-    settings: &AudioSettings,
-    cx: &Context<SettingsWindow>,
-) -> impl IntoElement {
+fn output(theme: &Theme) -> impl IntoElement {
     section(theme, "Output")
         .child(row_with_info(
             theme,
             "Enable audio",
-            switch(
+            option_toggle(
                 theme,
-                settings,
-                cx,
                 "switch-enable-audio",
-                Switch::EnableAudio,
+                prefs::load().unwrap_or_default().options.audio_enabled,
+                |options, on| options.audio_enabled = on,
             ),
         ))
         .child(row_with_info(
@@ -122,17 +108,39 @@ fn output(
 
 fn volume(theme: &Theme) -> impl IntoElement {
     section(theme, "Volume")
-        .child(row(
-            theme,
-            "Maximum volume",
-            slider(theme, 0.5, &["100%", "200%", "300%"]),
-        ))
+        .child(row(theme, "Maximum volume", max_volume(theme)))
         .child(row_with_info(
             theme,
             "Startup volume",
             startup_volume(theme),
         ))
-        .child(row_with_info(theme, "Volume step", value_field(theme, "1")))
+        .child(row_with_info(theme, "Volume step", volume_step(theme)))
+}
+
+const MAX_VOLUME_LABELS: &[&str] = &["100%", "200%", "300%"];
+const MAX_VOLUMES: &[u32] = &[100, 200, 300];
+
+/// The loudest volume, as a slider with a stop for each choice. Saved as the
+/// stop is picked, and the volume keys stop at it.
+fn max_volume(theme: &Theme) -> impl IntoElement {
+    let current = crate::prefs::max_volume() as u32;
+    let index = MAX_VOLUMES
+        .iter()
+        .position(|stop| *stop == current)
+        .unwrap_or(1);
+    stop_slider(theme, index, MAX_VOLUME_LABELS, |index| {
+        crate::prefs::set_max_volume(MAX_VOLUMES[index])
+    })
+}
+
+/// How much the Up and Down keys change the volume, in percent. Saved straight
+/// away, and the next key press uses it.
+fn volume_step(theme: &Theme) -> impl IntoElement {
+    let step = crate::prefs::volume_step();
+    stepper(theme, 1, format!("{step}%"), move |delta, window, _| {
+        crate::prefs::set_volume_step((step as i32 + delta).max(1) as u32);
+        window.refresh();
+    })
 }
 
 /// Either remember the last volume, or start at a fixed value.
@@ -215,7 +223,16 @@ fn loudness(
             "Night mode",
             switch(theme, settings, cx, "switch-night-mode", Switch::NightMode),
         ))
-        .child(row_with_info(theme, "Replay gain", dropdown(theme, "Off")))
+        .child(row_with_info(
+            theme,
+            "Replay gain",
+            option_cycle(
+                theme,
+                REPLAY_GAIN,
+                &prefs::load().unwrap_or_default().options.replay_gain,
+                |options, value| options.replay_gain = value.to_string(),
+            ),
+        ))
         .child(row_with_info(
             theme,
             "Replay gain preamp",

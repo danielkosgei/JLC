@@ -2,8 +2,13 @@
 
 use gpui::{prelude::*, *};
 
-use super::{SettingsWindow, general::advanced_options, slider::slider, widgets::*};
-use crate::theme::Theme;
+use super::{
+    SettingsWindow,
+    general::advanced_options,
+    slider::{slider, stop_slider},
+    widgets::*,
+};
+use crate::{prefs, theme::Theme};
 
 /// The ON/OFF switches on this page. The discriminant is the index into
 /// [`InterfaceSettings::switches`].
@@ -11,19 +16,15 @@ use crate::theme::Theme;
 pub enum Switch {
     CustomSkin,
     PlayInMainWindow,
-    RememberWindow,
-    KeepAbove,
     Decorations,
-    FileNameInTitle,
     CompactMode,
-    ControlsInFullscreen,
     SystemTray,
     StartMinimized,
     PlaylistTree,
 }
 
 pub struct InterfaceSettings {
-    switches: [bool; 11],
+    switches: [bool; 7],
 }
 
 impl InterfaceSettings {
@@ -43,12 +44,8 @@ impl Default for InterfaceSettings {
             switches: [
                 true,  // CustomSkin
                 true,  // PlayInMainWindow
-                true,  // RememberWindow
-                false, // KeepAbove
                 true,  // Decorations
-                true,  // FileNameInTitle
                 false, // CompactMode
-                true,  // ControlsInFullscreen
                 true,  // SystemTray
                 false, // StartMinimized
                 true,  // PlaylistTree
@@ -91,6 +88,46 @@ fn switch(
             this.interface.flip(which);
             cx.notify();
         }),
+    )
+}
+
+const HIDE_CONTROLS: &[&str] = &["Never", "In fullscreen only", "Always"];
+const HIDE_AFTER_LABELS: &[&str] = &["1 s", "3 s", "5 s", "10 s"];
+const HIDE_AFTER_SECONDS: &[u32] = &[1, 3, 5, 10];
+
+/// The delay before the controls hide, as a slider with a stop for each choice.
+fn hide_after(theme: &Theme) -> impl IntoElement {
+    let seconds = prefs::hide_after().as_secs() as u32;
+    let index = HIDE_AFTER_SECONDS
+        .iter()
+        .position(|stop| *stop == seconds)
+        .unwrap_or(1);
+    stop_slider(theme, index, HIDE_AFTER_LABELS, |index| {
+        prefs::set_hide_after(HIDE_AFTER_SECONDS[index])
+    })
+}
+
+/// A value that steps through `choices` with − and +, and saves the one picked
+/// to the settings. Unlike the engine options, a change does not restart playback.
+fn pref_cycle(
+    theme: &Theme,
+    choices: &'static [&'static str],
+    current: &str,
+    set: fn(&str),
+) -> impl IntoElement {
+    let index = choices
+        .iter()
+        .position(|choice| *choice == current)
+        .unwrap_or(0);
+    stepper(
+        theme,
+        choices.as_ptr() as u64,
+        choices[index].to_string(),
+        move |step, window, _| {
+            let next = (index as i32 + step).clamp(0, choices.len() as i32 - 1) as usize;
+            set(choices[next]);
+            window.refresh();
+        },
     )
 }
 
@@ -165,18 +202,31 @@ fn window(
         .child(row(
             theme,
             "Remember window size and position",
-            switch(
+            toggle(
                 theme,
-                settings,
-                cx,
                 "switch-remember-window",
-                Switch::RememberWindow,
+                prefs::remember_window(),
+                |_, window, _| {
+                    prefs::set_remember_window(!prefs::remember_window());
+                    window.refresh();
+                },
             ),
         ))
         .child(row_with_info(
             theme,
             "Keep window above other windows",
-            switch(theme, settings, cx, "switch-keep-above", Switch::KeepAbove),
+            toggle(
+                theme,
+                "switch-keep-above",
+                prefs::keep_above(),
+                |_, window, cx| {
+                    prefs::set_keep_above(!prefs::keep_above());
+                    // Deferred, because this click is on the settings window,
+                    // which the change also updates.
+                    cx.defer(crate::topmost::apply_to_all);
+                    window.refresh();
+                },
+            ),
         ))
         .child(row_with_info(
             theme,
@@ -192,12 +242,14 @@ fn window(
         .child(row_with_info(
             theme,
             "Show the file name in the title bar",
-            switch(
+            toggle(
                 theme,
-                settings,
-                cx,
                 "switch-file-name",
-                Switch::FileNameInTitle,
+                prefs::file_name_in_title(),
+                |_, window, _| {
+                    prefs::set_file_name_in_title(!prefs::file_name_in_title());
+                    window.refresh();
+                },
             ),
         ))
         .child(row_with_info(
@@ -227,22 +279,25 @@ fn playback_controls(
         .child(row_with_info(
             theme,
             "Auto-hide the controls",
-            dropdown(theme, "In fullscreen only"),
+            pref_cycle(
+                theme,
+                HIDE_CONTROLS,
+                &prefs::hide_controls(),
+                prefs::set_hide_controls,
+            ),
         ))
-        .child(row(
-            theme,
-            "Hide after",
-            slider(theme, 0.0, &["0 s", "5 s", "10s"]),
-        ))
+        .child(row(theme, "Hide after", hide_after(theme)))
         .child(row_with_info(
             theme,
             "Show controls in fullscreen",
-            switch(
+            toggle(
                 theme,
-                settings,
-                cx,
                 "switch-controls-fullscreen",
-                Switch::ControlsInFullscreen,
+                prefs::show_controls_fullscreen(),
+                |_, window, _| {
+                    prefs::set_show_controls_fullscreen(!prefs::show_controls_fullscreen());
+                    window.refresh();
+                },
             ),
         ))
 }

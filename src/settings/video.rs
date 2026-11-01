@@ -23,7 +23,6 @@ const CROPS: &[&str] = &["None", "4:3", "16:9", "16:10", "1:1", "21:9"];
 #[derive(Clone, Copy)]
 pub enum Switch {
     EnableVideo,
-    StartFullscreen,
     Wallpaper,
     ScaleToWindow,
     NumberSequentially,
@@ -31,7 +30,7 @@ pub enum Switch {
 }
 
 pub struct VideoSettings {
-    switches: [bool; 6],
+    switches: [bool; 5],
 }
 
 impl VideoSettings {
@@ -50,7 +49,6 @@ impl Default for VideoSettings {
         Self {
             switches: [
                 true,  // EnableVideo
-                false, // StartFullscreen
                 false, // Wallpaper
                 true,  // ScaleToWindow
                 true,  // NumberSequentially
@@ -117,12 +115,14 @@ fn output(
         .child(row_with_info(
             theme,
             "Start videos in fullscreen",
-            switch(
+            toggle(
                 theme,
-                settings,
-                cx,
                 "switch-start-fullscreen",
-                Switch::StartFullscreen,
+                prefs::start_fullscreen(),
+                |_, window, _| {
+                    prefs::set_start_fullscreen(!prefs::start_fullscreen());
+                    window.refresh();
+                },
             ),
         ))
         .child(row_with_info(

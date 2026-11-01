@@ -57,6 +57,9 @@ pub struct Prefs {
     /// Whether the screen stays on while a video plays.
     #[serde(skip_serializing_if = "is_true")]
     pub stop_screensaver: bool,
+    /// Whether each video starts in fullscreen.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub start_fullscreen: bool,
     /// The window's place and size when it was last closed.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub window_bounds: Option<SavedBounds>,
@@ -120,6 +123,7 @@ impl Default for Prefs {
             file_name_in_title: true,
             remember_window: true,
             stop_screensaver: true,
+            start_fullscreen: false,
             window_bounds: None,
             default_rate: 1.0,
             start_playing: true,
@@ -209,6 +213,18 @@ pub struct SavedBounds {
     pub y: f32,
     pub width: f32,
     pub height: f32,
+}
+
+/// Whether each video starts in fullscreen.
+pub fn start_fullscreen() -> bool {
+    load().is_some_and(|saved| saved.start_fullscreen)
+}
+
+/// Saves whether each video starts in fullscreen.
+pub fn set_start_fullscreen(on: bool) {
+    let mut saved = load().unwrap_or_default();
+    saved.start_fullscreen = on;
+    save(saved);
 }
 
 /// Whether the screen stays on while a video plays.

@@ -31,6 +31,8 @@ const FRAME_MILLIS: i64 = 40;
 pub struct PlayerView {
     /// The window title last set, so it is only set again when it changes.
     shown_title: String,
+    /// The video the window last went fullscreen for, so it goes fullscreen once per video.
+    fullscreened_for: Option<std::path::PathBuf>,
     sidebar: Vec<Place>,
     menu: Option<Opened>,
     bar: controls::Bar,
@@ -173,6 +175,7 @@ impl PlayerView {
     pub fn new(cx: &mut Context<Self>) -> Self {
         Self {
             shown_title: String::new(),
+            fullscreened_for: None,
             sidebar: vec![Place::Playlists],
             menu: None,
             bar: controls::Bar::Standard,
@@ -363,6 +366,16 @@ impl Render for PlayerView {
         if title != self.shown_title {
             window.set_window_title(&title);
             self.shown_title = title;
+        }
+        let snapshot = engine::snapshot(cx);
+        if snapshot.state == libvlc::State::Playing
+            && let Some(current) = snapshot.current
+            && self.fullscreened_for.as_ref() != Some(&current)
+        {
+            self.fullscreened_for = Some(current);
+            if crate::prefs::start_fullscreen() && !window.is_fullscreen() {
+                window.toggle_fullscreen();
+            }
         }
         // The track lists are read from the engine only while a panel shows them.
         let tracks = if self.panel.is_some() {

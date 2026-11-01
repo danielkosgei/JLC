@@ -54,6 +54,8 @@ pub struct Options {
     /// Which frames skip the H.264 loop filter: "Automatic", "Never", "Non-reference frames",
     /// "Bidirectional frames", "Non-key frames" or "Always".
     pub skip_loop_filter: String,
+    /// Whether seeking lands on the exact frame. Off seeks to the nearest key frame, which is faster.
+    pub seek_precisely: bool,
 }
 
 impl Default for Options {
@@ -82,6 +84,7 @@ impl Default for Options {
             buffering: "Normal".into(),
             post_processing: "Automatic".into(),
             skip_loop_filter: "Automatic".into(),
+            seek_precisely: true,
         }
     }
 }
@@ -178,6 +181,9 @@ pub fn instance_args(options: &Options) -> Vec<String> {
     }
     if let Some(skip) = skip_loop_filter_value(&options.skip_loop_filter) {
         args.push(format!("--avcodec-skiploopfilter={skip}"));
+    }
+    if !options.seek_precisely {
+        args.push("--input-fast-seek".to_string());
     }
     args
 }
@@ -306,6 +312,21 @@ mod tests {
             !automatic
                 .iter()
                 .any(|arg| arg.starts_with("--avcodec-skiploopfilter"))
+        );
+    }
+
+    #[test]
+    fn fast_seek_is_off_unless_seeking_is_imprecise() {
+        let default_args = instance_args(&Options::default());
+        assert!(!default_args.iter().any(|arg| arg == "--input-fast-seek"));
+        let options = Options {
+            seek_precisely: false,
+            ..Options::default()
+        };
+        assert!(
+            instance_args(&options)
+                .iter()
+                .any(|arg| arg == "--input-fast-seek")
         );
     }
 

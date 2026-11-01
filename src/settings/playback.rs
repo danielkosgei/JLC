@@ -2,21 +2,20 @@
 
 use gpui::{prelude::*, *};
 
-use super::{SettingsWindow, general::advanced_options, widgets::*};
-use crate::theme::Theme;
+use super::{SettingsWindow, general::advanced_options, subtitles::option_toggle, widgets::*};
+use crate::{prefs, theme::Theme};
 
 /// The ON/OFF switches on this page. The discriminant is the index into
 /// [`PlaybackSettings::switches`].
 #[derive(Clone, Copy)]
 pub enum Switch {
     PauseOtherAudio,
-    SeekPrecisely,
     ShowThumbnail,
     LoadMatchingMkv,
 }
 
 pub struct PlaybackSettings {
-    switches: [bool; 4],
+    switches: [bool; 3],
 }
 
 impl PlaybackSettings {
@@ -34,7 +33,7 @@ impl Default for PlaybackSettings {
     fn default() -> Self {
         // Every switch starts ON in the design.
         Self {
-            switches: [true; 4],
+            switches: [true; 3],
         }
     }
 }
@@ -230,12 +229,11 @@ fn seeking(
         .child(row_with_info(
             theme,
             "Seek precisely",
-            switch(
+            option_toggle(
                 theme,
-                settings,
-                cx,
                 "switch-seek-precisely",
-                Switch::SeekPrecisely,
+                prefs::load().unwrap_or_default().options.seek_precisely,
+                |options, on| options.seek_precisely = on,
             ),
         ))
         .child(row_with_info(

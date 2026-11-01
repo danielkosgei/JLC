@@ -56,7 +56,7 @@ pub fn open_window(cx: &mut App) {
         ..Default::default()
     };
 
-    cx.open_window(options, |_, cx| cx.new(|_| SettingsWindow::default()))
+    cx.open_window(options, |_, cx| cx.new(SettingsWindow::new))
         .expect("failed to open settings window");
 }
 
@@ -77,7 +77,18 @@ pub enum Category {
     Extensions,
 }
 
+/// A text field on a settings page that can be typed into.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Field {
+    SnapshotPrefix,
+}
+
 pub struct SettingsWindow {
+    /// Takes the typed text while a field is being edited.
+    focus: FocusHandle,
+    /// The field being edited, if any, and the text typed into it so far.
+    editing: Option<Field>,
+    draft: String,
     category: Category,
     general: GeneralSettings,
     interface: InterfaceSettings,
@@ -93,9 +104,12 @@ pub struct SettingsWindow {
     extensions: ExtensionSettings,
 }
 
-impl Default for SettingsWindow {
-    fn default() -> Self {
+impl SettingsWindow {
+    fn new(cx: &mut Context<Self>) -> Self {
         Self {
+            focus: cx.focus_handle(),
+            editing: None,
+            draft: String::new(),
             category: Category::General,
             general: GeneralSettings::default(),
             interface: InterfaceSettings::default(),
@@ -111,6 +125,36 @@ impl Default for SettingsWindow {
             extensions: ExtensionSettings::default(),
         }
     }
+
+    /// Types into the field being edited. Enter saves it, Escape drops the change,
+    /// and Backspace removes the last character.
+    fn on_key(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+        let Some(field) = self.editing else {
+            return;
+        };
+        match event.keystroke.key.as_str() {
+            "enter" => {
+                match field {
+                    Field::SnapshotPrefix => crate::prefs::set_snapshot_prefix(&self.draft),
+                }
+                self.editing = None;
+            }
+            "escape" => self.editing = None,
+            "backspace" => {
+                self.draft.pop();
+            }
+            _ => {
+                if let Some(text) = event.keystroke.key_char.as_deref() {
+                    // Characters that cannot be in a file name are left out.
+                    self.draft.extend(
+                        text.chars()
+                            .filter(|c| !r#"\/:*?"<>|"#.contains(*c) && !c.is_control()),
+                    );
+                }
+            }
+        }
+        cx.notify();
+    }
 }
 
 impl Render for SettingsWindow {
@@ -122,7 +166,9 @@ impl Render for SettingsWindow {
             Category::Interface => interface::page(theme, &self.interface, cx).into_any_element(),
             Category::Privacy => privacy::page(theme, &self.privacy, cx).into_any_element(),
             Category::Playback => playback::page(theme, &self.playback, cx).into_any_element(),
-            Category::Video => video::page(theme, &self.video, cx).into_any_element(),
+            Category::Video => {
+                video::page(theme, &self.video, self.editing, &self.draft, cx).into_any_element()
+            }
             Category::Audio => audio::page(theme, &self.audio, cx).into_any_element(),
             Category::Controls => controls::page(theme, &self.controls, cx).into_any_element(),
             Category::Subtitles => subtitles::page(theme, &self.subtitles, cx).into_any_element(),
@@ -141,6 +187,8 @@ impl Render for SettingsWindow {
             .size_full()
             .bg(theme.sidebar_background)
             .text_color(theme.fg_primary)
+            .track_focus(&self.focus)
+            .on_key_down(cx.listener(Self::on_key))
             .child(header(theme, title(self.category)))
             .child(
                 div()

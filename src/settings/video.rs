@@ -2,7 +2,9 @@
 
 use gpui::{prelude::*, *};
 
-use super::{SettingsWindow, general::advanced_options, subtitles::option_cycle, widgets::*};
+use super::{
+    Field, SettingsWindow, general::advanced_options, subtitles::option_cycle, widgets::*,
+};
 use crate::{prefs, theme::Theme};
 
 const DEINTERLACE: &[&str] = &["Automatic", "On", "Off"];
@@ -58,6 +60,8 @@ impl Default for VideoSettings {
 pub fn page(
     theme: &Theme,
     settings: &VideoSettings,
+    editing: Option<Field>,
+    draft: &str,
     cx: &Context<SettingsWindow>,
 ) -> impl IntoElement {
     div()
@@ -69,7 +73,7 @@ pub fn page(
         .child(picture(theme, cx))
         .child(deinterlacing(theme))
         .child(framing(theme, settings, cx))
-        .child(snapshots(theme, cx))
+        .child(snapshots(theme, editing, draft, cx))
         .child(advanced_options(theme))
 }
 
@@ -282,7 +286,38 @@ fn snapshot_format(theme: &Theme) -> impl IntoElement {
     )
 }
 
-fn snapshots(theme: &Theme, cx: &Context<SettingsWindow>) -> impl IntoElement {
+/// The snapshot file name prefix. Clicking it starts editing, and the text typed
+/// is shown with a caret until Enter or Escape.
+fn prefix_field(
+    theme: &Theme,
+    editing: Option<Field>,
+    draft: &str,
+    cx: &Context<SettingsWindow>,
+) -> impl IntoElement {
+    let active = editing == Some(Field::SnapshotPrefix);
+    let text = if active {
+        format!("{draft}|")
+    } else {
+        prefs::snapshot_prefix()
+    };
+    div()
+        .id("snapshot-prefix")
+        .cursor_text()
+        .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+            this.draft = prefs::snapshot_prefix();
+            this.editing = Some(Field::SnapshotPrefix);
+            window.focus(&this.focus);
+            cx.notify();
+        }))
+        .child(typed_field(theme, text, active))
+}
+
+fn snapshots(
+    theme: &Theme,
+    editing: Option<Field>,
+    draft: &str,
+    cx: &Context<SettingsWindow>,
+) -> impl IntoElement {
     section(theme, "Snapshots")
         .child(row_with_info(
             theme,
@@ -307,7 +342,7 @@ fn snapshots(theme: &Theme, cx: &Context<SettingsWindow>) -> impl IntoElement {
         .child(row_with_info(
             theme,
             "File name prefix",
-            value_field(theme, "1"),
+            prefix_field(theme, editing, draft, cx),
         ))
         .child(row_with_info(theme, "Format", snapshot_format(theme)))
         .child(row_with_info(

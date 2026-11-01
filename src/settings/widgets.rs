@@ -322,6 +322,28 @@ fn step_button(
         .child(glyph)
 }
 
+/// A 320px field showing typed text. `active` marks the field being edited, with
+/// an accent border.
+pub fn typed_field(theme: &Theme, text: String, active: bool) -> impl IntoElement {
+    div()
+        .flex()
+        .items_center()
+        .w(px(320.))
+        .h(px(36.))
+        .px(px(12.))
+        .rounded(px(6.))
+        .border_2()
+        .border_color(if active {
+            theme.accent
+        } else {
+            theme.rail_background
+        })
+        .bg(theme.seek_track)
+        .text_sm()
+        .text_color(theme.fg_secondary)
+        .child(text)
+}
+
 /// A 320px field showing a value. It is not editable yet.
 pub fn value_field(theme: &Theme, value: &'static str) -> impl IntoElement {
     div()

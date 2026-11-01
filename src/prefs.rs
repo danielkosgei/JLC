@@ -66,6 +66,8 @@ pub struct Prefs {
     /// Whether a snapshot opens in a preview window once it is taken.
     #[serde(skip_serializing_if = "is_true")]
     pub preview_snapshots: bool,
+    /// The text a snapshot's file name starts with, before the number or time.
+    pub snapshot_prefix: String,
     /// Whether the windows stay above other windows.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub keep_above: bool,
@@ -149,6 +151,7 @@ impl Default for Prefs {
             number_snapshots: true,
             preview_snapshots: true,
             snapshot_format: "PNG".into(),
+            snapshot_prefix: "snapshot".into(),
             keep_above: false,
             hide_controls: "Never".into(),
             hide_after_seconds: 3,
@@ -478,6 +481,23 @@ pub fn preview_snapshots() -> bool {
 pub fn set_preview_snapshots(on: bool) {
     let mut saved = load().unwrap_or_default();
     saved.preview_snapshots = on;
+    save(saved);
+}
+
+/// The text a snapshot's file name starts with. "snapshot" unless changed.
+pub fn snapshot_prefix() -> String {
+    load().map_or_else(|| "snapshot".into(), |saved| saved.snapshot_prefix)
+}
+
+/// Saves the text a snapshot's file name starts with. An empty prefix is saved
+/// as "snapshot", so the file names stay usable.
+pub fn set_snapshot_prefix(prefix: &str) {
+    let mut saved = load().unwrap_or_default();
+    saved.snapshot_prefix = if prefix.is_empty() {
+        "snapshot".into()
+    } else {
+        prefix.to_string()
+    };
     save(saved);
 }
 

@@ -14,6 +14,15 @@ use crate::{player::icon::icon, prefs, theme::Theme};
 
 const HARDWARE_DECODING: &[&str] = &["Automatic", "Off", "D3D11VA", "DXVA2"];
 const DECODING_THREADS: &[&str] = &["0", "1", "2", "4", "8"];
+const POST_PROCESSING: &[&str] = &["Automatic", "Off", "Low", "Medium", "High"];
+const SKIP_LOOP_FILTER: &[&str] = &[
+    "Automatic",
+    "Never",
+    "Non-reference frames",
+    "Bidirectional frames",
+    "Non-key frames",
+    "Always",
+];
 
 pub fn page(theme: &Theme) -> impl IntoElement {
     div()
@@ -44,12 +53,22 @@ fn decoding(theme: &Theme) -> impl IntoElement {
         .child(row_with_info(
             theme,
             "Video post-processing",
-            dropdown(theme, "Off"),
+            option_cycle(
+                theme,
+                POST_PROCESSING,
+                &options.post_processing,
+                |options, value| options.post_processing = value.to_string(),
+            ),
         ))
         .child(row_with_info(
             theme,
             "Skip the H.264 loop filter",
-            dropdown(theme, "Never"),
+            option_cycle(
+                theme,
+                SKIP_LOOP_FILTER,
+                &options.skip_loop_filter,
+                |options, value| options.skip_loop_filter = value.to_string(),
+            ),
         ))
         .child(row_with_info(
             theme,

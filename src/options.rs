@@ -49,6 +49,11 @@ pub struct Options {
     pub drop_late_frames: bool,
     /// How much network stream is buffered: "Low", "Normal" or "High".
     pub buffering: String,
+    /// The H.264 post-processing quality: "Automatic", "Off", "Low", "Medium" or "High".
+    pub post_processing: String,
+    /// Which frames skip the H.264 loop filter: "Automatic", "Never", "Non-reference frames",
+    /// "Bidirectional frames", "Non-key frames" or "Always".
+    pub skip_loop_filter: String,
 }
 
 impl Default for Options {
@@ -75,6 +80,8 @@ impl Default for Options {
             decoding_threads: 0,
             drop_late_frames: true,
             buffering: "Normal".into(),
+            post_processing: "Automatic".into(),
+            skip_loop_filter: "Automatic".into(),
         }
     }
 }
@@ -166,7 +173,37 @@ pub fn instance_args(options: &Options) -> Vec<String> {
         "High" => args.push("--network-caching=3000".to_string()),
         _ => {}
     }
+    if let Some(quality) = post_processing_quality(&options.post_processing) {
+        args.push(format!("--postproc-q={quality}"));
+    }
+    if let Some(skip) = skip_loop_filter_value(&options.skip_loop_filter) {
+        args.push(format!("--avcodec-skiploopfilter={skip}"));
+    }
     args
+}
+
+/// The post-processing quality VLC takes, from 0 (off) to 6. `None` for the automatic choice.
+fn post_processing_quality(choice: &str) -> Option<u32> {
+    match choice {
+        "Off" => Some(0),
+        "Low" => Some(2),
+        "Medium" => Some(4),
+        "High" => Some(6),
+        _ => None,
+    }
+}
+
+/// The loop filter setting VLC takes, from 0 (never skipped) to 4 (always skipped).
+/// `None` for the automatic choice.
+fn skip_loop_filter_value(choice: &str) -> Option<u32> {
+    match choice {
+        "Never" => Some(0),
+        "Non-reference frames" => Some(1),
+        "Bidirectional frames" => Some(2),
+        "Non-key frames" => Some(3),
+        "Always" => Some(4),
+        _ => None,
+    }
 }
 
 /// The name VLC gives a deinterlacing method. `None` for the automatic choice.
@@ -251,6 +288,25 @@ mod tests {
             ..Options::default()
         };
         assert!(instance_args(&options).iter().any(|arg| arg == "--no-spu"));
+    }
+
+    #[test]
+    fn decoding_choices_become_instance_arguments() {
+        let options = Options {
+            post_processing: "Off".into(),
+            skip_loop_filter: "Non-key frames".into(),
+            ..Options::default()
+        };
+        let args = instance_args(&options);
+        assert!(args.iter().any(|arg| arg == "--postproc-q=0"));
+        assert!(args.iter().any(|arg| arg == "--avcodec-skiploopfilter=3"));
+        let automatic = instance_args(&Options::default());
+        assert!(!automatic.iter().any(|arg| arg.starts_with("--postproc-q")));
+        assert!(
+            !automatic
+                .iter()
+                .any(|arg| arg.starts_with("--avcodec-skiploopfilter"))
+        );
     }
 
     #[test]

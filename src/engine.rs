@@ -532,10 +532,12 @@ pub fn take_snapshot(cx: &mut App) -> Result<PathBuf, String> {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|elapsed| elapsed.as_secs())
         .unwrap_or_default();
+    let extension = crate::prefs::snapshot_extension();
     let name = if crate::prefs::number_snapshots() {
-        format!("snapshot-{:03}.png", next_snapshot_number(&folder))
+        let number = next_snapshot_number(&folder, extension);
+        format!("snapshot-{number:03}.{extension}")
     } else {
-        format!("snapshot-{stamp}.png")
+        format!("snapshot-{stamp}.{extension}")
     };
     let path = folder.join(name);
     engine
@@ -548,8 +550,8 @@ pub fn take_snapshot(cx: &mut App) -> Result<PathBuf, String> {
     Ok(path)
 }
 
-/// The number after the highest `snapshot-NNN.png` in the folder, or 1.
-fn next_snapshot_number(folder: &Path) -> u32 {
+/// The number after the highest `snapshot-NNN.<extension>` in the folder, or 1.
+fn next_snapshot_number(folder: &Path, extension: &str) -> u32 {
     let highest = std::fs::read_dir(folder)
         .into_iter()
         .flatten()
@@ -559,7 +561,8 @@ fn next_snapshot_number(folder: &Path) -> u32 {
             let number = name
                 .to_str()?
                 .strip_prefix("snapshot-")?
-                .strip_suffix(".png")?;
+                .strip_suffix(extension)?
+                .strip_suffix('.')?;
             number.parse::<u32>().ok()
         })
         .max()
@@ -946,16 +949,18 @@ mod tests {
     fn snapshots_count_on_from_the_highest_number() {
         let folder = std::env::temp_dir().join(format!("jlc-snapshot-test-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
-        assert_eq!(next_snapshot_number(&folder), 1);
+        assert_eq!(next_snapshot_number(&folder, "png"), 1);
         for name in [
             "snapshot-001.png",
             "snapshot-007.png",
             "notes.txt",
             "snapshot-x.png",
+            "snapshot-020.jpg",
         ] {
             std::fs::write(folder.join(name), b"").unwrap();
         }
-        assert_eq!(next_snapshot_number(&folder), 8);
+        assert_eq!(next_snapshot_number(&folder, "png"), 8);
+        assert_eq!(next_snapshot_number(&folder, "jpg"), 21);
         std::fs::remove_dir_all(&folder).unwrap();
     }
 }

@@ -66,6 +66,9 @@ pub struct Prefs {
     /// Whether a snapshot opens in a preview window once it is taken.
     #[serde(skip_serializing_if = "is_true")]
     pub preview_snapshots: bool,
+    /// The image format snapshots are saved in: "PNG" or "JPEG".
+    #[serde(skip_serializing_if = "is_default")]
+    pub snapshot_format: String,
     /// The window's place and size when it was last closed.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub window_bounds: Option<SavedBounds>,
@@ -132,6 +135,7 @@ impl Default for Prefs {
             start_fullscreen: false,
             number_snapshots: true,
             preview_snapshots: true,
+            snapshot_format: "PNG".into(),
             window_bounds: None,
             default_rate: 1.0,
             start_playing: true,
@@ -382,6 +386,22 @@ pub fn preview_snapshots() -> bool {
 pub fn set_preview_snapshots(on: bool) {
     let mut saved = load().unwrap_or_default();
     saved.preview_snapshots = on;
+    save(saved);
+}
+
+/// The file extension snapshots are saved with, which sets their format.
+/// PNG unless JPEG is chosen.
+pub fn snapshot_extension() -> &'static str {
+    match load().map(|saved| saved.snapshot_format).as_deref() {
+        Some("JPEG") => "jpg",
+        _ => "png",
+    }
+}
+
+/// Saves the image format snapshots are saved in: "PNG" or "JPEG".
+pub fn set_snapshot_format(format: &str) {
+    let mut saved = load().unwrap_or_default();
+    saved.snapshot_format = format.to_string();
     save(saved);
 }
 

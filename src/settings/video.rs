@@ -17,6 +17,7 @@ const DEINTERLACE_METHODS: &[&str] = &[
 ];
 const ASPECT_RATIOS: &[&str] = &["Automatic", "4:3", "16:9", "16:10", "1:1", "21:9"];
 const CROPS: &[&str] = &["None", "4:3", "16:9", "16:10", "1:1", "21:9"];
+const SNAPSHOT_FORMATS: &[&str] = &["PNG", "JPEG"];
 
 /// The ON/OFF switches on this page. The discriminant is the index into
 /// [`VideoSettings::switches`].
@@ -262,6 +263,25 @@ fn folder_field(theme: &Theme, folder: &std::path::Path) -> impl IntoElement {
         .child(folder.display().to_string())
 }
 
+/// The image format snapshots are saved in. Saved straight away, and the next
+/// snapshot uses it.
+fn snapshot_format(theme: &Theme) -> impl IntoElement {
+    let current = prefs::load().unwrap_or_default().snapshot_format;
+    let index = SNAPSHOT_FORMATS
+        .iter()
+        .position(|format| *format == current)
+        .unwrap_or(0);
+    stepper(
+        theme,
+        SNAPSHOT_FORMATS[index].to_string(),
+        move |step, window, _| {
+            let next = (index as i32 + step).clamp(0, SNAPSHOT_FORMATS.len() as i32 - 1) as usize;
+            prefs::set_snapshot_format(SNAPSHOT_FORMATS[next]);
+            window.refresh();
+        },
+    )
+}
+
 fn snapshots(theme: &Theme, cx: &Context<SettingsWindow>) -> impl IntoElement {
     section(theme, "Snapshots")
         .child(row_with_info(
@@ -289,7 +309,7 @@ fn snapshots(theme: &Theme, cx: &Context<SettingsWindow>) -> impl IntoElement {
             "File name prefix",
             value_field(theme, "1"),
         ))
-        .child(row_with_info(theme, "Format", dropdown(theme, "PNG")))
+        .child(row_with_info(theme, "Format", snapshot_format(theme)))
         .child(row_with_info(
             theme,
             "Size",

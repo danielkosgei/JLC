@@ -60,6 +60,9 @@ pub struct Prefs {
     /// Whether each video starts in fullscreen.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub start_fullscreen: bool,
+    /// Whether snapshots are numbered in order rather than named by time.
+    #[serde(skip_serializing_if = "is_true")]
+    pub number_snapshots: bool,
     /// The window's place and size when it was last closed.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub window_bounds: Option<SavedBounds>,
@@ -124,6 +127,7 @@ impl Default for Prefs {
             remember_window: true,
             stop_screensaver: true,
             start_fullscreen: false,
+            number_snapshots: true,
             window_bounds: None,
             default_rate: 1.0,
             start_playing: true,
@@ -351,6 +355,18 @@ fn default_snapshot_folder() -> PathBuf {
         .map(PathBuf::from)
         .unwrap_or_default();
     home.join("Pictures").join(env!("APP_NAME"))
+}
+
+/// Whether snapshots are numbered in order rather than named by time.
+pub fn number_snapshots() -> bool {
+    load().is_none_or(|saved| saved.number_snapshots)
+}
+
+/// Saves whether snapshots are numbered in order.
+pub fn set_number_snapshots(on: bool) {
+    let mut saved = load().unwrap_or_default();
+    saved.number_snapshots = on;
+    save(saved);
 }
 
 /// The folder snapshots are saved to.

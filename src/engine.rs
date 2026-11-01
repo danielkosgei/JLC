@@ -532,12 +532,36 @@ pub fn take_snapshot(cx: &mut App) -> Result<PathBuf, String> {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|elapsed| elapsed.as_secs())
         .unwrap_or_default();
-    let path = folder.join(format!("snapshot-{stamp}.png"));
+    let name = if crate::prefs::number_snapshots() {
+        format!("snapshot-{:03}.png", next_snapshot_number(&folder))
+    } else {
+        format!("snapshot-{stamp}.png")
+    };
+    let path = folder.join(name);
     engine
         .player
         .take_snapshot(&path)
         .map_err(|err| err.to_string())?;
     Ok(path)
+}
+
+/// The number after the highest `snapshot-NNN.png` in the folder, or 1.
+fn next_snapshot_number(folder: &Path) -> u32 {
+    let highest = std::fs::read_dir(folder)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|entry| {
+            let name = entry.file_name();
+            let number = name
+                .to_str()?
+                .strip_prefix("snapshot-")?
+                .strip_suffix(".png")?;
+            number.parse::<u32>().ok()
+        })
+        .max()
+        .unwrap_or(0);
+    highest + 1
 }
 
 /// The audio and subtitle tracks of the current file, and which are playing.
@@ -909,4 +933,26 @@ fn step_random(cx: &mut App) -> bool {
     hasher.write_u8(0);
     let index = hasher.finish() as usize % others.len();
     open(cx, &others[index]).is_ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::next_snapshot_number;
+
+    #[test]
+    fn snapshots_count_on_from_the_highest_number() {
+        let folder = std::env::temp_dir().join(format!("jlc-snapshot-test-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        assert_eq!(next_snapshot_number(&folder), 1);
+        for name in [
+            "snapshot-001.png",
+            "snapshot-007.png",
+            "notes.txt",
+            "snapshot-x.png",
+        ] {
+            std::fs::write(folder.join(name), b"").unwrap();
+        }
+        assert_eq!(next_snapshot_number(&folder), 8);
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
 }

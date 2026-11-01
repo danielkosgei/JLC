@@ -25,12 +25,11 @@ pub enum Switch {
     EnableVideo,
     Wallpaper,
     ScaleToWindow,
-    NumberSequentially,
     PreviewAfterCapture,
 }
 
 pub struct VideoSettings {
-    switches: [bool; 5],
+    switches: [bool; 4],
 }
 
 impl VideoSettings {
@@ -51,7 +50,6 @@ impl Default for VideoSettings {
                 true,  // EnableVideo
                 false, // Wallpaper
                 true,  // ScaleToWindow
-                true,  // NumberSequentially
                 true,  // PreviewAfterCapture
             ],
         }
@@ -306,12 +304,14 @@ fn snapshots(
         .child(row_with_info(
             theme,
             "Number files sequentially",
-            switch(
+            toggle(
                 theme,
-                settings,
-                cx,
                 "switch-number-sequentially",
-                Switch::NumberSequentially,
+                prefs::number_snapshots(),
+                |_, window, _| {
+                    prefs::set_number_snapshots(!prefs::number_snapshots());
+                    window.refresh();
+                },
             ),
         ))
         .child(row_with_info(

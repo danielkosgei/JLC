@@ -88,8 +88,6 @@ pub struct PlayerView {
     fullscreen: bool,
 }
 
-/// How long the pointer must stay still before the controls hide.
-const HIDE_CONTROLS_AFTER: Duration = Duration::from_secs(3);
 /// How often the timer checks whether the pointer has been still long enough.
 const HIDE_CHECK_INTERVAL: Duration = Duration::from_millis(250);
 
@@ -268,7 +266,7 @@ impl PlayerView {
             }
             return false;
         }
-        if !self.controls_hidden && self.pointer_moved_at.elapsed() >= HIDE_CONTROLS_AFTER {
+        if !self.controls_hidden && self.pointer_moved_at.elapsed() >= crate::prefs::hide_after() {
             self.controls_hidden = true;
             cx.notify();
         }

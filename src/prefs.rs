@@ -71,6 +71,8 @@ pub struct Prefs {
     pub keep_above: bool,
     /// When the controls hide while the pointer is still: "Never", "In fullscreen only" or "Always".
     pub hide_controls: String,
+    /// How long the pointer must be still before the controls hide, in seconds.
+    pub hide_after_seconds: u32,
     /// The image format snapshots are saved in: "PNG" or "JPEG".
     #[serde(skip_serializing_if = "is_default")]
     pub snapshot_format: String,
@@ -149,6 +151,7 @@ impl Default for Prefs {
             snapshot_format: "PNG".into(),
             keep_above: false,
             hide_controls: "Never".into(),
+            hide_after_seconds: 3,
             window_bounds: None,
             default_rate: 1.0,
             start_playing: true,
@@ -276,6 +279,19 @@ pub fn hide_controls() -> String {
 pub fn set_hide_controls(choice: &str) {
     let mut saved = load().unwrap_or_default();
     saved.hide_controls = choice.to_string();
+    save(saved);
+}
+
+/// How long the pointer must be still before the controls hide.
+pub fn hide_after() -> std::time::Duration {
+    let seconds = load().map_or(3, |saved| saved.hide_after_seconds);
+    std::time::Duration::from_secs(seconds as u64)
+}
+
+/// Saves how long the pointer must be still before the controls hide.
+pub fn set_hide_after(seconds: u32) {
+    let mut saved = load().unwrap_or_default();
+    saved.hide_after_seconds = seconds;
     save(saved);
 }
 

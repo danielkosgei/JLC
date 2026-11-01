@@ -2,7 +2,12 @@
 
 use gpui::{prelude::*, *};
 
-use super::{SettingsWindow, general::advanced_options, slider::slider, widgets::*};
+use super::{
+    SettingsWindow,
+    general::advanced_options,
+    slider::{slider, stop_slider},
+    widgets::*,
+};
 use crate::{prefs, theme::Theme};
 
 /// The ON/OFF switches on this page. The discriminant is the index into
@@ -89,6 +94,20 @@ fn switch(
 }
 
 const HIDE_CONTROLS: &[&str] = &["Never", "In fullscreen only", "Always"];
+const HIDE_AFTER_LABELS: &[&str] = &["1 s", "3 s", "5 s", "10 s"];
+const HIDE_AFTER_SECONDS: &[u32] = &[1, 3, 5, 10];
+
+/// The delay before the controls hide, as a slider with a stop for each choice.
+fn hide_after(theme: &Theme) -> impl IntoElement {
+    let seconds = prefs::hide_after().as_secs() as u32;
+    let index = HIDE_AFTER_SECONDS
+        .iter()
+        .position(|stop| *stop == seconds)
+        .unwrap_or(1);
+    stop_slider(theme, index, HIDE_AFTER_LABELS, |index| {
+        prefs::set_hide_after(HIDE_AFTER_SECONDS[index])
+    })
+}
 
 /// A value that steps through `choices` with − and +, and saves the one picked
 /// to the settings. Unlike the engine options, a change does not restart playback.
@@ -264,11 +283,7 @@ fn playback_controls(
                 prefs::set_hide_controls,
             ),
         ))
-        .child(row(
-            theme,
-            "Hide after",
-            slider(theme, 0.0, &["0 s", "5 s", "10s"]),
-        ))
+        .child(row(theme, "Hide after", hide_after(theme)))
         .child(row_with_info(
             theme,
             "Show controls in fullscreen",

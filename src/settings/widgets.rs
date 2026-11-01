@@ -270,6 +270,25 @@ pub fn toggle(
         )
 }
 
+/// A value that steps through `choices` with − and +, and saves the one picked
+/// with `set`. The change is saved to the settings, so it does not restart playback.
+pub fn pref_cycle(
+    theme: &Theme,
+    choices: &'static [&'static str],
+    current: &str,
+    set: fn(&str),
+) -> impl IntoElement {
+    let index = choices
+        .iter()
+        .position(|choice| *choice == current)
+        .unwrap_or(0);
+    stepper(theme, choices[index].to_string(), move |step, window, _| {
+        let next = (index as i32 + step).clamp(0, choices.len() as i32 - 1) as usize;
+        set(choices[next]);
+        window.refresh();
+    })
+}
+
 /// A value with a − and a + button either side. `on_change` runs with -1 or +1.
 pub fn stepper(
     theme: &Theme,

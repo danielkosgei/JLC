@@ -70,6 +70,11 @@ pub struct Prefs {
     pub snapshot_prefix: String,
     /// The width snapshots are saved at, in pixels. Zero keeps the video's own size.
     pub snapshot_width: u32,
+    /// Whether messages are written to the log file in the app folder.
+    #[serde(skip_serializing_if = "is_true")]
+    pub save_log: bool,
+    /// What the log file keeps: "Errors only" or "Everything".
+    pub log_detail: String,
     /// Whether the windows stay above other windows.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub keep_above: bool,
@@ -159,6 +164,8 @@ impl Default for Prefs {
             snapshot_format: "PNG".into(),
             snapshot_prefix: "snapshot".into(),
             snapshot_width: 0,
+            save_log: true,
+            log_detail: "Errors only".into(),
             keep_above: false,
             hide_controls: "Never".into(),
             hide_after_seconds: 3,
@@ -531,6 +538,30 @@ pub fn set_snapshot_prefix(prefix: &str) {
     } else {
         prefix.to_string()
     };
+    save(saved);
+}
+
+/// Whether messages are written to the log file. On unless turned off.
+pub fn save_log() -> bool {
+    load().is_none_or(|saved| saved.save_log)
+}
+
+/// Saves whether messages are written to the log file.
+pub fn set_save_log(on: bool) {
+    let mut saved = load().unwrap_or_default();
+    saved.save_log = on;
+    save(saved);
+}
+
+/// What the log file keeps: "Errors only" unless changed.
+pub fn log_detail() -> String {
+    load().map_or_else(|| "Errors only".into(), |saved| saved.log_detail)
+}
+
+/// Saves what the log file keeps.
+pub fn set_log_detail(detail: &str) {
+    let mut saved = load().unwrap_or_default();
+    saved.log_detail = detail.to_string();
     save(saved);
 }
 

@@ -6,6 +6,7 @@ mod assets;
 mod dialog;
 mod engine;
 mod handoff;
+mod logfile;
 mod media;
 mod onboarding;
 mod options;
@@ -64,7 +65,9 @@ fn main() {
             player::layout::init(cx);
             playlists::init(cx);
             if let Err(reason) = engine::init(cx) {
-                eprintln!("{APP_NAME}: playback is unavailable: {reason}");
+                logfile::error(format_args!(
+                    "{APP_NAME}: playback is unavailable: {reason}"
+                ));
                 engine::set_unavailable(cx, reason);
             } else {
                 engine::start_pump(cx);
@@ -90,7 +93,10 @@ fn main() {
 /// Plays a file this copy was started with.
 fn open_file(cx: &mut App, path: &Path) {
     if let Err(reason) = engine::open(cx, path) {
-        eprintln!("{APP_NAME}: could not open {}: {reason}", path.display());
+        logfile::error(format_args!(
+            "{APP_NAME}: could not open {}: {reason}",
+            path.display()
+        ));
     }
 }
 

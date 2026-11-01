@@ -11,21 +11,13 @@ use crate::{
 
 /// Values behind the toggles on this page. Only these change; the other
 /// controls show their default state.
+#[derive(Default)]
 pub struct GeneralSettings {
     pub check_updates: bool,
     pub developer_mode: bool,
-    pub save_log: bool,
 }
 
-impl Default for GeneralSettings {
-    fn default() -> Self {
-        Self {
-            check_updates: false,
-            developer_mode: false,
-            save_log: true,
-        }
-    }
-}
+const LOG_DETAILS: &[&str] = &["Errors only", "Everything"];
 
 pub fn page(
     theme: &Theme,
@@ -129,11 +121,11 @@ fn diagnostics(
             toggle(
                 theme,
                 "toggle-save-log",
-                settings.save_log,
-                cx.listener(|this, _, _, cx| {
-                    this.general.save_log = !this.general.save_log;
-                    cx.notify();
-                }),
+                prefs::save_log(),
+                |_, window, _| {
+                    prefs::set_save_log(!prefs::save_log());
+                    window.refresh();
+                },
             ),
         ))
         .child(row_with_info(
@@ -151,7 +143,12 @@ fn diagnostics(
         .child(row_with_info(
             theme,
             "Log details",
-            dropdown(theme, "Errors only"),
+            pref_cycle(
+                theme,
+                LOG_DETAILS,
+                &prefs::log_detail(),
+                prefs::set_log_detail,
+            ),
         ))
 }
 

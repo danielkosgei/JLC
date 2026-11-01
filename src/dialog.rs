@@ -143,7 +143,7 @@ impl DialogView {
                 if let Some(path) = paths.first() {
                     let loaded = cx.update(|cx| crate::engine::add_subtitle(cx, path));
                     if let Ok(Err(reason)) = loaded {
-                        eprintln!("could not add subtitles: {reason}");
+                        crate::logfile::error(format_args!("could not add subtitles: {reason}"));
                     }
                 }
                 let _ = cx.update(|cx| handle.update(cx, |_, window, _| window.remove_window()));

@@ -332,7 +332,7 @@ impl PlayerView {
             Control::Stop => engine::stop(cx),
             Control::Snapshot => {
                 if let Err(reason) = engine::take_snapshot(cx) {
-                    eprintln!("snapshot failed: {reason}");
+                    crate::logfile::error(format_args!("snapshot failed: {reason}"));
                 }
             }
             Control::Sidebar => self.sidebar_open = !self.sidebar_open,
@@ -411,8 +411,10 @@ impl PlayerView {
             "v" => engine::cycle_subtitles(cx),
             "b" => engine::cycle_audio(cx),
             "s" if modifiers.shift => match engine::take_snapshot(cx) {
-                Ok(path) => eprintln!("snapshot saved to {}", path.display()),
-                Err(reason) => eprintln!("snapshot failed: {reason}"),
+                Ok(path) => {
+                    crate::logfile::info(format_args!("snapshot saved to {}", path.display()))
+                }
+                Err(reason) => crate::logfile::error(format_args!("snapshot failed: {reason}")),
             },
             _ => match event.keystroke.key_char.as_deref() {
                 Some("<") => {

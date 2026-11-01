@@ -18,14 +18,13 @@ pub enum Switch {
     PlayInMainWindow,
     Decorations,
     CompactMode,
-    ControlsInFullscreen,
     SystemTray,
     StartMinimized,
     PlaylistTree,
 }
 
 pub struct InterfaceSettings {
-    switches: [bool; 8],
+    switches: [bool; 7],
 }
 
 impl InterfaceSettings {
@@ -47,7 +46,6 @@ impl Default for InterfaceSettings {
                 true,  // PlayInMainWindow
                 true,  // Decorations
                 false, // CompactMode
-                true,  // ControlsInFullscreen
                 true,  // SystemTray
                 false, // StartMinimized
                 true,  // PlaylistTree
@@ -287,12 +285,14 @@ fn playback_controls(
         .child(row_with_info(
             theme,
             "Show controls in fullscreen",
-            switch(
+            toggle(
                 theme,
-                settings,
-                cx,
                 "switch-controls-fullscreen",
-                Switch::ControlsInFullscreen,
+                prefs::show_controls_fullscreen(),
+                |_, window, _| {
+                    prefs::set_show_controls_fullscreen(!prefs::show_controls_fullscreen());
+                    window.refresh();
+                },
             ),
         ))
 }

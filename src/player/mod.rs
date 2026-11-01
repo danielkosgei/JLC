@@ -529,7 +529,11 @@ impl Render for PlayerView {
             browsing: self.browse,
             names: &names,
         };
-        let top = (!self.controls_hidden).then(|| top_bar::top_bar(theme, &bar_info, cx));
+        // Auto-hide hides the bars while the pointer is still. In fullscreen they can
+        // also be kept hidden altogether, by the Show controls in fullscreen setting.
+        let chrome_shown =
+            !self.controls_hidden && (!self.fullscreen || crate::prefs::show_controls_fullscreen());
+        let top = chrome_shown.then(|| top_bar::top_bar(theme, &bar_info, cx));
         div()
             .relative()
             .flex()
@@ -594,7 +598,7 @@ impl Render for PlayerView {
                         ))
                     }),
             )
-            .when(!self.browse && !self.controls_hidden, |root| {
+            .when(!self.browse && chrome_shown, |root| {
                 root.child(controls::controls(
                     theme,
                     controls::BarState {

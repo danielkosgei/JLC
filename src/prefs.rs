@@ -70,6 +70,9 @@ pub struct Prefs {
     pub snapshot_prefix: String,
     /// The width snapshots are saved at, in pixels. Zero keeps the video's own size.
     pub snapshot_width: u32,
+    /// Whether the top bar and controls show in fullscreen. When off they stay hidden there.
+    #[serde(skip_serializing_if = "is_true")]
+    pub show_controls_fullscreen: bool,
     /// Text a file's path can contain to keep its progress from being remembered. Empty means none.
     pub never_remember: String,
     /// Whether the recently played videos are listed under Continue Watching.
@@ -171,6 +174,7 @@ impl Default for Prefs {
             snapshot_width: 0,
             save_recent: true,
             never_remember: String::new(),
+            show_controls_fullscreen: true,
             save_log: true,
             log_detail: "Errors only".into(),
             keep_above: false,
@@ -545,6 +549,18 @@ pub fn set_snapshot_prefix(prefix: &str) {
     } else {
         prefix.to_string()
     };
+    save(saved);
+}
+
+/// Whether the top bar and controls show in fullscreen. On unless turned off.
+pub fn show_controls_fullscreen() -> bool {
+    load().is_none_or(|saved| saved.show_controls_fullscreen)
+}
+
+/// Saves whether the top bar and controls show in fullscreen.
+pub fn set_show_controls_fullscreen(on: bool) {
+    let mut saved = load().unwrap_or_default();
+    saved.show_controls_fullscreen = on;
     save(saved);
 }
 

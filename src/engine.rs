@@ -312,7 +312,20 @@ pub fn pump(cx: &mut App) {
             let now = &mut engine.now;
             match event {
                 Event::Opening => now.state = State::Opening,
-                Event::Buffering(_) => now.state = State::Buffering,
+                // libVLC reports buffering while a file plays too. Only a cache that
+                // is still filling counts as buffering; once it is full the player
+                // is back to playing, or paused if it was paused.
+                Event::Buffering(progress) => {
+                    if progress < 1.0 {
+                        now.state = State::Buffering;
+                    } else if now.state == State::Buffering {
+                        now.state = if engine.player.is_playing() {
+                            State::Playing
+                        } else {
+                            State::Paused
+                        };
+                    }
+                }
                 Event::Playing => {
                     now.state = State::Playing;
                     crate::screensaver::set_playing(true);

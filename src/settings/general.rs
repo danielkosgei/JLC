@@ -12,7 +12,6 @@ use crate::{
 /// Values behind the toggles on this page. Only these change; the other
 /// controls show their default state.
 pub struct GeneralSettings {
-    pub confirm_dialogs: bool,
     pub check_updates: bool,
     pub developer_mode: bool,
     pub save_log: bool,
@@ -21,7 +20,6 @@ pub struct GeneralSettings {
 impl Default for GeneralSettings {
     fn default() -> Self {
         Self {
-            confirm_dialogs: false,
             check_updates: false,
             developer_mode: false,
             save_log: true,
@@ -84,11 +82,11 @@ fn startup(
             toggle(
                 theme,
                 "toggle-confirm-dialogs",
-                settings.confirm_dialogs,
-                cx.listener(|this, _, _, cx| {
-                    this.general.confirm_dialogs = !this.general.confirm_dialogs;
-                    cx.notify();
-                }),
+                prefs::load().unwrap_or_default().show_dialogs,
+                |_, window, _| {
+                    prefs::set_show_dialogs(!prefs::show_dialogs());
+                    window.refresh();
+                },
             ),
         ))
         .child(row_with_info(

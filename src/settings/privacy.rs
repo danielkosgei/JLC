@@ -82,7 +82,13 @@ fn history(
                 .id("clear-history")
                 .cursor_pointer()
                 .on_click(cx.listener(|_, _: &ClickEvent, _, cx| {
-                    crate::progress::clear(cx);
+                    crate::alert::confirm(
+                        cx,
+                        "Clear history",
+                        "Clear the history of watched files? This can't be undone.",
+                        "Clear",
+                        crate::progress::clear,
+                    );
                     cx.notify();
                 }))
                 .child(action_button(theme, "Clear")),

@@ -277,6 +277,7 @@ pub fn pump(cx: &mut App) {
     }
 
     let mut ended = false;
+    let mut errored = false;
     let started = events.iter().any(|event| matches!(event, Event::Playing));
     let timed = events
         .iter()
@@ -299,6 +300,7 @@ pub fn pump(cx: &mut App) {
                     ended = true;
                 }
                 Event::EncounteredError => {
+                    errored = true;
                     now.state = State::Error;
                     now.message = Some("This file could not be played.".into());
                 }
@@ -320,6 +322,13 @@ pub fn pump(cx: &mut App) {
         .map_or(0, |engine| engine.last_saved);
     if timed && snapshot(cx).time - last_saved >= SAVE_INTERVAL_MS {
         remember(cx);
+    }
+    if errored {
+        crate::alert::error(
+            cx,
+            "Playback failed",
+            "This file could not be played.".into(),
+        );
     }
     if ended {
         let now = snapshot(cx);
@@ -373,6 +382,10 @@ pub fn open(cx: &mut App, path: &Path) -> Result<(), String> {
             .map(|name| name.to_string_lossy().into_owned())
             .unwrap_or_default();
         engine.now.message = Some(format!("{name} could not be opened: {reason}"));
+    }
+    if result.is_err() {
+        let message = engine.now.message.clone().unwrap_or_default();
+        crate::alert::error(cx, "Could not open the file", message);
     }
     cx.refresh_windows();
     result

@@ -47,6 +47,9 @@ pub struct Prefs {
     /// Whether a file picks up where it was left off.
     #[serde(skip_serializing_if = "is_true")]
     pub resume_playback: bool,
+    /// Whether confirmation and error dialogs are shown.
+    #[serde(skip_serializing_if = "is_default")]
+    pub show_dialogs: bool,
     /// Whether the videos in a folder's subfolders are included in the folder's list.
     #[serde(skip_serializing_if = "is_true")]
     pub include_subfolders: bool,
@@ -91,6 +94,7 @@ impl Default for Prefs {
             sizes: Sizes::default(),
             shapes: Shapes::default(),
             typography: Typography::default(),
+            show_dialogs: false,
             include_subfolders: true,
             shuffle: false,
             repeat: 0,
@@ -103,6 +107,18 @@ impl Default for Prefs {
             font: Font::default(),
         }
     }
+}
+
+/// Whether confirmation and error dialogs are shown. Off unless turned on.
+pub fn show_dialogs() -> bool {
+    load().is_some_and(|saved| saved.show_dialogs)
+}
+
+/// Saves whether confirmation and error dialogs are shown.
+pub fn set_show_dialogs(on: bool) {
+    let mut saved = load().unwrap_or_default();
+    saved.show_dialogs = on;
+    save(saved);
 }
 
 /// Whether the videos in subfolders are included in a folder's list. On unless turned off.

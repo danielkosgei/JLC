@@ -18,6 +18,7 @@ mod screensaver;
 mod settings;
 mod streams;
 mod theme;
+mod topmost;
 mod window_frame;
 mod workspace;
 

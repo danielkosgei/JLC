@@ -11,7 +11,6 @@ use crate::{prefs, theme::Theme};
 pub enum Switch {
     CustomSkin,
     PlayInMainWindow,
-    KeepAbove,
     Decorations,
     CompactMode,
     ControlsInFullscreen,
@@ -21,7 +20,7 @@ pub enum Switch {
 }
 
 pub struct InterfaceSettings {
-    switches: [bool; 9],
+    switches: [bool; 8],
 }
 
 impl InterfaceSettings {
@@ -41,7 +40,6 @@ impl Default for InterfaceSettings {
             switches: [
                 true,  // CustomSkin
                 true,  // PlayInMainWindow
-                false, // KeepAbove
                 true,  // Decorations
                 false, // CompactMode
                 true,  // ControlsInFullscreen
@@ -174,7 +172,18 @@ fn window(
         .child(row_with_info(
             theme,
             "Keep window above other windows",
-            switch(theme, settings, cx, "switch-keep-above", Switch::KeepAbove),
+            toggle(
+                theme,
+                "switch-keep-above",
+                prefs::keep_above(),
+                |_, window, cx| {
+                    prefs::set_keep_above(!prefs::keep_above());
+                    // Deferred, because this click is on the settings window,
+                    // which the change also updates.
+                    cx.defer(crate::topmost::apply_to_all);
+                    window.refresh();
+                },
+            ),
         ))
         .child(row_with_info(
             theme,

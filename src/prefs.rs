@@ -66,6 +66,9 @@ pub struct Prefs {
     /// Whether a snapshot opens in a preview window once it is taken.
     #[serde(skip_serializing_if = "is_true")]
     pub preview_snapshots: bool,
+    /// Whether the windows stay above other windows.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub keep_above: bool,
     /// The image format snapshots are saved in: "PNG" or "JPEG".
     #[serde(skip_serializing_if = "is_default")]
     pub snapshot_format: String,
@@ -136,6 +139,7 @@ impl Default for Prefs {
             number_snapshots: true,
             preview_snapshots: true,
             snapshot_format: "PNG".into(),
+            keep_above: false,
             window_bounds: None,
             default_rate: 1.0,
             start_playing: true,
@@ -236,6 +240,18 @@ pub fn start_fullscreen() -> bool {
 pub fn set_start_fullscreen(on: bool) {
     let mut saved = load().unwrap_or_default();
     saved.start_fullscreen = on;
+    save(saved);
+}
+
+/// Whether the windows stay above other windows. Off unless turned on.
+pub fn keep_above() -> bool {
+    load().is_some_and(|saved| saved.keep_above)
+}
+
+/// Saves whether the windows stay above other windows.
+pub fn set_keep_above(on: bool) {
+    let mut saved = load().unwrap_or_default();
+    saved.keep_above = on;
     save(saved);
 }
 

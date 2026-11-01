@@ -22,6 +22,7 @@ impl Workspace {
         cx.open_window(window_options(cx), |window, cx| {
             set_native_border_color(window, cx);
             crate::theme::follow_system(window);
+            crate::topmost::set(window, crate::prefs::keep_above());
             window.on_window_should_close(cx, |window, _| {
                 if crate::prefs::remember_window()
                     && let WindowBounds::Windowed(bounds) = window.window_bounds()

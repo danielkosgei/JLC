@@ -3,7 +3,7 @@
 use gpui::{prelude::*, *};
 
 use super::{SettingsWindow, general::advanced_options, slider::slider, widgets::*};
-use crate::theme::Theme;
+use crate::{prefs, theme::Theme};
 
 /// The ON/OFF switches on this page. The discriminant is the index into
 /// [`InterfaceSettings::switches`].
@@ -14,7 +14,6 @@ pub enum Switch {
     RememberWindow,
     KeepAbove,
     Decorations,
-    FileNameInTitle,
     CompactMode,
     ControlsInFullscreen,
     SystemTray,
@@ -23,7 +22,7 @@ pub enum Switch {
 }
 
 pub struct InterfaceSettings {
-    switches: [bool; 11],
+    switches: [bool; 10],
 }
 
 impl InterfaceSettings {
@@ -46,7 +45,6 @@ impl Default for InterfaceSettings {
                 true,  // RememberWindow
                 false, // KeepAbove
                 true,  // Decorations
-                true,  // FileNameInTitle
                 false, // CompactMode
                 true,  // ControlsInFullscreen
                 true,  // SystemTray
@@ -192,12 +190,14 @@ fn window(
         .child(row_with_info(
             theme,
             "Show the file name in the title bar",
-            switch(
+            toggle(
                 theme,
-                settings,
-                cx,
                 "switch-file-name",
-                Switch::FileNameInTitle,
+                prefs::file_name_in_title(),
+                |_, window, _| {
+                    prefs::set_file_name_in_title(!prefs::file_name_in_title());
+                    window.refresh();
+                },
             ),
         ))
         .child(row_with_info(

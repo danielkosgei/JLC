@@ -48,6 +48,9 @@ pub struct Prefs {
     /// Whether a file picks up where it was left off.
     #[serde(skip_serializing_if = "is_true")]
     pub resume_playback: bool,
+    /// Whether the window title shows the name of the file playing.
+    #[serde(skip_serializing_if = "is_true")]
+    pub file_name_in_title: bool,
     /// Options the playback engine starts with, such as subtitles.
     #[serde(skip_serializing_if = "options_are_default")]
     pub options: Options,
@@ -105,6 +108,7 @@ impl Default for Prefs {
             repeat: 0,
             stop_after_each: false,
             resume_playback: true,
+            file_name_in_title: true,
             default_rate: 1.0,
             start_playing: true,
             short_skip_seconds: SHORT_SKIP_SECONDS,
@@ -184,6 +188,18 @@ pub fn set_stop_after_each(on: bool) {
 /// Whether a file picks up where it was left off. On unless turned off.
 pub fn resume_playback() -> bool {
     load().is_none_or(|saved| saved.resume_playback)
+}
+
+/// Whether the window title shows the name of the file playing.
+pub fn file_name_in_title() -> bool {
+    load().is_none_or(|saved| saved.file_name_in_title)
+}
+
+/// Saves whether the window title shows the name of the file playing.
+pub fn set_file_name_in_title(on: bool) {
+    let mut saved = load().unwrap_or_default();
+    saved.file_name_in_title = on;
+    save(saved);
 }
 
 /// Saves whether a file picks up where it was left off.

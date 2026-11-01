@@ -29,6 +29,8 @@ const FRAME_MILLIS: i64 = 40;
 /// The whole player window: top bar, sidebar beside the video, and controls.
 /// It holds the sidebar's current view, so the rail icons can switch it.
 pub struct PlayerView {
+    /// The window title last set, so it is only set again when it changes.
+    shown_title: String,
     sidebar: Vec<Place>,
     menu: Option<Opened>,
     bar: controls::Bar,
@@ -170,6 +172,7 @@ impl PlayerView {
     /// Opens on the Playlists view, as in the main design.
     pub fn new(cx: &mut Context<Self>) -> Self {
         Self {
+            shown_title: String::new(),
             sidebar: vec![Place::Playlists],
             menu: None,
             bar: controls::Bar::Standard,
@@ -338,6 +341,16 @@ impl PlayerView {
     }
 }
 
+/// The window title: the file's name first when the setting asks for it.
+fn window_title(cx: &App) -> String {
+    let names = controls::Names::of(cx);
+    if crate::prefs::file_name_in_title() && !names.file.is_empty() {
+        format!("{} - {}", names.file, env!("APP_NAME"))
+    } else {
+        env!("APP_NAME").to_string()
+    }
+}
+
 impl Render for PlayerView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // Frames the engine replaced are freed here, since only a window can free them.
@@ -346,6 +359,11 @@ impl Render for PlayerView {
         }
         let frame = engine::frame(cx);
         let notice = engine::notice(cx);
+        let title = window_title(cx);
+        if title != self.shown_title {
+            window.set_window_title(&title);
+            self.shown_title = title;
+        }
         // The track lists are read from the engine only while a panel shows them.
         let tracks = if self.panel.is_some() {
             engine::tracks(cx)

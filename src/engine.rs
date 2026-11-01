@@ -173,6 +173,9 @@ pub fn init(cx: &mut App) -> Result<(), String> {
     if cfg!(windows) {
         options.push("--avcodec-hw=none");
     }
+    let saved = crate::prefs::load().unwrap_or_default();
+    let instance_args = crate::options::instance_args(&saved.options);
+    options.extend(instance_args.iter().map(String::as_str));
     let instance = Instance::new(&lib, &options).map_err(|err| err.to_string())?;
     let player = Player::new(&instance).map_err(|err| err.to_string())?;
     player
@@ -208,6 +211,24 @@ pub fn init(cx: &mut App) -> Result<(), String> {
         delay_bounds,
     });
     Ok(())
+}
+
+/// Starts the playback engine again, so options it starts with take effect. The
+/// file that was playing starts again from where it was.
+pub fn restart(cx: &mut App) {
+    let current = snapshot(cx).current;
+    if let Some(engine) = cx.try_global::<Engine>() {
+        engine.player.stop();
+    }
+    cx.remove_global::<Engine>();
+    if let Err(reason) = init(cx) {
+        set_unavailable(cx, reason);
+        return;
+    }
+    if let Some(path) = current {
+        let _ = open(cx, &path);
+    }
+    cx.refresh_windows();
 }
 
 /// Starts the timer that applies the player's events to the UI.

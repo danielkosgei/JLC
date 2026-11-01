@@ -7,6 +7,7 @@ mod dialog;
 mod engine;
 mod media;
 mod onboarding;
+mod options;
 mod player;
 mod playlists;
 mod prefs;

@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     media,
+    options::{Options, options_are_default},
     theme::config::{Accents, Colors, Font, Shapes, Sizes, Typography, is_default},
 };
 
@@ -47,6 +48,9 @@ pub struct Prefs {
     /// Whether a file picks up where it was left off.
     #[serde(skip_serializing_if = "is_true")]
     pub resume_playback: bool,
+    /// Options the playback engine starts with, such as subtitles.
+    #[serde(skip_serializing_if = "options_are_default")]
+    pub options: Options,
     /// Whether confirmation and error dialogs are shown.
     #[serde(skip_serializing_if = "is_default")]
     pub show_dialogs: bool,
@@ -94,6 +98,7 @@ impl Default for Prefs {
             sizes: Sizes::default(),
             shapes: Shapes::default(),
             typography: Typography::default(),
+            options: Options::default(),
             show_dialogs: false,
             include_subfolders: true,
             shuffle: false,
@@ -112,6 +117,13 @@ impl Default for Prefs {
 /// Whether confirmation and error dialogs are shown. Off unless turned on.
 pub fn show_dialogs() -> bool {
     load().is_some_and(|saved| saved.show_dialogs)
+}
+
+/// Changes the saved settings with `change`, and saves them.
+pub fn update(change: impl FnOnce(&mut Prefs)) {
+    let mut saved = load().unwrap_or_default();
+    change(&mut saved);
+    save(saved);
 }
 
 /// Saves whether confirmation and error dialogs are shown.

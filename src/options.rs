@@ -1,0 +1,142 @@
+//! Settings that the libVLC instance takes when it starts: subtitles and their
+//! look, and the other options set on the instance. They are saved in
+//! settings.toml under `[options]`, and a change restarts the playback engine so
+//! it takes effect at once.
+
+use serde::{Deserialize, Serialize};
+
+/// The saved options. A value left out of the file keeps its default.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Options {
+    /// Whether subtitles are shown at all.
+    pub subtitles_enabled: bool,
+    /// Whether subtitle files next to a video are loaded automatically.
+    pub subtitle_autoload: bool,
+    /// The preferred subtitle language, as a language code. Empty means the system's.
+    pub subtitle_language: String,
+    /// The character encoding of subtitle files. "Automatic" lets VLC decide.
+    pub subtitle_encoding: String,
+    /// The font for subtitles. Empty means the system's default.
+    pub subtitle_font: String,
+    /// The subtitle size in pixels. Zero means automatic.
+    pub subtitle_font_size: u32,
+    pub subtitle_bold: bool,
+    /// The subtitle text colour, as "#rrggbb".
+    pub subtitle_colour: String,
+    /// How opaque the subtitle text is, from 0 to 100 percent.
+    pub subtitle_opacity: u32,
+    /// The colour of the outline around subtitle text, as "#rrggbb".
+    pub subtitle_outline_colour: String,
+    pub subtitle_shadow: bool,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Self {
+            subtitles_enabled: true,
+            subtitle_autoload: true,
+            subtitle_language: String::new(),
+            subtitle_encoding: "Automatic".into(),
+            subtitle_font: String::new(),
+            subtitle_font_size: 0,
+            subtitle_bold: false,
+            subtitle_colour: "#ffffff".into(),
+            subtitle_opacity: 100,
+            subtitle_outline_colour: "#000000".into(),
+            subtitle_shadow: false,
+        }
+    }
+}
+
+/// Whether the options are all at their defaults, so they are left out of the file.
+pub fn options_are_default(options: &Options) -> bool {
+    *options == Options::default()
+}
+
+/// The command-line options the libVLC instance starts with, from these settings.
+pub fn instance_args(options: &Options) -> Vec<String> {
+    let mut args = Vec::new();
+    if !options.subtitles_enabled {
+        args.push("--no-spu".to_string());
+    }
+    if !options.subtitle_autoload {
+        args.push("--no-sub-autodetect-file".to_string());
+    }
+    if let Some(code) = language_code(&options.subtitle_language) {
+        args.push(format!("--sub-language={code}"));
+    }
+    if options.subtitle_encoding != "Automatic" {
+        args.push(format!("--subsdec-encoding={}", options.subtitle_encoding));
+    }
+    if !options.subtitle_font.is_empty() {
+        args.push(format!("--freetype-font={}", options.subtitle_font));
+    }
+    if options.subtitle_font_size > 0 {
+        args.push(format!(
+            "--freetype-fontsize={}",
+            options.subtitle_font_size
+        ));
+    }
+    args.push(format!("--freetype-bold={}", options.subtitle_bold as u8));
+    args.push(format!(
+        "--freetype-color={}",
+        decimal_colour(&options.subtitle_colour)
+    ));
+    let opacity = options.subtitle_opacity.min(100) * 255 / 100;
+    args.push(format!("--freetype-opacity={opacity}"));
+    args.push(format!(
+        "--freetype-outline-color={}",
+        decimal_colour(&options.subtitle_outline_colour)
+    ));
+    args.push(format!(
+        "--freetype-shadow-opacity={}",
+        if options.subtitle_shadow { 128 } else { 0 }
+    ));
+    args
+}
+
+/// The language code for a language name in the settings. `None` for the system's.
+pub fn language_code(language: &str) -> Option<&'static str> {
+    match language {
+        "English" => Some("en"),
+        "French" => Some("fr"),
+        "German" => Some("de"),
+        "Spanish" => Some("es"),
+        "Japanese" => Some("ja"),
+        _ => None,
+    }
+}
+
+/// A "#rrggbb" colour as the decimal number VLC takes. Black if it isn't one.
+fn decimal_colour(hex: &str) -> u32 {
+    u32::from_str_radix(hex.trim_start_matches('#'), 16).unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn defaults_add_no_arguments_that_change_playback() {
+        let args = instance_args(&Options::default());
+        assert!(!args.iter().any(|arg| arg == "--no-spu"));
+        assert!(!args.iter().any(|arg| arg.starts_with("--sub-language")));
+        assert!(args.iter().any(|arg| arg == "--freetype-color=16777215"));
+    }
+
+    #[test]
+    fn turning_subtitles_off_disables_them() {
+        let options = Options {
+            subtitles_enabled: false,
+            ..Options::default()
+        };
+        assert!(instance_args(&options).iter().any(|arg| arg == "--no-spu"));
+    }
+
+    #[test]
+    fn colours_become_decimal() {
+        assert_eq!(decimal_colour("#000000"), 0);
+        assert_eq!(decimal_colour("#ff0000"), 16711680);
+    }
+}

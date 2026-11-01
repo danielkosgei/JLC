@@ -357,7 +357,9 @@ impl PlayerView {
     /// The keyboard shortcuts from the onboarding page, plus mute.
     fn on_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let modifiers = event.keystroke.modifiers;
-        if modifiers.control || modifiers.alt || modifiers.platform {
+        // Ctrl with an arrow key is a skip, so only the other keys leave it out.
+        let is_skip = matches!(event.keystroke.key.as_str(), "left" | "right");
+        if (modifiers.control && !is_skip) || modifiers.alt || modifiers.platform {
             return;
         }
 
@@ -385,8 +387,20 @@ impl PlayerView {
         let playback = engine::snapshot(cx);
         match event.keystroke.key.as_str() {
             "space" => engine::toggle_play(cx),
-            "left" => engine::seek_by(cx, -crate::prefs::short_skip_millis()),
-            "right" => engine::seek_by(cx, crate::prefs::short_skip_millis()),
+            "left" | "right" => {
+                let direction = if event.keystroke.key == "left" { -1 } else { 1 };
+                let length = match (modifiers.control, modifiers.shift) {
+                    (true, true) => Some(crate::prefs::SkipLength::Long),
+                    (true, false) => Some(crate::prefs::SkipLength::Medium),
+                    (false, true) => Some(crate::prefs::SkipLength::VeryShort),
+                    (false, false) => None,
+                };
+                let millis = match length {
+                    Some(length) => crate::prefs::skip_millis(length),
+                    None => crate::prefs::short_skip_millis(),
+                };
+                engine::seek_by(cx, direction * millis);
+            }
             "up" => engine::set_volume(cx, playback.volume + 5),
             "down" => engine::set_volume(cx, playback.volume - 5),
             "m" => engine::set_muted(cx, !playback.muted),

@@ -104,6 +104,12 @@ pub struct Prefs {
     /// How far the arrow keys skip, in seconds.
     #[serde(skip_serializing_if = "is_default")]
     pub short_skip_seconds: u32,
+    /// How far Shift with an arrow key skips, in seconds.
+    pub very_short_skip_seconds: u32,
+    /// How far Ctrl with an arrow key skips, in seconds.
+    pub medium_skip_seconds: u32,
+    /// How far Ctrl and Shift with an arrow key skip, in seconds.
+    pub long_skip_seconds: u32,
     /// Whether the file lists show hidden files and folders.
     #[serde(skip_serializing_if = "is_default")]
     pub show_hidden: bool,
@@ -147,6 +153,9 @@ impl Default for Prefs {
             default_rate: 1.0,
             start_playing: true,
             short_skip_seconds: SHORT_SKIP_SECONDS,
+            very_short_skip_seconds: 3,
+            medium_skip_seconds: 60,
+            long_skip_seconds: 300,
             show_hidden: false,
             font: Font::default(),
         }
@@ -359,6 +368,42 @@ pub const SHORT_SKIP_SECONDS: u32 = 10;
 /// How far the arrow keys skip, in milliseconds.
 pub fn short_skip_millis() -> i64 {
     load().map_or(SHORT_SKIP_SECONDS, |saved| saved.short_skip_seconds) as i64 * 1000
+}
+
+/// How far an arrow key skips with a modifier, in milliseconds: very short with
+/// Shift, medium with Ctrl, long with Ctrl and Shift.
+#[derive(Clone, Copy)]
+pub enum SkipLength {
+    VeryShort,
+    Medium,
+    Long,
+}
+
+/// The skip for a modifier-and-arrow key, in milliseconds.
+pub fn skip_millis(length: SkipLength) -> i64 {
+    load().unwrap_or_default().skip_seconds(length) as i64 * 1000
+}
+
+/// Saves how far a modifier-and-arrow key skips, in seconds. Kept between 1 and 3600.
+pub fn set_skip(length: SkipLength, seconds: u32) {
+    let mut saved = load().unwrap_or_default();
+    let seconds = seconds.clamp(1, 3600);
+    match length {
+        SkipLength::VeryShort => saved.very_short_skip_seconds = seconds,
+        SkipLength::Medium => saved.medium_skip_seconds = seconds,
+        SkipLength::Long => saved.long_skip_seconds = seconds,
+    }
+    save(saved);
+}
+
+impl Prefs {
+    fn skip_seconds(&self, length: SkipLength) -> u32 {
+        match length {
+            SkipLength::VeryShort => self.very_short_skip_seconds,
+            SkipLength::Medium => self.medium_skip_seconds,
+            SkipLength::Long => self.long_skip_seconds,
+        }
+    }
 }
 
 /// The app's folder for its settings and saved data. Windows keeps it in

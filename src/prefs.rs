@@ -68,6 +68,8 @@ pub struct Prefs {
     pub preview_snapshots: bool,
     /// The text a snapshot's file name starts with, before the number or time.
     pub snapshot_prefix: String,
+    /// The width snapshots are saved at, in pixels. Zero keeps the video's own size.
+    pub snapshot_width: u32,
     /// Whether the windows stay above other windows.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub keep_above: bool,
@@ -156,6 +158,7 @@ impl Default for Prefs {
             preview_snapshots: true,
             snapshot_format: "PNG".into(),
             snapshot_prefix: "snapshot".into(),
+            snapshot_width: 0,
             keep_above: false,
             hide_controls: "Never".into(),
             hide_after_seconds: 3,
@@ -528,6 +531,18 @@ pub fn set_snapshot_prefix(prefix: &str) {
     } else {
         prefix.to_string()
     };
+    save(saved);
+}
+
+/// The width snapshots are saved at, in pixels. Zero keeps the video's own size.
+pub fn snapshot_width() -> u32 {
+    load().map_or(0, |saved| saved.snapshot_width)
+}
+
+/// Saves the width snapshots are saved at. Zero keeps the video's own size.
+pub fn set_snapshot_width(width: u32) {
+    let mut saved = load().unwrap_or_default();
+    saved.snapshot_width = width;
     save(saved);
 }
 

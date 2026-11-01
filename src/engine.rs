@@ -519,9 +519,26 @@ pub fn next_frame(cx: &mut App) {
     cx.refresh_windows();
 }
 
-/// Saves the current picture as a PNG in the user's Pictures folder, and
-/// returns where it went.
+/// The size a snapshot is saved at, in pixels. The chosen width is kept at the
+/// video's aspect ratio. Zero for a side keeps the video's own size.
+fn snapshot_size(cx: &App) -> (u32, u32) {
+    let width = crate::prefs::snapshot_width();
+    let Some(image) = frame(cx) else {
+        return (0, 0);
+    };
+    let video = image.size(0);
+    let (video_width, video_height) = (video.width.0.max(1) as u64, video.height.0.max(1) as u64);
+    if width == 0 {
+        return (0, 0);
+    }
+    let height = (video_height * width as u64 / video_width) as u32;
+    (width, height.max(1))
+}
+
+/// Saves the current picture in the user's Pictures folder, in the format and at
+/// the size the settings choose, and returns where it went.
 pub fn take_snapshot(cx: &mut App) -> Result<PathBuf, String> {
+    let (width, height) = snapshot_size(cx);
     let Some(engine) = engine_mut(cx) else {
         return Err("playback is unavailable".into());
     };
@@ -543,7 +560,7 @@ pub fn take_snapshot(cx: &mut App) -> Result<PathBuf, String> {
     let path = folder.join(name);
     engine
         .player
-        .take_snapshot(&path)
+        .take_snapshot_sized(&path, width, height)
         .map_err(|err| err.to_string())?;
     if crate::prefs::preview_snapshots() {
         crate::preview::open(cx, path.clone());

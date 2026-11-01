@@ -495,12 +495,23 @@ impl Player {
 
     /// Saves the current picture to `path`, in the format its extension names.
     pub fn take_snapshot(&self, path: &Path) -> Result<()> {
+        self.take_snapshot_sized(path, 0, 0)
+    }
+
+    /// Saves the current picture at `width` by `height` pixels. A zero width or
+    /// height keeps the video's own size for that side.
+    pub fn take_snapshot_sized(&self, path: &Path, width: u32, height: u32) -> Result<()> {
         let text = path.to_str().ok_or_else(|| Error::Path(path.to_owned()))?;
         let text = CString::new(text).map_err(|_| Error::Path(path.to_owned()))?;
         // SAFETY: the player pointer is alive and the path is a valid C string.
         match unsafe {
-            self.lib()
-                .libvlc_video_take_snapshot(self.ptr.as_ptr(), 0, text.as_ptr(), 0, 0)
+            self.lib().libvlc_video_take_snapshot(
+                self.ptr.as_ptr(),
+                0,
+                text.as_ptr(),
+                width,
+                height,
+            )
         } {
             0 => Ok(()),
             _ => Err(Error::Call("snapshot failed")),

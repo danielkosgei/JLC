@@ -267,6 +267,33 @@ fn folder_field(theme: &Theme, folder: &std::path::Path) -> impl IntoElement {
         .child(folder.display().to_string())
 }
 
+const SNAPSHOT_SIZE_LABELS: &[&str] = &[
+    "Same as video",
+    "1920 px wide",
+    "1280 px wide",
+    "640 px wide",
+];
+const SNAPSHOT_WIDTHS: &[u32] = &[0, 1920, 1280, 640];
+
+/// The width snapshots are saved at. Saved straight away, and the next snapshot
+/// uses it. The height follows the video's aspect ratio.
+fn snapshot_size(theme: &Theme) -> impl IntoElement {
+    let current = prefs::snapshot_width();
+    let index = SNAPSHOT_WIDTHS
+        .iter()
+        .position(|width| *width == current)
+        .unwrap_or(0);
+    stepper(
+        theme,
+        SNAPSHOT_SIZE_LABELS[index].to_string(),
+        move |step, window, _| {
+            let next = (index as i32 + step).clamp(0, SNAPSHOT_WIDTHS.len() as i32 - 1) as usize;
+            prefs::set_snapshot_width(SNAPSHOT_WIDTHS[next]);
+            window.refresh();
+        },
+    )
+}
+
 /// The image format snapshots are saved in. Saved straight away, and the next
 /// snapshot uses it.
 fn snapshot_format(theme: &Theme) -> impl IntoElement {
@@ -322,11 +349,7 @@ fn snapshots(theme: &Theme, typing: &Typing, cx: &Context<SettingsWindow>) -> im
             ),
         ))
         .child(row_with_info(theme, "Format", snapshot_format(theme)))
-        .child(row_with_info(
-            theme,
-            "Size",
-            dropdown(theme, "Same as video"),
-        ))
+        .child(row_with_info(theme, "Size", snapshot_size(theme)))
         .child(row_with_info(
             theme,
             "Number files sequentially",

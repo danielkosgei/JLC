@@ -2,8 +2,21 @@
 
 use gpui::{prelude::*, *};
 
-use super::{SettingsWindow, general::advanced_options, widgets::*};
-use crate::theme::Theme;
+use super::{SettingsWindow, general::advanced_options, subtitles::option_cycle, widgets::*};
+use crate::{prefs, theme::Theme};
+
+const DEINTERLACE: &[&str] = &["Automatic", "On", "Off"];
+const DEINTERLACE_METHODS: &[&str] = &[
+    "Automatic",
+    "Blend",
+    "Bob",
+    "Discard",
+    "Linear",
+    "Yadif",
+    "Yadif (2x)",
+];
+const ASPECT_RATIOS: &[&str] = &["Automatic", "4:3", "16:9", "16:10", "1:1", "21:9"];
+const CROPS: &[&str] = &["None", "4:3", "16:9", "16:10", "1:1", "21:9"];
 
 /// The ON/OFF switches on this page. The discriminant is the index into
 /// [`VideoSettings::switches`].
@@ -165,14 +178,31 @@ fn picture(theme: &Theme, cx: &Context<SettingsWindow>) -> impl IntoElement {
     ))
 }
 
+/// Deinterlacing choices. They are instance options, so a change restarts the
+/// engine.
 fn deinterlacing(theme: &Theme) -> impl IntoElement {
+    let options = prefs::load().unwrap_or_default().options;
     section(theme, "Deinterlacing")
         .child(row_with_info(
             theme,
             "Deinterlacing",
-            dropdown(theme, "Automatic"),
+            option_cycle(
+                theme,
+                DEINTERLACE,
+                &options.deinterlace,
+                |options, value| options.deinterlace = value.to_string(),
+            ),
         ))
-        .child(row_with_info(theme, "Method", dropdown(theme, "Automatic")))
+        .child(row_with_info(
+            theme,
+            "Method",
+            option_cycle(
+                theme,
+                DEINTERLACE_METHODS,
+                &options.deinterlace_method,
+                |options, value| options.deinterlace_method = value.to_string(),
+            ),
+        ))
 }
 
 fn framing(
@@ -180,13 +210,25 @@ fn framing(
     settings: &VideoSettings,
     cx: &Context<SettingsWindow>,
 ) -> impl IntoElement {
+    let options = prefs::load().unwrap_or_default().options;
     section(theme, "Framing")
         .child(row_with_info(
             theme,
             "Aspect ratio",
-            dropdown(theme, "Automatic"),
+            option_cycle(
+                theme,
+                ASPECT_RATIOS,
+                &options.aspect_ratio,
+                |options, value| options.aspect_ratio = value.to_string(),
+            ),
         ))
-        .child(row_with_info(theme, "Crop", dropdown(theme, "None")))
+        .child(row_with_info(
+            theme,
+            "Crop",
+            option_cycle(theme, CROPS, &options.crop, |options, value| {
+                options.crop = value.to_string()
+            }),
+        ))
         .child(row_with_info(
             theme,
             "Scale video to the window",

@@ -29,6 +29,14 @@ pub struct Options {
     /// The colour of the outline around subtitle text, as "#rrggbb".
     pub subtitle_outline_colour: String,
     pub subtitle_shadow: bool,
+    /// Deinterlacing: "Automatic", "On" or "Off".
+    pub deinterlace: String,
+    /// The deinterlacing method. "Automatic" lets VLC choose.
+    pub deinterlace_method: String,
+    /// The aspect ratio the video is shown at. "Automatic" keeps the file's.
+    pub aspect_ratio: String,
+    /// The crop ratio. "None" keeps the whole picture.
+    pub crop: String,
 }
 
 impl Default for Options {
@@ -45,6 +53,10 @@ impl Default for Options {
             subtitle_opacity: 100,
             subtitle_outline_colour: "#000000".into(),
             subtitle_shadow: false,
+            deinterlace: "Automatic".into(),
+            deinterlace_method: "Automatic".into(),
+            aspect_ratio: "Automatic".into(),
+            crop: "None".into(),
         }
     }
 }
@@ -93,7 +105,34 @@ pub fn instance_args(options: &Options) -> Vec<String> {
         "--freetype-shadow-opacity={}",
         if options.subtitle_shadow { 128 } else { 0 }
     ));
+    match options.deinterlace.as_str() {
+        "On" => args.push("--deinterlace=1".to_string()),
+        "Off" => args.push("--deinterlace=0".to_string()),
+        _ => {}
+    }
+    if let Some(method) = deinterlace_method_name(&options.deinterlace_method) {
+        args.push(format!("--deinterlace-mode={method}"));
+    }
+    if options.aspect_ratio != "Automatic" {
+        args.push(format!("--aspect-ratio={}", options.aspect_ratio));
+    }
+    if options.crop != "None" {
+        args.push(format!("--crop={}", options.crop));
+    }
     args
+}
+
+/// The name VLC gives a deinterlacing method. `None` for the automatic choice.
+pub fn deinterlace_method_name(method: &str) -> Option<&'static str> {
+    match method {
+        "Blend" => Some("blend"),
+        "Bob" => Some("bob"),
+        "Discard" => Some("discard"),
+        "Linear" => Some("linear"),
+        "Yadif" => Some("yadif"),
+        "Yadif (2x)" => Some("yadif2x"),
+        _ => None,
+    }
 }
 
 /// The language code for a language name in the settings. `None` for the system's.
@@ -123,6 +162,24 @@ mod tests {
         assert!(!args.iter().any(|arg| arg == "--no-spu"));
         assert!(!args.iter().any(|arg| arg.starts_with("--sub-language")));
         assert!(args.iter().any(|arg| arg == "--freetype-color=16777215"));
+        assert!(!args.iter().any(|arg| arg.starts_with("--crop")));
+        assert!(!args.iter().any(|arg| arg.starts_with("--deinterlace")));
+    }
+
+    #[test]
+    fn picture_choices_become_instance_arguments() {
+        let options = Options {
+            deinterlace: "On".into(),
+            deinterlace_method: "Yadif (2x)".into(),
+            aspect_ratio: "16:9".into(),
+            crop: "4:3".into(),
+            ..Options::default()
+        };
+        let args = instance_args(&options);
+        assert!(args.iter().any(|arg| arg == "--deinterlace=1"));
+        assert!(args.iter().any(|arg| arg == "--deinterlace-mode=yadif2x"));
+        assert!(args.iter().any(|arg| arg == "--aspect-ratio=16:9"));
+        assert!(args.iter().any(|arg| arg == "--crop=4:3"));
     }
 
     #[test]

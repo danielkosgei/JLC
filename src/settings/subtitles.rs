@@ -75,7 +75,7 @@ pub fn page(
 
 /// A switch that saves to the options. Turning it restarts the engine, so the
 /// change applies at once.
-fn option_toggle(
+pub fn option_toggle(
     theme: &Theme,
     id: &'static str,
     on: bool,
@@ -89,7 +89,7 @@ fn option_toggle(
 }
 
 /// A value that steps through `choices` with − and +, and saves the one picked.
-fn option_cycle(
+pub fn option_cycle(
     theme: &Theme,
     choices: &'static [&'static str],
     current: &str,

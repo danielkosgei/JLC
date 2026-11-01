@@ -6,8 +6,15 @@
 
 use gpui::{prelude::*, *};
 
-use super::{SettingsWindow, slider::slider, widgets::*};
-use crate::{player::icon::icon, theme::Theme};
+use super::{
+    SettingsWindow,
+    slider::slider,
+    subtitles::{option_cycle, option_toggle},
+    widgets::*,
+};
+use crate::{player::icon::icon, prefs, theme::Theme};
+
+const REPLAY_GAIN: &[&str] = &["Off", "Track", "Album"];
 
 /// Height of each equalizer track, in pixels.
 const EQ_TRACK: f32 = 320.;
@@ -16,7 +23,6 @@ const EQ_TRACK: f32 = 320.;
 /// [`AudioSettings::switches`].
 #[derive(Clone, Copy)]
 pub enum Switch {
-    EnableAudio,
     NormalizeLoudness,
     NightMode,
     Equalizer,
@@ -26,7 +32,7 @@ pub enum Switch {
 }
 
 pub struct AudioSettings {
-    switches: [bool; 7],
+    switches: [bool; 6],
 }
 
 impl AudioSettings {
@@ -44,7 +50,6 @@ impl Default for AudioSettings {
     fn default() -> Self {
         Self {
             switches: [
-                true,  // EnableAudio
                 false, // NormalizeLoudness
                 false, // NightMode
                 false, // Equalizer
@@ -100,12 +105,11 @@ fn output(
         .child(row_with_info(
             theme,
             "Enable audio",
-            switch(
+            option_toggle(
                 theme,
-                settings,
-                cx,
                 "switch-enable-audio",
-                Switch::EnableAudio,
+                prefs::load().unwrap_or_default().options.audio_enabled,
+                |options, on| options.audio_enabled = on,
             ),
         ))
         .child(row_with_info(
@@ -215,7 +219,16 @@ fn loudness(
             "Night mode",
             switch(theme, settings, cx, "switch-night-mode", Switch::NightMode),
         ))
-        .child(row_with_info(theme, "Replay gain", dropdown(theme, "Off")))
+        .child(row_with_info(
+            theme,
+            "Replay gain",
+            option_cycle(
+                theme,
+                REPLAY_GAIN,
+                &prefs::load().unwrap_or_default().options.replay_gain,
+                |options, value| options.replay_gain = value.to_string(),
+            ),
+        ))
         .child(row_with_info(
             theme,
             "Replay gain preamp",

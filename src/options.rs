@@ -37,6 +37,10 @@ pub struct Options {
     pub aspect_ratio: String,
     /// The crop ratio. "None" keeps the whole picture.
     pub crop: String,
+    /// Whether audio plays at all.
+    pub audio_enabled: bool,
+    /// Replay gain: "Off", "Track" or "Album".
+    pub replay_gain: String,
 }
 
 impl Default for Options {
@@ -57,6 +61,8 @@ impl Default for Options {
             deinterlace_method: "Automatic".into(),
             aspect_ratio: "Automatic".into(),
             crop: "None".into(),
+            audio_enabled: true,
+            replay_gain: "Off".into(),
         }
     }
 }
@@ -119,6 +125,14 @@ pub fn instance_args(options: &Options) -> Vec<String> {
     if options.crop != "None" {
         args.push(format!("--crop={}", options.crop));
     }
+    if !options.audio_enabled {
+        args.push("--no-audio".to_string());
+    }
+    match options.replay_gain.as_str() {
+        "Track" => args.push("--audio-replay-gain-mode=track".to_string()),
+        "Album" => args.push("--audio-replay-gain-mode=album".to_string()),
+        _ => {}
+    }
     args
 }
 
@@ -180,6 +194,21 @@ mod tests {
         assert!(args.iter().any(|arg| arg == "--deinterlace-mode=yadif2x"));
         assert!(args.iter().any(|arg| arg == "--aspect-ratio=16:9"));
         assert!(args.iter().any(|arg| arg == "--crop=4:3"));
+    }
+
+    #[test]
+    fn audio_choices_become_instance_arguments() {
+        let options = Options {
+            audio_enabled: false,
+            replay_gain: "Album".into(),
+            ..Options::default()
+        };
+        let args = instance_args(&options);
+        assert!(args.iter().any(|arg| arg == "--no-audio"));
+        assert!(
+            args.iter()
+                .any(|arg| arg == "--audio-replay-gain-mode=album")
+        );
     }
 
     #[test]

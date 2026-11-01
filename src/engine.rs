@@ -570,6 +570,19 @@ pub fn take_snapshot(cx: &mut App) -> Result<PathBuf, String> {
         .player
         .take_snapshot_sized(&path, width, height)
         .map_err(|err| err.to_string())?;
+    if extension == "jpg" {
+        // libVLC writes PNG data even under a .jpg name, so the picture is decoded
+        // from its bytes and saved again as a JPEG.
+        let picture = image::ImageReader::open(&path)
+            .map_err(|err| err.to_string())?
+            .with_guessed_format()
+            .map_err(|err| err.to_string())?
+            .decode()
+            .map_err(|err| err.to_string())?;
+        picture
+            .save_with_format(&path, image::ImageFormat::Jpeg)
+            .map_err(|err| err.to_string())?;
+    }
     if crate::prefs::preview_snapshots() {
         crate::preview::open(cx, path.clone());
     }

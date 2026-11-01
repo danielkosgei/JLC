@@ -118,7 +118,17 @@ fn volume(theme: &Theme) -> impl IntoElement {
             "Startup volume",
             startup_volume(theme),
         ))
-        .child(row_with_info(theme, "Volume step", value_field(theme, "1")))
+        .child(row_with_info(theme, "Volume step", volume_step(theme)))
+}
+
+/// How much the Up and Down keys change the volume, in percent. Saved straight
+/// away, and the next key press uses it.
+fn volume_step(theme: &Theme) -> impl IntoElement {
+    let step = crate::prefs::volume_step();
+    stepper(theme, format!("{step}%"), move |delta, window, _| {
+        crate::prefs::set_volume_step((step as i32 + delta).max(1) as u32);
+        window.refresh();
+    })
 }
 
 /// Either remember the last volume, or start at a fixed value.

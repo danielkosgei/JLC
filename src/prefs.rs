@@ -75,6 +75,8 @@ pub struct Prefs {
     pub hide_controls: String,
     /// How long the pointer must be still before the controls hide, in seconds.
     pub hide_after_seconds: u32,
+    /// How much the Up and Down keys change the volume, in percent.
+    pub volume_step: u32,
     /// The image format snapshots are saved in: "PNG" or "JPEG".
     #[serde(skip_serializing_if = "is_default")]
     pub snapshot_format: String,
@@ -155,6 +157,7 @@ impl Default for Prefs {
             keep_above: false,
             hide_controls: "Never".into(),
             hide_after_seconds: 3,
+            volume_step: 5,
             window_bounds: None,
             default_rate: 1.0,
             start_playing: true,
@@ -282,6 +285,18 @@ pub fn hide_controls() -> String {
 pub fn set_hide_controls(choice: &str) {
     let mut saved = load().unwrap_or_default();
     saved.hide_controls = choice.to_string();
+    save(saved);
+}
+
+/// How much the Up and Down keys change the volume. 5 unless changed.
+pub fn volume_step() -> u32 {
+    load().map_or(5, |saved| saved.volume_step)
+}
+
+/// Saves how much the Up and Down keys change the volume. Kept between 1 and 20.
+pub fn set_volume_step(step: u32) {
+    let mut saved = load().unwrap_or_default();
+    saved.volume_step = step.clamp(1, 20);
     save(saved);
 }
 

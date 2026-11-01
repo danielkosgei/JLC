@@ -383,6 +383,7 @@ impl PlayerView {
         }
 
         let playback = engine::snapshot(cx);
+        let step = crate::prefs::volume_step() as i32;
         match event.keystroke.key.as_str() {
             "space" => engine::toggle_play(cx),
             "left" | "right" => {
@@ -399,8 +400,8 @@ impl PlayerView {
                 };
                 engine::seek_by(cx, direction * millis);
             }
-            "up" => engine::set_volume(cx, playback.volume + 5),
-            "down" => engine::set_volume(cx, playback.volume - 5),
+            "up" => engine::set_volume(cx, playback.volume + step),
+            "down" => engine::set_volume(cx, playback.volume - step),
             "m" => engine::set_muted(cx, !playback.muted),
             "f" => window.toggle_fullscreen(),
             "l" => self.browse = !self.browse,

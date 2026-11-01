@@ -14,7 +14,12 @@ mod top_bar;
 
 use gpui::{prelude::*, *};
 
-use std::{cell::Cell, rc::Rc, sync::Arc};
+use std::{
+    cell::Cell,
+    rc::Rc,
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 use crate::{
     engine, media, playlists,
@@ -73,7 +78,20 @@ pub struct PlayerView {
     fitted: Option<std::path::PathBuf>,
     /// Takes the keyboard shortcuts while the player is shown.
     focus: FocusHandle,
+    /// Whether the top bar and controls are hidden because the pointer is still.
+    controls_hidden: bool,
+    /// When the pointer last moved over the player.
+    pointer_moved_at: Instant,
+    /// Whether the timer that hides the controls is running.
+    hide_timer_running: bool,
+    /// Whether the window was fullscreen when last drawn.
+    fullscreen: bool,
 }
+
+/// How long the pointer must stay still before the controls hide.
+const HIDE_CONTROLS_AFTER: Duration = Duration::from_secs(3);
+/// How often the timer checks whether the pointer has been still long enough.
+const HIDE_CHECK_INTERVAL: Duration = Duration::from_millis(250);
 
 impl PlayerView {
     /// Sets the volume from a pointer position along the volume bar.
@@ -198,7 +216,63 @@ impl PlayerView {
             seek_track: Rc::new(Cell::new(None)),
             fitted: None,
             focus: cx.focus_handle(),
+            controls_hidden: false,
+            pointer_moved_at: Instant::now(),
+            hide_timer_running: false,
+            fullscreen: false,
         }
+    }
+
+    /// Shows the controls again, and starts the timer that hides them once the
+    /// pointer has been still for a while.
+    fn pointer_moved(&mut self, cx: &mut Context<Self>) {
+        self.pointer_moved_at = Instant::now();
+        if self.controls_hidden {
+            self.controls_hidden = false;
+            cx.notify();
+        }
+        if self.hide_timer_running {
+            return;
+        }
+        self.hide_timer_running = true;
+        cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor().timer(HIDE_CHECK_INTERVAL).await;
+                let keep_going = this
+                    .update(cx, |view, cx| view.check_hide(cx))
+                    .unwrap_or(false);
+                if !keep_going {
+                    break;
+                }
+            }
+        })
+        .detach();
+    }
+
+    /// Hides the controls if the pointer has been still long enough and the
+    /// setting asks for it. Returns whether the timer should keep running.
+    fn check_hide(&mut self, cx: &mut Context<Self>) -> bool {
+        let choice = crate::prefs::hide_controls();
+        let applies = match choice.as_str() {
+            "Always" => engine::snapshot(cx).playing(),
+            "In fullscreen only" => self.fullscreen && engine::snapshot(cx).playing(),
+            _ => false,
+        };
+        if !applies {
+            // Nothing to hide: show the controls, and let the timer stop until the
+            // pointer moves again.
+            self.hide_timer_running = false;
+            if self.controls_hidden {
+                self.controls_hidden = false;
+                cx.notify();
+            }
+            return false;
+        }
+        if !self.controls_hidden && self.pointer_moved_at.elapsed() >= HIDE_CONTROLS_AFTER {
+            self.controls_hidden = true;
+            cx.notify();
+        }
+        true
     }
 
     /// Sizes the window to a video that has just started: the video at its own
@@ -360,6 +434,7 @@ impl Render for PlayerView {
         for old in engine::take_retired(cx) {
             let _ = window.drop_image(old);
         }
+        self.fullscreen = window.is_fullscreen();
         let frame = engine::frame(cx);
         let notice = engine::notice(cx);
         let title = window_title(cx);
@@ -432,22 +507,22 @@ impl Render for PlayerView {
             self.fit_window_to(image.size(0), bar_height, window, cx);
         }
 
+        let names = controls::Names::of(cx);
+        let bar_info = top_bar::Bar {
+            layout: &bar_layout,
+            customizing: self.customizing.is_some(),
+            browsing: self.browse,
+            names: &names,
+        };
+        let top = (!self.controls_hidden).then(|| top_bar::top_bar(theme, &bar_info, cx));
         div()
             .relative()
             .flex()
             .flex_col()
             .size_full()
             .on_key_down(cx.listener(Self::on_key))
-            .child(top_bar::top_bar(
-                theme,
-                &top_bar::Bar {
-                    layout: &bar_layout,
-                    customizing: self.customizing.is_some(),
-                    browsing: self.browse,
-                    names: &controls::Names::of(cx),
-                },
-                cx,
-            ))
+            .on_mouse_move(cx.listener(|this, _: &MouseMoveEvent, _, cx| this.pointer_moved(cx)))
+            .children(top)
             .child(
                 div()
                     .flex()
@@ -504,7 +579,7 @@ impl Render for PlayerView {
                         ))
                     }),
             )
-            .when(!self.browse, |root| {
+            .when(!self.browse && !self.controls_hidden, |root| {
                 root.child(controls::controls(
                     theme,
                     controls::BarState {

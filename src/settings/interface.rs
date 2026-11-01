@@ -88,6 +88,27 @@ fn switch(
     )
 }
 
+const HIDE_CONTROLS: &[&str] = &["Never", "In fullscreen only", "Always"];
+
+/// A value that steps through `choices` with − and +, and saves the one picked
+/// to the settings. Unlike the engine options, a change does not restart playback.
+fn pref_cycle(
+    theme: &Theme,
+    choices: &'static [&'static str],
+    current: &str,
+    set: fn(&str),
+) -> impl IntoElement {
+    let index = choices
+        .iter()
+        .position(|choice| *choice == current)
+        .unwrap_or(0);
+    stepper(theme, choices[index].to_string(), move |step, window, _| {
+        let next = (index as i32 + step).clamp(0, choices.len() as i32 - 1) as usize;
+        set(choices[next]);
+        window.refresh();
+    })
+}
+
 fn skin(
     theme: &Theme,
     settings: &InterfaceSettings,
@@ -236,7 +257,12 @@ fn playback_controls(
         .child(row_with_info(
             theme,
             "Auto-hide the controls",
-            dropdown(theme, "In fullscreen only"),
+            pref_cycle(
+                theme,
+                HIDE_CONTROLS,
+                &prefs::hide_controls(),
+                prefs::set_hide_controls,
+            ),
         ))
         .child(row(
             theme,

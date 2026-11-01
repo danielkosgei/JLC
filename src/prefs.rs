@@ -69,6 +69,8 @@ pub struct Prefs {
     /// Whether the windows stay above other windows.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub keep_above: bool,
+    /// When the controls hide while the pointer is still: "Never", "In fullscreen only" or "Always".
+    pub hide_controls: String,
     /// The image format snapshots are saved in: "PNG" or "JPEG".
     #[serde(skip_serializing_if = "is_default")]
     pub snapshot_format: String,
@@ -140,6 +142,7 @@ impl Default for Prefs {
             preview_snapshots: true,
             snapshot_format: "PNG".into(),
             keep_above: false,
+            hide_controls: "Never".into(),
             window_bounds: None,
             default_rate: 1.0,
             start_playing: true,
@@ -252,6 +255,18 @@ pub fn keep_above() -> bool {
 pub fn set_keep_above(on: bool) {
     let mut saved = load().unwrap_or_default();
     saved.keep_above = on;
+    save(saved);
+}
+
+/// When the controls hide while the pointer is still: "Never" unless changed.
+pub fn hide_controls() -> String {
+    load().map_or_else(|| "Never".into(), |saved| saved.hide_controls)
+}
+
+/// Saves when the controls hide while the pointer is still.
+pub fn set_hide_controls(choice: &str) {
+    let mut saved = load().unwrap_or_default();
+    saved.hide_controls = choice.to_string();
     save(saved);
 }
 

@@ -54,6 +54,9 @@ pub struct Prefs {
     /// Whether the window reopens where and how big it was last closed.
     #[serde(skip_serializing_if = "is_true")]
     pub remember_window: bool,
+    /// Whether the screen stays on while a video plays.
+    #[serde(skip_serializing_if = "is_true")]
+    pub stop_screensaver: bool,
     /// The window's place and size when it was last closed.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub window_bounds: Option<SavedBounds>,
@@ -116,6 +119,7 @@ impl Default for Prefs {
             resume_playback: true,
             file_name_in_title: true,
             remember_window: true,
+            stop_screensaver: true,
             window_bounds: None,
             default_rate: 1.0,
             start_playing: true,
@@ -205,6 +209,18 @@ pub struct SavedBounds {
     pub y: f32,
     pub width: f32,
     pub height: f32,
+}
+
+/// Whether the screen stays on while a video plays.
+pub fn stop_screensaver() -> bool {
+    load().is_none_or(|saved| saved.stop_screensaver)
+}
+
+/// Saves whether the screen stays on while a video plays.
+pub fn set_stop_screensaver(on: bool) {
+    let mut saved = load().unwrap_or_default();
+    saved.stop_screensaver = on;
+    save(saved);
 }
 
 /// Whether the window reopens where and how big it was last closed.

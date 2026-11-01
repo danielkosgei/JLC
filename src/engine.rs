@@ -313,16 +313,27 @@ pub fn pump(cx: &mut App) {
             match event {
                 Event::Opening => now.state = State::Opening,
                 Event::Buffering(_) => now.state = State::Buffering,
-                Event::Playing => now.state = State::Playing,
-                Event::Paused => now.state = State::Paused,
-                Event::Stopped => now.state = State::Stopped,
+                Event::Playing => {
+                    now.state = State::Playing;
+                    crate::screensaver::set_playing(true);
+                }
+                Event::Paused => {
+                    now.state = State::Paused;
+                    crate::screensaver::set_playing(false);
+                }
+                Event::Stopped => {
+                    now.state = State::Stopped;
+                    crate::screensaver::set_playing(false);
+                }
                 Event::EndReached => {
                     now.state = State::Ended;
+                    crate::screensaver::set_playing(false);
                     ended = true;
                 }
                 Event::EncounteredError => {
                     errored = true;
                     now.state = State::Error;
+                    crate::screensaver::set_playing(false);
                     now.message = Some("This file could not be played.".into());
                 }
                 Event::TimeChanged(ms) => now.time = ms,

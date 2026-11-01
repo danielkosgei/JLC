@@ -24,7 +24,6 @@ const CROPS: &[&str] = &["None", "4:3", "16:9", "16:10", "1:1", "21:9"];
 pub enum Switch {
     EnableVideo,
     StartFullscreen,
-    StopScreensaver,
     Wallpaper,
     ScaleToWindow,
     NumberSequentially,
@@ -32,7 +31,7 @@ pub enum Switch {
 }
 
 pub struct VideoSettings {
-    switches: [bool; 7],
+    switches: [bool; 6],
 }
 
 impl VideoSettings {
@@ -52,7 +51,6 @@ impl Default for VideoSettings {
             switches: [
                 true,  // EnableVideo
                 false, // StartFullscreen
-                true,  // StopScreensaver
                 false, // Wallpaper
                 true,  // ScaleToWindow
                 true,  // NumberSequentially
@@ -130,12 +128,14 @@ fn output(
         .child(row_with_info(
             theme,
             "Stop the screensaver during playback",
-            switch(
+            toggle(
                 theme,
-                settings,
-                cx,
                 "switch-stop-screensaver",
-                Switch::StopScreensaver,
+                prefs::stop_screensaver(),
+                |_, window, _| {
+                    prefs::set_stop_screensaver(!prefs::stop_screensaver());
+                    window.refresh();
+                },
             ),
         ))
         .child(row_with_info(

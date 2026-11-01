@@ -25,11 +25,10 @@ pub enum Switch {
     EnableVideo,
     Wallpaper,
     ScaleToWindow,
-    PreviewAfterCapture,
 }
 
 pub struct VideoSettings {
-    switches: [bool; 4],
+    switches: [bool; 3],
 }
 
 impl VideoSettings {
@@ -50,7 +49,6 @@ impl Default for VideoSettings {
                 true,  // EnableVideo
                 false, // Wallpaper
                 true,  // ScaleToWindow
-                true,  // PreviewAfterCapture
             ],
         }
     }
@@ -70,7 +68,7 @@ pub fn page(
         .child(picture(theme, cx))
         .child(deinterlacing(theme))
         .child(framing(theme, settings, cx))
-        .child(snapshots(theme, settings, cx))
+        .child(snapshots(theme, cx))
         .child(advanced_options(theme))
 }
 
@@ -264,11 +262,7 @@ fn folder_field(theme: &Theme, folder: &std::path::Path) -> impl IntoElement {
         .child(folder.display().to_string())
 }
 
-fn snapshots(
-    theme: &Theme,
-    settings: &VideoSettings,
-    cx: &Context<SettingsWindow>,
-) -> impl IntoElement {
+fn snapshots(theme: &Theme, cx: &Context<SettingsWindow>) -> impl IntoElement {
     section(theme, "Snapshots")
         .child(row_with_info(
             theme,
@@ -317,12 +311,14 @@ fn snapshots(
         .child(row_with_info(
             theme,
             "Show a preview after capture",
-            switch(
+            toggle(
                 theme,
-                settings,
-                cx,
                 "switch-preview-capture",
-                Switch::PreviewAfterCapture,
+                prefs::preview_snapshots(),
+                |_, window, _| {
+                    prefs::set_preview_snapshots(!prefs::preview_snapshots());
+                    window.refresh();
+                },
             ),
         ))
 }

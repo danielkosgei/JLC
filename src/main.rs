@@ -11,6 +11,7 @@ mod options;
 mod player;
 mod playlists;
 mod prefs;
+mod preview;
 mod progress;
 mod screensaver;
 mod settings;

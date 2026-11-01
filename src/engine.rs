@@ -542,6 +542,9 @@ pub fn take_snapshot(cx: &mut App) -> Result<PathBuf, String> {
         .player
         .take_snapshot(&path)
         .map_err(|err| err.to_string())?;
+    if crate::prefs::preview_snapshots() {
+        crate::preview::open(cx, path.clone());
+    }
     Ok(path)
 }
 

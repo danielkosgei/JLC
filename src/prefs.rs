@@ -63,6 +63,9 @@ pub struct Prefs {
     /// Whether snapshots are numbered in order rather than named by time.
     #[serde(skip_serializing_if = "is_true")]
     pub number_snapshots: bool,
+    /// Whether a snapshot opens in a preview window once it is taken.
+    #[serde(skip_serializing_if = "is_true")]
+    pub preview_snapshots: bool,
     /// The window's place and size when it was last closed.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub window_bounds: Option<SavedBounds>,
@@ -128,6 +131,7 @@ impl Default for Prefs {
             stop_screensaver: true,
             start_fullscreen: false,
             number_snapshots: true,
+            preview_snapshots: true,
             window_bounds: None,
             default_rate: 1.0,
             start_playing: true,
@@ -366,6 +370,18 @@ pub fn number_snapshots() -> bool {
 pub fn set_number_snapshots(on: bool) {
     let mut saved = load().unwrap_or_default();
     saved.number_snapshots = on;
+    save(saved);
+}
+
+/// Whether a snapshot opens in a preview window once it is taken.
+pub fn preview_snapshots() -> bool {
+    load().is_none_or(|saved| saved.preview_snapshots)
+}
+
+/// Saves whether a snapshot opens in a preview window.
+pub fn set_preview_snapshots(on: bool) {
+    let mut saved = load().unwrap_or_default();
+    saved.preview_snapshots = on;
     save(saved);
 }
 

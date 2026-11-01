@@ -31,6 +31,7 @@ pub enum Switch {
     StereoWidening,
 }
 
+#[derive(Default)]
 pub struct AudioSettings {
     switches: [bool; 6],
 }
@@ -46,21 +47,6 @@ impl AudioSettings {
     }
 }
 
-impl Default for AudioSettings {
-    fn default() -> Self {
-        Self {
-            switches: [
-                false, // NormalizeLoudness
-                false, // NightMode
-                false, // Equalizer
-                false, // TwoPass
-                false, // SpatialAudio
-                false, // StereoWidening
-            ],
-        }
-    }
-}
-
 pub fn page(
     theme: &Theme,
     settings: &AudioSettings,
@@ -71,7 +57,7 @@ pub fn page(
         .flex_col()
         .gap(px(20.))
         .w_full()
-        .child(output(theme, settings, cx))
+        .child(output(theme))
         .child(volume(theme))
         .child(loudness(theme, settings, cx))
         .child(effects(theme, settings, cx))
@@ -96,11 +82,7 @@ fn switch(
     )
 }
 
-fn output(
-    theme: &Theme,
-    settings: &AudioSettings,
-    cx: &Context<SettingsWindow>,
-) -> impl IntoElement {
+fn output(theme: &Theme) -> impl IntoElement {
     section(theme, "Output")
         .child(row_with_info(
             theme,

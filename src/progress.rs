@@ -85,8 +85,12 @@ pub fn get(cx: &App, path: &Path) -> Option<Mark> {
     cx.try_global::<Progress>()?.marks.get(path).copied()
 }
 
-/// Every video with a mark, most recently played first.
+/// Every video with a mark, most recently played first. Empty while Save recently
+/// played items is off; the marks themselves are kept, so resuming still works.
 pub fn recent(cx: &App) -> Vec<(PathBuf, Mark)> {
+    if !crate::prefs::save_recent() {
+        return Vec::new();
+    }
     let Some(progress) = cx.try_global::<Progress>() else {
         return Vec::new();
     };

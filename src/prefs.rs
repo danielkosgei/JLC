@@ -70,6 +70,9 @@ pub struct Prefs {
     pub snapshot_prefix: String,
     /// The width snapshots are saved at, in pixels. Zero keeps the video's own size.
     pub snapshot_width: u32,
+    /// Whether the recently played videos are listed under Continue Watching.
+    #[serde(skip_serializing_if = "is_true")]
+    pub save_recent: bool,
     /// Whether messages are written to the log file in the app folder.
     #[serde(skip_serializing_if = "is_true")]
     pub save_log: bool,
@@ -164,6 +167,7 @@ impl Default for Prefs {
             snapshot_format: "PNG".into(),
             snapshot_prefix: "snapshot".into(),
             snapshot_width: 0,
+            save_recent: true,
             save_log: true,
             log_detail: "Errors only".into(),
             keep_above: false,
@@ -538,6 +542,18 @@ pub fn set_snapshot_prefix(prefix: &str) {
     } else {
         prefix.to_string()
     };
+    save(saved);
+}
+
+/// Whether recently played videos are listed under Continue Watching. On unless turned off.
+pub fn save_recent() -> bool {
+    load().is_none_or(|saved| saved.save_recent)
+}
+
+/// Saves whether recently played videos are listed under Continue Watching.
+pub fn set_save_recent(on: bool) {
+    let mut saved = load().unwrap_or_default();
+    saved.save_recent = on;
     save(saved);
 }
 

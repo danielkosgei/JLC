@@ -5,21 +5,11 @@ use gpui::{prelude::*, *};
 use super::{SettingsWindow, widgets::*};
 use crate::theme::Theme;
 
-/// The switches on this page.
+/// The switches on this page that are not saved yet.
+#[derive(Default)]
 pub struct PrivacySettings {
-    pub save_recent: bool,
     pub fetch_metadata: bool,
     pub lastfm_submit: bool,
-}
-
-impl Default for PrivacySettings {
-    fn default() -> Self {
-        Self {
-            save_recent: true,
-            fetch_metadata: false,
-            lastfm_submit: false,
-        }
-    }
 }
 
 pub fn page(
@@ -32,15 +22,11 @@ pub fn page(
         .flex_col()
         .gap(px(20.))
         .w_full()
-        .child(history(theme, settings, cx))
+        .child(history(theme, cx))
         .child(network(theme, settings, cx))
 }
 
-fn history(
-    theme: &Theme,
-    settings: &PrivacySettings,
-    cx: &Context<SettingsWindow>,
-) -> impl IntoElement {
+fn history(theme: &Theme, cx: &Context<SettingsWindow>) -> impl IntoElement {
     section(theme, "History")
         .child(row_with_info(
             theme,
@@ -48,11 +34,11 @@ fn history(
             toggle(
                 theme,
                 "toggle-save-recent",
-                settings.save_recent,
-                cx.listener(|this, _, _, cx| {
-                    this.privacy.save_recent = !this.privacy.save_recent;
-                    cx.notify();
-                }),
+                crate::prefs::save_recent(),
+                |_, window, _| {
+                    crate::prefs::set_save_recent(!crate::prefs::save_recent());
+                    window.refresh();
+                },
             ),
         ))
         .child(row_with_info(

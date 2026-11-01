@@ -47,6 +47,9 @@ pub struct Prefs {
     /// Whether a file picks up where it was left off.
     #[serde(skip_serializing_if = "is_true")]
     pub resume_playback: bool,
+    /// Whether the next file after one ends is picked at random from the folder.
+    #[serde(skip_serializing_if = "is_default")]
+    pub shuffle: bool,
     /// What happens after a file ends: 0 Off, 1 One (the same file again), 2 All (back to the start of the folder).
     #[serde(skip_serializing_if = "is_default")]
     pub repeat: u8,
@@ -85,6 +88,7 @@ impl Default for Prefs {
             sizes: Sizes::default(),
             shapes: Shapes::default(),
             typography: Typography::default(),
+            shuffle: false,
             repeat: 0,
             stop_after_each: false,
             resume_playback: true,
@@ -95,6 +99,18 @@ impl Default for Prefs {
             font: Font::default(),
         }
     }
+}
+
+/// Whether the next file is picked at random. Off unless turned on.
+pub fn shuffle() -> bool {
+    load().is_some_and(|saved| saved.shuffle)
+}
+
+/// Saves whether the next file is picked at random.
+pub fn set_shuffle(on: bool) {
+    let mut saved = load().unwrap_or_default();
+    saved.shuffle = on;
+    save(saved);
 }
 
 /// What happens after a file ends: 0 Off, 1 One, 2 All.

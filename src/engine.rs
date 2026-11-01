@@ -602,8 +602,14 @@ fn advance(cx: &mut App) {
             let _ = open(cx, &path);
         }
         None => {
+            // Shuffle picks another file at random; otherwise the next file in the folder plays.
+            let moved = if crate::prefs::shuffle() {
+                step_random(cx)
+            } else {
+                step(cx, 1)
+            };
             // Repeat all goes back to the first file of the folder at its end.
-            if !step(cx, 1) && crate::prefs::repeat() == 2 {
+            if !moved && crate::prefs::repeat() == 2 {
                 let first = media::library(cx)
                     .entries
                     .iter()
@@ -811,12 +817,7 @@ pub fn stop(cx: &mut App) {
 /// folder, and starts it. Returns whether there was one to move to.
 pub fn step(cx: &mut App, delta: isize) -> bool {
     let current = snapshot(cx).current;
-    let files: Vec<PathBuf> = media::library(cx)
-        .entries
-        .iter()
-        .filter(|entry| !entry.is_dir)
-        .map(|entry| entry.path.clone())
-        .collect();
+    let files = folder_files(cx);
 
     // A stream, or a file outside the media folder, has no neighbours.
     let next = match current {
@@ -831,4 +832,33 @@ pub fn step(cx: &mut App, delta: isize) -> bool {
         return false;
     }
     open(cx, &files[next as usize]).is_ok()
+}
+
+/// The videos in the media folder, in the order the file list shows them.
+fn folder_files(cx: &App) -> Vec<PathBuf> {
+    media::library(cx)
+        .entries
+        .iter()
+        .filter(|entry| !entry.is_dir)
+        .map(|entry| entry.path.clone())
+        .collect()
+}
+
+/// Opens a random video from the media folder other than the current one.
+/// Returns whether there was one to open.
+fn step_random(cx: &mut App) -> bool {
+    let current = snapshot(cx).current;
+    let others: Vec<PathBuf> = folder_files(cx)
+        .into_iter()
+        .filter(|file| Some(file) != current.as_ref())
+        .collect();
+    if others.is_empty() {
+        return false;
+    }
+    use std::hash::{BuildHasher, Hasher};
+    // A hasher's seed is random for each new one, which is enough for a shuffle.
+    let mut hasher = std::collections::hash_map::RandomState::new().build_hasher();
+    hasher.write_u8(0);
+    let index = hasher.finish() as usize % others.len();
+    open(cx, &others[index]).is_ok()
 }

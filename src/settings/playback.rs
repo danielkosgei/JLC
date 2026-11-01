@@ -10,14 +10,13 @@ use crate::theme::Theme;
 #[derive(Clone, Copy)]
 pub enum Switch {
     PauseOtherAudio,
-    Shuffle,
     SeekPrecisely,
     ShowThumbnail,
     LoadMatchingMkv,
 }
 
 pub struct PlaybackSettings {
-    switches: [bool; 5],
+    switches: [bool; 4],
 }
 
 impl PlaybackSettings {
@@ -35,7 +34,7 @@ impl Default for PlaybackSettings {
     fn default() -> Self {
         // Every switch starts ON in the design.
         Self {
-            switches: [true; 5],
+            switches: [true; 4],
         }
     }
 }
@@ -52,7 +51,7 @@ pub fn page(
         .w_full()
         .child(startup(theme, settings, cx))
         .child(tracks(theme))
-        .child(order(theme, settings, cx))
+        .child(order(theme))
         .child(seeking(theme, settings, cx))
         .child(files_and_discs(theme, settings, cx))
         .child(advanced_options(theme))
@@ -173,11 +172,7 @@ fn tracks(theme: &Theme) -> impl IntoElement {
         ))
 }
 
-fn order(
-    theme: &Theme,
-    settings: &PlaybackSettings,
-    cx: &Context<SettingsWindow>,
-) -> impl IntoElement {
+fn order(theme: &Theme) -> impl IntoElement {
     section(theme, "Order")
         .child(row_with_info(
             theme,
@@ -196,7 +191,15 @@ fn order(
         .child(row_with_info(
             theme,
             "Shuffle",
-            switch(theme, settings, cx, "switch-shuffle", Switch::Shuffle),
+            toggle(
+                theme,
+                "switch-shuffle",
+                crate::prefs::shuffle(),
+                |_, window, _| {
+                    crate::prefs::set_shuffle(!crate::prefs::shuffle());
+                    window.refresh();
+                },
+            ),
         ))
         .child(row_with_info(
             theme,

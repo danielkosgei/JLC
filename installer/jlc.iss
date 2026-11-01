@@ -47,6 +47,25 @@ Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription:
 [Files]
 Source: "..\dist\staging\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
+[Registry]
+; Adds JLC to the "Open with" list for video files. Windows keeps the user's own
+; default app, so JLC becomes the default only if it is chosen there.
+Root: HKA; Subkey: "Software\Classes\JLC.Media"; ValueType: string; ValueName: ""; ValueData: "Video file"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\JLC.Media\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\jlc.exe,0"
+Root: HKA; Subkey: "Software\Classes\JLC.Media\shell\open"; ValueType: string; ValueName: ""; ValueData: "Open with JLC"
+Root: HKA; Subkey: "Software\Classes\JLC.Media\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\jlc.exe"" ""%1"""
+Root: HKA; Subkey: "Software\Classes\.mkv\OpenWithProgids"; ValueType: none; ValueName: "JLC.Media"; Flags: uninsdeletevalue
+Root: HKA; Subkey: "Software\Classes\.mp4\OpenWithProgids"; ValueType: none; ValueName: "JLC.Media"; Flags: uninsdeletevalue
+Root: HKA; Subkey: "Software\Classes\.m4v\OpenWithProgids"; ValueType: none; ValueName: "JLC.Media"; Flags: uninsdeletevalue
+Root: HKA; Subkey: "Software\Classes\.avi\OpenWithProgids"; ValueType: none; ValueName: "JLC.Media"; Flags: uninsdeletevalue
+Root: HKA; Subkey: "Software\Classes\.mov\OpenWithProgids"; ValueType: none; ValueName: "JLC.Media"; Flags: uninsdeletevalue
+Root: HKA; Subkey: "Software\Classes\.webm\OpenWithProgids"; ValueType: none; ValueName: "JLC.Media"; Flags: uninsdeletevalue
+Root: HKA; Subkey: "Software\Classes\.wmv\OpenWithProgids"; ValueType: none; ValueName: "JLC.Media"; Flags: uninsdeletevalue
+Root: HKA; Subkey: "Software\Classes\.mpg\OpenWithProgids"; ValueType: none; ValueName: "JLC.Media"; Flags: uninsdeletevalue
+Root: HKA; Subkey: "Software\Classes\.mpeg\OpenWithProgids"; ValueType: none; ValueName: "JLC.Media"; Flags: uninsdeletevalue
+Root: HKA; Subkey: "Software\Classes\.ts\OpenWithProgids"; ValueType: none; ValueName: "JLC.Media"; Flags: uninsdeletevalue
+Root: HKA; Subkey: "Software\Classes\.flv\OpenWithProgids"; ValueType: none; ValueName: "JLC.Media"; Flags: uninsdeletevalue
+
 [Icons]
 Name: "{group}\JLC"; Filename: "{app}\jlc.exe"
 Name: "{group}\Uninstall JLC"; Filename: "{uninstallexe}"

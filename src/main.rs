@@ -118,4 +118,3 @@ fn open_handed_over(cx: &mut App, receiver: Receiver<PathBuf>) {
     })
     .detach();
 }
-

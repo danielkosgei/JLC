@@ -236,9 +236,7 @@ pub fn start_pump(cx: &mut App) {
     cx.spawn(async move |cx: &mut AsyncApp| {
         loop {
             cx.background_executor().timer(PUMP_INTERVAL).await;
-            if cx.update(pump).is_err() {
-                break;
-            }
+            cx.update(pump);
         }
     })
     .detach();

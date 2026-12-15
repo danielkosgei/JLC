@@ -217,12 +217,7 @@ pub fn watch(cx: &mut App) {
             let Some(saved) = prefs::load() else {
                 continue;
             };
-            if cx
-                .update(|cx| apply(cx, saved.theme, saved.accent))
-                .is_err()
-            {
-                break;
-            }
+            cx.update(|cx| apply(cx, saved.theme, saved.accent));
         }
     })
     .detach();

@@ -25,7 +25,7 @@ pub fn open(cx: &mut App, path: PathBuf) {
         ..Default::default()
     };
     cx.open_window(options, move |_, cx| cx.new(|_| Preview { path }))
-        .expect("failed to open snapshot preview");
+        .detach_and_log_err(cx);
 }
 
 struct Preview {

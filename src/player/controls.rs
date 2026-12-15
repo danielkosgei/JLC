@@ -865,7 +865,7 @@ fn heat_stops(light: bool) -> [(f32, Hsla); 4] {
 
 /// The outline of the volume wedge in a box of `width` by `height`: thin and
 /// rounded at the left, tallest at the right, centred on the middle line.
-fn wedge_path(origin: Point<Pixels>, width: f32, height: f32) -> Option<Path<Pixels>> {
+fn wedge_path(origin: Point<Pixels>, width: f32, height: f32) -> Option<Path> {
     const LEFT_HALF: f32 = 5.35;
     const RIGHT_HALF: f32 = 13.7;
     const CORNER: f32 = 4.0;

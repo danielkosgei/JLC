@@ -18,7 +18,9 @@ pub struct Workspace {
 }
 
 impl Workspace {
-    pub fn open_window(cx: &mut App) -> Result<WindowHandle<Self>> {
+    /// Opens the main window. Windows open asynchronously in GPUI, so this returns
+    /// a task that resolves to the window handle once it exists.
+    pub fn open_window(cx: &mut App) -> Task<Result<WindowHandle<Self>>> {
         cx.open_window(window_options(cx), |window, cx| {
             set_native_border_color(window, cx);
             crate::theme::follow_system(window);
@@ -38,7 +40,7 @@ impl Workspace {
             });
             let player = cx.new(PlayerView::new);
             // The keyboard shortcuts need the player to have focus from the start.
-            window.focus(&player.read(cx).focus_handle());
+            window.focus(&player.read(cx).focus_handle(), cx);
             cx.new(|_| Self { player })
         })
     }

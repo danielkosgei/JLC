@@ -57,7 +57,7 @@ pub fn open_window(cx: &mut App) {
     };
 
     cx.open_window(options, |_, cx| cx.new(SettingsWindow::new))
-        .expect("failed to open settings window");
+        .detach_and_log_err(cx);
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -132,7 +132,7 @@ pub fn editable_field(
         .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
             this.draft = saved.clone();
             this.editing = Some(field);
-            window.focus(&this.focus);
+            window.focus(&this.focus, cx);
             cx.notify();
         }))
         .child(widgets::typed_field(theme, text, active))

@@ -138,9 +138,10 @@ Windows release builds run without a console window. Debug builds keep one for l
 
 ### Linux
 
-GPUI needs a few system libraries to build. See
-[Zed's Linux build guide](https://github.com/zed-industries/zed/blob/main/docs/src/development/linux.md)
-for your distribution. At runtime the app loads libVLC by its library name (`libvlc.so.5`).
+GPUI needs a few system libraries to build. See the
+[GPUI installation guide](https://gpui.rs/docs/installation/) for the system
+dependencies on your distribution. The Wayland and X11 features of `gpui_platform`
+are enabled for Linux builds. At runtime the app loads libVLC by its library name (`libvlc.so.5`).
 
 To force client-side window decorations:
 

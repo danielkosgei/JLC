@@ -53,7 +53,7 @@ pub fn open(cx: &mut App) {
             media_folder: defaults.media_folder,
         })
     })
-    .expect("failed to open onboarding window");
+    .detach_and_log_err(cx);
 }
 
 pub struct OnboardingView {
@@ -179,10 +179,23 @@ fn next_button(theme: &Theme, last: bool, cx: &Context<OnboardingView>) -> impl 
                     ..Prefs::default()
                 });
                 media::set_folder(cx, this.media_folder.clone());
-                // Open the main window before closing this one, so the app
-                // does not quit when the last window closes.
-                Workspace::open_window(cx).expect("failed to open main window");
-                window.remove_window();
+                // Close this window only after the main window has opened, so the
+                // app does not quit when the last window closes.
+                let main_window = Workspace::open_window(cx);
+                let this_window = window.window_handle();
+                cx.spawn(async move |_, cx| {
+                    if let Err(reason) = main_window.await {
+                        crate::logfile::error(format_args!(
+                            "{}: failed to open main window: {reason}",
+                            crate::APP_NAME
+                        ));
+                        return;
+                    }
+                    cx.update(|cx| {
+                        let _ = this_window.update(cx, |_, window, _| window.remove_window());
+                    });
+                })
+                .detach();
             } else {
                 this.step += 1;
                 cx.notify();
@@ -648,6 +661,7 @@ fn key_cap(theme: &Theme, key: &'static str, wide: bool) -> impl IntoElement {
             offset: point(px(0.), px(6.)),
             blur_radius: px(0.),
             spread_radius: px(0.),
+            inset: false,
         }])
         .text_size(px(16.))
         .line_height(px(28.))

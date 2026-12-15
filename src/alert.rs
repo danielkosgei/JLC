@@ -62,7 +62,7 @@ fn open(
             confirm,
         })
     })
-    .expect("failed to open alert");
+    .detach_and_log_err(cx);
 }
 
 struct AlertView {

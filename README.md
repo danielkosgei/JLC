@@ -5,7 +5,7 @@
 <h1 align="center">JLC</h1>
 
 <p align="center">
-  A VLC-style media player, built on <a href="https://www.gpui.rs">GPUI</a> and playing everything through <a href="https://www.videolan.org/vlc/libvlc.html">libVLC</a>.
+  A VLC-style media player, built on <a href="https://www.gpui.rs">GPUI</a> and playing everything through <a href="https://gstreamer.freedesktop.org">GStreamer</a>.
 </p>
 
 <p align="center">
@@ -63,7 +63,7 @@ To uninstall, use **Apps** in Windows Settings and choose **JLC**.
 sudo apt install ./jlc_amd64.deb
 ```
 
-`apt` installs libVLC and its plugins with JLC. Start JLC from your application menu, or run `jlc`.
+`apt` installs the GStreamer libraries and plugins JLC needs. Start JLC from your application menu, or run `jlc`.
 
 To uninstall:
 
@@ -78,7 +78,7 @@ sudo zypper install ./jlc-x86_64.rpm   # openSUSE
 sudo dnf install ./jlc-x86_64.rpm      # Fedora
 ```
 
-The package installs libVLC and its plugins with JLC. Start JLC from your application menu, or run `jlc`.
+The package installs the GStreamer libraries and plugins JLC needs. Start JLC from your application menu, or run `jlc`.
 
 To uninstall:
 
@@ -95,7 +95,7 @@ Your settings and library data are kept in `%APPDATA%\jlc` on Windows, and in `~
 
 ## Features
 
-- **Playback through libVLC**, so the formats and codecs are the ones VLC plays.
+- **Playback through GStreamer**, with the codecs from the GStreamer plugin sets.
 - **Library**: a media folder for videos, a music folder for songs, saved network streams, and playlists.
 - **Resume and Continue Watching**: videos pick up where you left them, and the Home screen lists what you have not finished.
 - **Subtitles**: add subtitle files, switch tracks, and adjust audio and subtitle delay.
@@ -122,7 +122,7 @@ Your settings and library data are kept in `%APPDATA%\jlc` on Windows, and in `~
 
 ## Build from source
 
-You need a recent stable [Rust](https://rustup.rs) toolchain (edition 2024), and libVLC 3.0 installed, so the app can find it when it runs.
+You need a recent stable [Rust](https://rustup.rs) toolchain (edition 2024), and the GStreamer 1.28 MSVC SDK on Windows, or the GStreamer development packages on Linux, so the app builds and can find its libraries when it runs.
 
 ```sh
 cargo run
@@ -141,7 +141,7 @@ Windows release builds run without a console window. Debug builds keep one for l
 GPUI needs a few system libraries to build. See the
 [GPUI installation guide](https://gpui.rs/docs/installation/) for the system
 dependencies on your distribution. The Wayland and X11 features of `gpui_platform`
-are enabled for Linux builds. At runtime the app loads libVLC by its library name (`libvlc.so.5`).
+are enabled for Linux builds. Install the GStreamer development packages (`libgstreamer1.0-dev`, `libgstreamer-plugins-base1.0-dev`) and the plugin sets your media needs.
 
 To force client-side window decorations:
 
@@ -153,15 +153,12 @@ JLC_WINDOW_DECORATIONS=client cargo run
 
 ```
 crates/
-  libvlc-sys/            Raw libVLC 3.0 bindings, generated and loaded at runtime
-  libvlc/                Safe wrapper: players, media, events, video, tracks, equalizer
 installer/
   jlc.iss                Inno Setup script for the Windows installer
 scripts/
-  regen-vlc-bindings.ps1 Regenerates the libVLC bindings from the vendored headers
   generate_icons.py      Regenerates the PNGs and .ico from app-icon.svg
 src/
-  engine.rs              The one libVLC player: commands, events, playback state
+  engine.rs              The one GStreamer player: commands, bus messages, playback state
   media.rs               Media folder and music library
   streams.rs             Saved network streams
   playlists.rs           Saved playlists
@@ -187,7 +184,7 @@ Licensed under either of
 
 at your option.
 
-libVLC is licensed under the LGPL 2.1 or later. The Windows installer includes its licence text and the plugins
+GStreamer is licensed under the LGPL 2.1 or later. The Windows installer includes the GStreamer DLLs and plugins
 it uses. See `THIRD-PARTY.txt` in the installed folder.
 
 Unless you explicitly state otherwise, any contribution intentionally submitted for inclusion in this project by

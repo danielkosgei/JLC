@@ -29,7 +29,8 @@ use std::{
     time::Duration,
 };
 
-use gpui::{App, Application, AsyncApp};
+use gpui::{App, AsyncApp, QuitMode, TaskExt};
+use gpui_platform::application;
 
 use workspace::Workspace;
 
@@ -53,8 +54,10 @@ fn main() {
         return;
     }
 
-    Application::new()
+    application()
         .with_assets(assets::Assets)
+        // Quit when the last window closes, on every platform.
+        .with_quit_mode(QuitMode::LastWindowClosed)
         .run(move |cx: &mut App| {
             theme::init(cx);
             theme::watch(cx);
@@ -72,11 +75,10 @@ fn main() {
             } else {
                 engine::start_pump(cx);
             }
-            quit_when_last_window_closes(cx);
 
             // The first run shows only the setup. After it, the main window opens.
             if prefs::load().is_some() {
-                Workspace::open_window(cx).expect("failed to open main window");
+                Workspace::open_window(cx).detach_and_log_err(cx);
             } else {
                 onboarding::open(cx);
             }
@@ -107,24 +109,11 @@ fn open_handed_over(cx: &mut App, receiver: Receiver<PathBuf>) {
             cx.background_executor().timer(INCOMING_INTERVAL).await;
             let latest = receiver.try_iter().last();
             if let Some(path) = latest {
-                let opened = cx.update(|cx| {
+                cx.update(|cx| {
                     cx.activate(true);
                     open_file(cx, &path);
                 });
-                if opened.is_err() {
-                    break;
-                }
             }
-        }
-    })
-    .detach();
-}
-
-/// Windows already exits when the last window closes; macOS and Linux don't.
-fn quit_when_last_window_closes(cx: &mut App) {
-    cx.on_window_closed(|cx| {
-        if cx.windows().is_empty() {
-            cx.quit();
         }
     })
     .detach();

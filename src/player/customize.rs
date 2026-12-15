@@ -116,6 +116,7 @@ pub fn overlay(theme: &Theme, draft: &Layout, cx: &Context<PlayerView>) -> impl 
             offset: point(px(0.), px(8.)),
             blur_radius: px(15.),
             spread_radius: px(0.),
+            inset: false,
         }])
         // Dropping a control from the bar onto the dialog takes it off the bar.
         .on_drop(cx.listener(|this, dragged: &Dragged, _, cx| {

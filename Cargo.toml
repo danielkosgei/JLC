@@ -10,7 +10,10 @@ repository = "https://github.com/danielkosgei/JLC"
 description = "A VLC-style media player built on GPUI, playing media through libVLC"
 
 [dependencies]
-gpui = "0.2.2"
+gpui = "0.3.0"
+# Picks the native backend for the OS. Features follow gpui.rs: font-kit draws
+# text on macOS, wayland and x11 open windows on Linux and FreeBSD.
+gpui_platform = { version = "0.3.0", features = ["font-kit", "wayland", "x11"] }
 # The same version gpui uses, so video frames can be drawn as gpui images.
 image = "0.25"
 serde = { version = "1", features = ["derive"] }

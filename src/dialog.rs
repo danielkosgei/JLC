@@ -73,10 +73,10 @@ pub fn open(cx: &mut App, dialog: Dialog) {
             focus: cx.focus_handle(),
         });
         // The network dialog takes typing as soon as it opens.
-        window.focus(&view.read(cx).focus.clone());
+        window.focus(&view.read(cx).focus.clone(), cx);
         view
     })
-    .expect("failed to open dialog");
+    .detach_and_log_err(cx);
 }
 
 pub struct DialogView {
@@ -141,12 +141,17 @@ impl DialogView {
         cx.spawn(async move |_, cx| {
             if let Ok(Ok(Some(paths))) = picked.await {
                 if let Some(path) = paths.first() {
-                    let loaded = cx.update(|cx| crate::engine::add_subtitle(cx, path));
-                    if let Ok(Err(reason)) = loaded {
-                        crate::logfile::error(format_args!("could not add subtitles: {reason}"));
-                    }
+                    cx.update(|cx| {
+                        if let Err(reason) = crate::engine::add_subtitle(cx, path) {
+                            crate::logfile::error(format_args!(
+                                "could not add subtitles: {reason}"
+                            ));
+                        }
+                    });
                 }
-                let _ = cx.update(|cx| handle.update(cx, |_, window, _| window.remove_window()));
+                cx.update(|cx| {
+                    let _ = handle.update(cx, |_, window, _| window.remove_window());
+                });
             }
         })
         .detach();

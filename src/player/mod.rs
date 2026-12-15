@@ -454,7 +454,7 @@ impl Render for PlayerView {
             self.shown_title = title;
         }
         let snapshot = engine::snapshot(cx);
-        if snapshot.state == libvlc::State::Playing
+        if snapshot.state == engine::State::Playing
             && let Some(current) = snapshot.current
             && self.fullscreened_for.as_ref() != Some(&current)
         {

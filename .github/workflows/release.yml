@@ -11,9 +11,9 @@ on:
 
 env:
   CARGO_TERM_COLOR: always
-  # The libVLC version the Windows installer bundles. Keep it at the version the
-  # app is tested against.
-  VLC_VERSION: 3.0.24
+  # The GStreamer version the Windows installer bundles. Keep it at the version
+  # the app is tested against.
+  GST_VERSION: 1.28.9
 
 jobs:
   windows:
@@ -26,57 +26,35 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
+      - name: Install GStreamer
+        shell: pwsh
+        run: |
+          $url = "https://gstreamer.freedesktop.org/data/pkg/windows/$env:GST_VERSION/msvc/gstreamer-1.0-msvc-x86_64-$env:GST_VERSION.exe"
+          Invoke-WebRequest -Uri $url -OutFile gstreamer.exe
+          Start-Process -FilePath gstreamer.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait
+          $root = "C:\Program Files\gstreamer\1.0\msvc_x86_64"
+          "GSTREAMER_1_0_ROOT_MSVC_X86_64=$root" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          "PKG_CONFIG_PATH=$root\lib\pkgconfig" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          "$root\bin" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+
       - name: Build
         run: cargo build --release
 
-      - name: Fetch libVLC
-        shell: bash
-        run: |
-          base="https://download.videolan.org/pub/videolan/vlc/${VLC_VERSION}/win64"
-          curl -sSfL -o vlc.7z "$base/vlc-${VLC_VERSION}-win64.7z"
-          curl -sSfL -o vlc.7z.sha256 "$base/vlc-${VLC_VERSION}-win64.7z.sha256"
-          expected=$(cut -d' ' -f1 vlc.7z.sha256)
-          actual=$(sha256sum vlc.7z | cut -d' ' -f1)
-          if [ "$expected" != "$actual" ]; then
-            echo "libVLC checksum does not match"
-            exit 1
-          fi
-          7z x vlc.7z \
-            "vlc-${VLC_VERSION}/libvlc.dll" \
-            "vlc-${VLC_VERSION}/libvlccore.dll" \
-            "vlc-${VLC_VERSION}/plugins" \
-            "vlc-${VLC_VERSION}/vlc-cache-gen.exe" \
-            "vlc-${VLC_VERSION}/COPYING.txt" \
-            -o"$RUNNER_TEMP/vlc"
-
-      - name: Prune libVLC to what the app uses
-        shell: bash
-        run: |
-          # Interfaces, visualizers, remote control, scripting, discovery,
-          # metadata fetchers, streaming output and logging are not used.
-          root="$RUNNER_TEMP/vlc/vlc-${VLC_VERSION}"
-          cd "$root/plugins"
-          rm -rf gui visualization stream_out access_output control lua \
-            services_discovery meta_engine keystore logger
-          # A plugin cache lets libVLC start without scanning every plugin.
-          "$root/vlc-cache-gen.exe" .
-
       - name: Stage the installed files
-        shell: bash
+        shell: pwsh
         run: |
-          stage="dist/staging"
-          mkdir -p "$stage"
-          cp target/release/jlc.exe "$stage/"
-          cp "$RUNNER_TEMP/vlc/vlc-${VLC_VERSION}/libvlc.dll" "$stage/"
-          cp "$RUNNER_TEMP/vlc/vlc-${VLC_VERSION}/libvlccore.dll" "$stage/"
-          cp -r "$RUNNER_TEMP/vlc/vlc-${VLC_VERSION}/plugins" "$stage/"
-          cp "$RUNNER_TEMP/vlc/vlc-${VLC_VERSION}/COPYING.txt" "$stage/libvlc-COPYING.txt"
-          cp LICENSE-MIT LICENSE-APACHE "$stage/"
-          cat > "$stage/THIRD-PARTY.txt" <<EOF
-          libVLC ${VLC_VERSION} (libvlc.dll, libvlccore.dll and plugins/) is
-          licensed under the LGPL 2.1 or later. Its licence text is in
-          libvlc-COPYING.txt. Source: https://download.videolan.org/pub/videolan/vlc/${VLC_VERSION}/
-          EOF
+          $stage = "dist\staging"
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          Copy-Item target\release\jlc.exe $stage
+          # The runtime DLLs and the plugins the app loads at startup.
+          $root = "C:\Program Files\gstreamer\1.0\msvc_x86_64"
+          Get-ChildItem "$root\bin" -Filter *.dll | Copy-Item -Destination $stage
+          Copy-Item "$root\lib\gstreamer-1.0" "$stage\gstreamer-1.0" -Recurse
+          Copy-Item LICENSE-MIT, LICENSE-APACHE $stage
+          Set-Content -Path "$stage\THIRD-PARTY.txt" -Encoding utf8 -Value @(
+            "GStreamer $env:GST_VERSION (the DLLs and gstreamer-1.0 plugins) is licensed",
+            "under the LGPL 2.1 or later. Source: https://gstreamer.freedesktop.org/download/"
+          )
 
       - name: Install Inno Setup
         run: choco install innosetup --no-progress -y
@@ -105,7 +83,10 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y \
             libasound2-dev libfontconfig-dev libwayland-dev libx11-xcb-dev \
-            libxkbcommon-x11-dev libvulkan-dev libssl-dev libzstd-dev
+            libxkbcommon-x11-dev libvulkan-dev libssl-dev libzstd-dev \
+            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
+            gstreamer1.0-plugins-bad gstreamer1.0-libav
 
       - uses: dtolnay/rust-toolchain@stable
 

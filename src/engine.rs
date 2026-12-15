@@ -1,39 +1,27 @@
-//! The media engine: libVLC, loaded at startup, and the one player the app uses.
+//! The media engine: GStreamer, through one `playbin` that the app owns.
 //!
-//! libVLC is looked for next to the exe first, where a release build ships it.
-//! In development it falls back to an installed VLC, so `cargo run` works
-//! without copying files around.
-//!
-//! The UI reads [`Snapshot`] and calls the commands here. A timer calls
-//! [`pump`] a few times a second, which applies the player's events to the
+//! Frames come out of an `appsink` as BGRA, which gpui draws directly. The UI
+//! reads [`Snapshot`] and calls the commands here. A timer calls [`pump`] a few
+//! times a second, which applies the bus messages and video frames to the
 //! snapshot and redraws the windows.
 
 use std::{
+    cell::Cell,
     path::{Path, PathBuf},
+    rc::Rc,
+    sync::{Arc, Mutex},
     time::Duration,
 };
 
-use std::{cell::Cell, rc::Rc, sync::Arc};
-
 use gpui::{App, AsyncApp, Bounds, Global, Pixels, RenderImage};
-use libvlc::{Event, Instance, Media, Player, State, Track, VideoFrame};
+use gstreamer as gst;
+use gstreamer::prelude::*;
+use gstreamer_app as gst_app;
 
 use crate::{media, progress};
 
-/// The libVLC library's file name on this platform.
-#[cfg(windows)]
-const LIBVLC_NAME: &str = "libvlc.dll";
-#[cfg(target_os = "macos")]
-const LIBVLC_NAME: &str = "libvlc.dylib";
-#[cfg(all(unix, not(target_os = "macos")))]
-const LIBVLC_NAME: &str = "libvlc.so.5";
-
-/// Where a development build finds an installed VLC on Windows.
-#[cfg(windows)]
-const INSTALLED_VLC_DLL: &str = r"C:\Program Files\VideoLAN\VLC\libvlc.dll";
-
-/// How often the player's events and video frames are applied to the UI. About
-/// one frame at 60 Hz, so video isn't held back by the timer.
+/// How often the bus and video frames are applied to the UI. About one frame at
+/// 60 Hz, so video isn't held back by the timer.
 const PUMP_INTERVAL: Duration = Duration::from_millis(16);
 
 /// How often the playing position is saved, in milliseconds.
@@ -47,30 +35,65 @@ const START_VOLUME: i32 = 50;
 
 pub const SKIP_SEEK: i64 = 15_000;
 
+/// The centre frequencies of GStreamer's ten-band equalizer, in Hz.
+const BAND_HZ: [f32; 10] = [
+    29.0, 59.0, 119.0, 237.0, 474.0, 947.0, 1889.0, 3770.0, 7523.0, 15011.0,
+];
+
+/// The playbin flags that switch audio and subtitles on and off.
+const PLAY_FLAG_AUDIO: u32 = 1 << 1;
+const PLAY_FLAG_TEXT: u32 = 1 << 2;
+
 pub struct Engine {
-    instance: Instance,
-    player: Player,
-    now: Snapshot,
+    playbin: gst::Element,
+    bus: gst::Bus,
+    /// The latest decoded picture, written by the appsink's thread.
+    frames: Arc<Mutex<FrameSlot>>,
+    /// The last frame number applied to the UI.
+    applied_frame: u64,
     /// The video frame to draw now.
     frame: Option<Arc<RenderImage>>,
     /// Frames replaced or stopped. The window that drew them drops them.
     retired: Vec<Arc<RenderImage>>,
+    /// The `audioamplify` element that holds the preamp.
+    preamp: gst::Element,
+    /// The `equalizer-10bands` element.
+    equalizer: gst::Element,
+    /// The `videobalance` element for hue, brightness, contrast and saturation.
+    balance: gst::Element,
+    /// The `gamma` element.
+    gamma: gst::Element,
+    /// The equalizer's preamp and band gains, in decibels.
+    preamp_db: f32,
+    band_db: [f32; 10],
+    /// The Essential adjustments, in the ranges of [`Adjust::range`].
+    adjust_values: [f32; 5],
+    now: Snapshot,
     /// Where the current video resumes once it starts playing.
     resume_at: Option<i64>,
+    /// The playback rate to apply once a file starts playing.
+    rate: f64,
+    /// Whether seeks land on the exact frame rather than the nearest key frame.
+    precise_seek: bool,
     /// The position last saved for the current video, in milliseconds.
     last_saved: i64,
     /// Files queued to play after the current one, first to last.
     queue: Vec<PathBuf>,
-    /// The equalizer applied to the player's audio.
-    equalizer: libvlc::Equalizer,
-    /// The centre frequency of each band, in Hz.
-    band_hz: Vec<f32>,
     /// Where each slider was last painted: the preamp, then each band.
     band_bounds: Vec<BandBounds>,
     /// Where each Essential slider was last painted, in the order of `ADJUSTMENTS`.
     adjust_bounds: Vec<BandBounds>,
     /// Where the audio and subtitle delay sliders were last painted: audio, then subtitles.
     delay_bounds: Vec<BandBounds>,
+}
+
+/// The newest decoded picture, as BGRA. `pixels` is taken by [`pump`].
+#[derive(Default)]
+struct FrameSlot {
+    seq: u64,
+    width: u32,
+    height: u32,
+    pixels: Option<Vec<u8>>,
 }
 
 /// Where an equalizer slider was last painted, for turning a pointer position
@@ -86,8 +109,21 @@ pub struct Band {
 
 impl Global for Engine {}
 
+/// The state of the player, as the UI shows it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum State {
+    Idle,
+    Opening,
+    Buffering,
+    Playing,
+    Paused,
+    Stopped,
+    Ended,
+    Error,
+}
+
 /// The playback values the UI shows. Each command updates it straight away,
-/// and the player's events correct it.
+/// and the bus messages correct it.
 #[derive(Clone)]
 pub struct Snapshot {
     pub state: State,
@@ -136,7 +172,23 @@ impl Snapshot {
     }
 }
 
-/// Why libVLC could not start, kept so the player can say so.
+/// A track of the current file. Id -1 is "Disable", as in the track menus.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Track {
+    pub id: i32,
+    pub name: String,
+}
+
+/// The audio and subtitle tracks of the current file, and which are playing.
+#[derive(Default)]
+pub struct Tracks {
+    pub audio: Vec<Track>,
+    pub audio_current: i32,
+    pub subtitles: Vec<Track>,
+    pub subtitle_current: i32,
+}
+
+/// Why GStreamer could not start, kept so the player can say so.
 pub struct Unavailable(pub String);
 
 impl Global for Unavailable {}
@@ -154,62 +206,123 @@ pub fn notice(cx: &App) -> Option<String> {
         .or_else(|| snapshot(cx).message)
 }
 
-/// The engine, or nothing if libVLC didn't load. Commands do nothing without it.
+/// The engine, or nothing if GStreamer didn't start. Commands do nothing without it.
 fn engine_mut(cx: &mut App) -> Option<&mut Engine> {
     cx.has_global::<Engine>().then(|| cx.global_mut::<Engine>())
 }
 
-/// Loads libVLC and creates the player. Call once at startup.
+/// Starts GStreamer and builds the player. Call once at startup.
 pub fn init(cx: &mut App) -> Result<(), String> {
-    let dll = find_libvlc().ok_or_else(|| {
-        format!("{LIBVLC_NAME} was not found next to the app or in the VLC install")
-    })?;
-
-    let lib = libvlc::load(&dll).map_err(|err| err.to_string())?;
-    // Hardware decoding (D3D11VA) failed to get frame buffers on the test
-    // machine, so decoding runs in software until that is investigated.
-    // The hardware decoding switch is a Windows (Direct3D) option.
-    let mut options = vec!["--no-video-title-show"];
-    if cfg!(windows) {
-        options.push("--avcodec-hw=none");
-    }
+    gst::init().map_err(|err| format!("GStreamer could not start: {err}"))?;
     let saved = crate::prefs::load().unwrap_or_default();
-    let instance_args = crate::options::instance_args(&saved.options);
-    options.extend(instance_args.iter().map(String::as_str));
-    let instance = Instance::new(&lib, &options).map_err(|err| err.to_string())?;
-    let player = Player::new(&instance).map_err(|err| err.to_string())?;
-    player
-        .set_volume(START_VOLUME)
-        .map_err(|err| err.to_string())?;
-    let equalizer = libvlc::Equalizer::flat(&lib).map_err(|err| err.to_string())?;
-    player
-        .set_equalizer(&equalizer)
-        .map_err(|err| err.to_string())?;
-    let band_hz = libvlc::band_frequencies(&lib);
-    let band_bounds = (0..=band_hz.len())
-        .map(|_| Rc::new(Cell::new(None)))
-        .collect();
-    player.enable_adjust();
-    let delay_bounds = (0..2).map(|_| Rc::new(Cell::new(None))).collect();
-    let adjust_bounds = (0..libvlc::ADJUSTMENTS.len())
-        .map(|_| Rc::new(Cell::new(None)))
-        .collect();
+    let options = saved.options;
 
-    cx.set_global(Engine {
-        instance,
-        player,
-        now: Snapshot::default(),
+    let playbin = gst::ElementFactory::make("playbin")
+        .build()
+        .map_err(|err| format!("playbin is missing: {err}"))?;
+
+    // Preamp and equalizer: audioamplify feeds the ten-band equalizer.
+    let audio_filter = gst::parse::bin_from_description(
+        "audioconvert ! audioamplify name=preamp ! equalizer-10bands name=equalizer ! audioconvert",
+        true,
+    )
+    .map_err(|err| err.to_string())?;
+    let preamp = audio_filter
+        .by_name("preamp")
+        .ok_or("audioamplify is missing")?;
+    let equalizer = audio_filter
+        .by_name("equalizer")
+        .ok_or("equalizer-10bands is missing")?;
+
+    // Video: colour balance and gamma, then the picture goes to the appsink.
+    let video_sink = gst::parse::bin_from_description(
+        "videoconvert ! videobalance name=balance ! gamma name=gamma ! videoconvert ! videoscale ! appsink name=frames sync=true max-buffers=1 drop=true",
+        true,
+    )
+    .map_err(|err| err.to_string())?;
+    let balance = video_sink
+        .by_name("balance")
+        .ok_or("videobalance is missing")?;
+    let gamma = video_sink.by_name("gamma").ok_or("gamma is missing")?;
+    let frames_sink: gst_app::AppSink = video_sink
+        .by_name("frames")
+        .ok_or("appsink is missing")?
+        .downcast()
+        .map_err(|_| "appsink has the wrong type".to_string())?;
+    frames_sink.set_caps(Some(
+        &gst::Caps::builder("video/x-raw")
+            .field("format", "BGRA")
+            .build(),
+    ));
+
+    let frames = Arc::new(Mutex::new(FrameSlot::default()));
+    let slot = frames.clone();
+    frames_sink.set_callbacks(
+        gst_app::AppSinkCallbacks::builder()
+            .new_sample(move |sink| {
+                let sample = sink.pull_sample().map_err(|_| gst::FlowError::Eos)?;
+                let caps = sample.caps().ok_or(gst::FlowError::Error)?;
+                let structure = caps.structure(0).ok_or(gst::FlowError::Error)?;
+                let width = structure
+                    .get::<i32>("width")
+                    .map_err(|_| gst::FlowError::Error)?;
+                let height = structure
+                    .get::<i32>("height")
+                    .map_err(|_| gst::FlowError::Error)?;
+                let buffer = sample.buffer().ok_or(gst::FlowError::Error)?;
+                let map = buffer.map_readable().map_err(|_| gst::FlowError::Error)?;
+                if let Ok(mut slot) = slot.lock() {
+                    slot.width = width as u32;
+                    slot.height = height as u32;
+                    slot.pixels = Some(map.as_slice().to_vec());
+                    slot.seq += 1;
+                }
+                Ok(gst::FlowSuccess::Ok)
+            })
+            .build(),
+    );
+
+    let audio_filter: gst::Element = audio_filter.upcast();
+    let video_sink: gst::Element = video_sink.upcast();
+    playbin.set_property("audio-filter", &audio_filter);
+    playbin.set_property("video-sink", &video_sink);
+    playbin.set_property("volume", f64::from(START_VOLUME) / 100.0);
+    if !options.subtitle_font.is_empty() {
+        playbin.set_property("subtitle-font-desc", options.subtitle_font.as_str());
+    }
+    set_play_flags(&playbin, PLAY_FLAG_AUDIO, options.audio_enabled);
+    set_play_flags(&playbin, PLAY_FLAG_TEXT, options.subtitles_enabled);
+
+    let bus = playbin.bus().ok_or("playbin has no bus")?;
+    let band_count = BAND_HZ.len();
+    let engine = Engine {
+        playbin,
+        bus,
+        frames,
+        applied_frame: 0,
         frame: None,
         retired: Vec::new(),
+        preamp,
+        equalizer,
+        balance,
+        gamma,
+        preamp_db: 0.0,
+        band_db: [0.0; 10],
+        adjust_values: ADJUSTMENTS.map(Adjust::default_value),
+        now: Snapshot::default(),
         resume_at: None,
+        rate: 1.0,
+        precise_seek: options.seek_precisely,
         last_saved: 0,
         queue: Vec::new(),
-        equalizer,
-        band_hz,
-        band_bounds,
-        adjust_bounds,
-        delay_bounds,
-    });
+        band_bounds: (0..=band_count).map(|_| Rc::new(Cell::new(None))).collect(),
+        adjust_bounds: (0..ADJUSTMENTS.len())
+            .map(|_| Rc::new(Cell::new(None)))
+            .collect(),
+        delay_bounds: (0..2).map(|_| Rc::new(Cell::new(None))).collect(),
+    };
+    apply_adjustments(&engine);
+    cx.set_global(engine);
     Ok(())
 }
 
@@ -218,7 +331,7 @@ pub fn init(cx: &mut App) -> Result<(), String> {
 pub fn restart(cx: &mut App) {
     let current = snapshot(cx).current;
     if let Some(engine) = cx.try_global::<Engine>() {
-        engine.player.stop();
+        let _ = engine.playbin.set_state(gst::State::Null);
     }
     cx.remove_global::<Engine>();
     if let Err(reason) = init(cx) {
@@ -242,27 +355,6 @@ pub fn start_pump(cx: &mut App) {
     .detach();
 }
 
-/// The bundled library if it exists, else the installed VLC on Windows. Elsewhere
-/// the system's library paths are searched by name.
-fn find_libvlc() -> Option<PathBuf> {
-    let bundled = std::env::current_exe()
-        .ok()
-        .and_then(|exe| exe.parent().map(|dir| dir.join(LIBVLC_NAME)));
-    if let Some(bundled) = bundled.filter(|path| path.exists()) {
-        return Some(bundled);
-    }
-
-    #[cfg(windows)]
-    {
-        let installed = Path::new(INSTALLED_VLC_DLL);
-        installed.exists().then(|| installed.to_path_buf())
-    }
-    #[cfg(not(windows))]
-    {
-        Some(PathBuf::from(LIBVLC_NAME))
-    }
-}
-
 /// What the UI should show. With no engine, nothing is playing.
 pub fn snapshot(cx: &App) -> Snapshot {
     cx.try_global::<Engine>()
@@ -283,95 +375,96 @@ pub fn take_retired(cx: &mut App) -> Vec<Arc<RenderImage>> {
         .unwrap_or_default()
 }
 
-/// Applies the events and video frames the player has produced since the last
-/// call. When playback reaches the end of a file, the next file starts.
+/// Applies the bus messages and video frames since the last call. When playback
+/// reaches the end of a file, the next file starts.
 pub fn pump(cx: &mut App) {
-    let Some(engine) = cx.try_global::<Engine>() else {
-        return;
-    };
-    let events: Vec<Event> = engine.player.events().try_iter().collect();
-    let video = engine.player.video().take_latest();
-    if events.is_empty() && video.is_none() {
+    if !cx.has_global::<Engine>() {
         return;
     }
-
     let mut ended = false;
-    let mut errored = false;
-    let started = events.iter().any(|event| matches!(event, Event::Playing));
-    let timed = events
-        .iter()
-        .any(|event| matches!(event, Event::TimeChanged(_)));
+    let mut errored: Option<String> = None;
+    let mut started = false;
     {
         let engine = cx.global_mut::<Engine>();
-        if let Some(frame) = video.and_then(render_image) {
-            engine.retired.extend(engine.frame.replace(frame));
+        let messages: Vec<gst::Message> = std::iter::from_fn(|| engine.bus.pop()).collect();
+        let picture = take_new_frame(engine);
+        if let Some(image) = picture.and_then(render_image) {
+            engine.retired.extend(engine.frame.replace(image));
         }
-        for event in events {
-            let now = &mut engine.now;
-            match event {
-                Event::Opening => now.state = State::Opening,
-                // libVLC reports buffering while a file plays too. Only a cache that
-                // is still filling counts as buffering; once it is full the player
-                // is back to playing, or paused if it was paused.
-                Event::Buffering(progress) => {
-                    if progress < 1.0 {
-                        now.state = State::Buffering;
-                    } else if now.state == State::Buffering {
-                        now.state = if engine.player.is_playing() {
-                            State::Playing
-                        } else {
-                            State::Paused
-                        };
+        for message in messages {
+            match message.view() {
+                gst::MessageView::StateChanged(change) => {
+                    // Only the playbin's own state matters, not its children's.
+                    if message.src() != Some(engine.playbin.upcast_ref::<gst::Object>()) {
+                        continue;
+                    }
+                    let now = &mut engine.now;
+                    match change.current() {
+                        gst::State::Playing if now.state != State::Buffering => {
+                            if now.state != State::Playing {
+                                started = true;
+                            }
+                            now.state = State::Playing;
+                            crate::screensaver::set_playing(true);
+                        }
+                        gst::State::Paused if now.state != State::Buffering => {
+                            now.state = State::Paused;
+                            crate::screensaver::set_playing(false);
+                        }
+                        gst::State::Ready | gst::State::Null if now.current.is_some() => {
+                            now.state = State::Stopped;
+                            crate::screensaver::set_playing(false);
+                        }
+                        _ => {}
                     }
                 }
-                Event::Playing => {
-                    now.state = State::Playing;
-                    crate::screensaver::set_playing(true);
+                gst::MessageView::Buffering(buffering) => {
+                    let now = &mut engine.now;
+                    if buffering.percent() < 100 {
+                        now.state = State::Buffering;
+                    } else if now.state == State::Buffering {
+                        now.state = State::Playing;
+                    }
                 }
-                Event::Paused => {
-                    now.state = State::Paused;
-                    crate::screensaver::set_playing(false);
-                }
-                Event::Stopped => {
-                    now.state = State::Stopped;
-                    crate::screensaver::set_playing(false);
-                }
-                Event::EndReached => {
-                    now.state = State::Ended;
+                gst::MessageView::Eos(_) => {
+                    engine.now.state = State::Ended;
                     crate::screensaver::set_playing(false);
                     ended = true;
                 }
-                Event::EncounteredError => {
-                    errored = true;
-                    now.state = State::Error;
-                    crate::screensaver::set_playing(false);
-                    now.message = Some("This file could not be played.".into());
+                gst::MessageView::Error(error) => {
+                    errored = Some(error.error().message().to_string());
                 }
-                Event::TimeChanged(ms) => now.time = ms,
-                Event::PositionChanged(position) => now.position = position,
-                Event::LengthChanged(ms) => now.length = ms,
-                Event::Muted(muted) => now.muted = muted,
-                Event::VolumeChanged(volume) => now.volume = (volume * 100.0).round() as i32,
+                _ => {}
             }
         }
-        // A video resumes where it was left, once it is playing.
-        if started && let Some(ms) = engine.resume_at.take() {
-            engine.player.set_time(ms);
+        if started {
+            // A video resumes where it was left, and keeps its speed, once it plays.
+            if let Some(ms) = engine.resume_at.take() {
+                seek_to_ns(engine, ms as u64 * 1_000_000, None);
+            }
+            if (engine.rate - 1.0).abs() > f64::EPSILON
+                && let Some(at) = engine.playbin.query_position::<gst::ClockTime>()
+            {
+                seek_rate(engine, at.nseconds(), engine.rate);
+            }
         }
+        update_times(engine);
     }
 
-    let last_saved = cx
-        .try_global::<Engine>()
-        .map_or(0, |engine| engine.last_saved);
+    let (timed, last_saved) = {
+        let engine = cx.global::<Engine>();
+        (engine.now.time >= 0, engine.last_saved)
+    };
     if timed && snapshot(cx).time - last_saved >= SAVE_INTERVAL_MS {
         remember(cx);
     }
-    if errored {
-        crate::alert::error(
-            cx,
-            "Playback failed",
-            "This file could not be played.".into(),
-        );
+    if let Some(reason) = errored {
+        let message = format!("This file could not be played: {reason}");
+        let engine = cx.global_mut::<Engine>();
+        engine.now.state = State::Error;
+        engine.now.message = Some(message.clone());
+        crate::screensaver::set_playing(false);
+        crate::alert::error(cx, "Playback failed", message);
     }
     if ended {
         let now = snapshot(cx);
@@ -381,6 +474,41 @@ pub fn pump(cx: &mut App) {
         advance(cx);
     }
     cx.refresh_windows();
+}
+
+/// Takes the newest picture if it is one the UI has not seen, as pixels for gpui.
+fn take_new_frame(engine: &mut Engine) -> Option<(u32, u32, Vec<u8>)> {
+    let mut slot = engine.frames.lock().ok()?;
+    if slot.seq == engine.applied_frame || slot.width == 0 {
+        return None;
+    }
+    engine.applied_frame = slot.seq;
+    let pixels = slot.pixels.take()?;
+    Some((slot.width, slot.height, pixels))
+}
+
+/// Wraps a decoded BGRA picture for gpui, which draws BGRA.
+fn render_image((width, height, pixels): (u32, u32, Vec<u8>)) -> Option<Arc<RenderImage>> {
+    let pixels = image::RgbaImage::from_raw(width, height, pixels)?;
+    Some(Arc::new(RenderImage::new(vec![image::Frame::new(pixels)])))
+}
+
+/// Copies the playing position, length, volume and mute into the snapshot.
+fn update_times(engine: &mut Engine) {
+    if engine.now.current.is_none() {
+        return;
+    }
+    if let Some(time) = engine.playbin.query_position::<gst::ClockTime>() {
+        engine.now.time = (time.nseconds() / 1_000_000) as i64;
+    }
+    if let Some(length) = engine.playbin.query_duration::<gst::ClockTime>() {
+        engine.now.length = (length.nseconds() / 1_000_000) as i64;
+    }
+    if engine.now.length > 0 && engine.now.time >= 0 {
+        engine.now.position = (engine.now.time as f32 / engine.now.length as f32).clamp(0.0, 1.0);
+    }
+    engine.now.volume = (engine.playbin.property::<f64>("volume") * 100.0).round() as i32;
+    engine.now.muted = engine.playbin.property::<bool>("mute");
 }
 
 /// Saves where the current video was left, so it can resume later.
@@ -400,12 +528,6 @@ fn remember(cx: &mut App) {
     cx.global_mut::<Engine>().last_saved = time;
 }
 
-/// Wraps a decoded frame for gpui. Its pixels are BGRA, which gpui draws.
-fn render_image(frame: VideoFrame) -> Option<Arc<RenderImage>> {
-    let pixels = image::RgbaImage::from_raw(frame.width, frame.height, frame.pixels)?;
-    Some(Arc::new(RenderImage::new(vec![image::Frame::new(pixels)])))
-}
-
 /// Loads a file and starts it, from where it was left.
 pub fn open(cx: &mut App, path: &Path) -> Result<(), String> {
     remember(cx);
@@ -416,9 +538,9 @@ pub fn open(cx: &mut App, path: &Path) -> Result<(), String> {
     let Some(engine) = engine_mut(cx) else {
         return Err("playback is unavailable".into());
     };
-    let result = Media::from_path(&engine.instance, path)
-        .map_err(|err| err.to_string())
-        .and_then(|media| start(engine, &media, path.to_owned(), resume));
+    let uri = gst::glib::filename_to_uri(path, None).map_err(|err| err.to_string())?;
+    let subtitles = sidecar_subtitle(path);
+    let result = start(engine, uri.as_str(), path.to_owned(), resume, subtitles);
     if let Err(reason) = &result {
         let name = path
             .file_name()
@@ -440,25 +562,52 @@ pub fn open_location(cx: &mut App, location: &str) -> Result<(), String> {
     let Some(engine) = engine_mut(cx) else {
         return Err("playback is unavailable".into());
     };
-    let media = Media::from_location(&engine.instance, location).map_err(|err| err.to_string())?;
-    start(engine, &media, PathBuf::from(location), None)?;
+    start(engine, location, PathBuf::from(location), None, None)?;
     cx.refresh_windows();
     Ok(())
+}
+
+/// A subtitle file next to a video with the same name, if the settings load them.
+fn sidecar_subtitle(path: &Path) -> Option<String> {
+    if !crate::prefs::load()
+        .unwrap_or_default()
+        .options
+        .subtitle_autoload
+    {
+        return None;
+    }
+    ["srt", "ass", "ssa", "sub", "vtt"].iter().find_map(|ext| {
+        let candidate = path.with_extension(ext);
+        candidate
+            .exists()
+            .then(|| gst::glib::filename_to_uri(&candidate, None).ok())
+            .flatten()
+            .map(|uri| uri.to_string())
+    })
 }
 
 /// Hands media to the player and starts it. `resume` is applied once it plays.
 fn start(
     engine: &mut Engine,
-    media: &Media,
+    uri: &str,
     current: PathBuf,
     resume: Option<i64>,
+    subtitles: Option<String>,
 ) -> Result<(), String> {
-    engine.player.set_media(media);
-    engine.player.play().map_err(|err| err.to_string())?;
-    engine.player.set_rate(crate::prefs::default_rate());
-    if !crate::prefs::start_playing() {
-        engine.player.set_paused(true);
-    }
+    let playbin = &engine.playbin;
+    playbin
+        .set_state(gst::State::Ready)
+        .map_err(|err| err.to_string())?;
+    playbin.set_property("uri", uri);
+    playbin.set_property("suburi", subtitles.unwrap_or_default().as_str());
+    engine.rate = f64::from(crate::prefs::default_rate());
+
+    let target = if crate::prefs::start_playing() {
+        gst::State::Playing
+    } else {
+        gst::State::Paused
+    };
+    playbin.set_state(target).map_err(|err| err.to_string())?;
 
     engine.now.message = None;
     engine.now.current = Some(current);
@@ -475,12 +624,18 @@ pub fn toggle_play(cx: &mut App) {
     let Some(engine) = engine_mut(cx) else {
         return;
     };
-    match engine.player.state() {
-        State::Playing | State::Opening | State::Buffering => engine.player.set_paused(true),
-        State::Paused => engine.player.set_paused(false),
+    match engine.now.state {
+        State::Playing | State::Opening | State::Buffering => {
+            let _ = engine.playbin.set_state(gst::State::Paused);
+            engine.now.state = State::Paused;
+        }
+        State::Paused => {
+            let _ = engine.playbin.set_state(gst::State::Playing);
+            engine.now.state = State::Opening;
+        }
         _ if engine.now.current.is_some() => {
-            // Errors here leave the player stopped; the state event shows why.
-            let _ = engine.player.play();
+            let _ = engine.playbin.set_state(gst::State::Playing);
+            engine.now.state = State::Opening;
         }
         _ => {}
     }
@@ -495,11 +650,11 @@ pub fn seek_by(cx: &mut App, millis: i64) {
     if engine.now.current.is_none() {
         return;
     }
-    let mut target = (engine.player.time() + millis).max(0);
-    if engine.player.length() > 0 {
-        target = target.min(engine.player.length());
+    let mut target = (engine.now.time.max(0) + millis).max(0);
+    if engine.now.length > 0 {
+        target = target.min(engine.now.length);
     }
-    engine.player.set_time(target);
+    seek_to_ns(engine, target as u64 * 1_000_000, None);
     engine.now.time = target;
     cx.refresh_windows();
 }
@@ -512,27 +667,54 @@ pub fn next_frame(cx: &mut App) {
     if engine.now.current.is_none() {
         return;
     }
-    engine.player.set_paused(true);
-    engine.player.next_frame();
+    let _ = engine.playbin.set_state(gst::State::Paused);
+    engine.now.state = State::Paused;
+    let step = gst::event::Step::new(gst::format::Buffers::ONE, 1.0, true, false);
+    let _ = engine.playbin.send_event(step);
+    cx.refresh_windows();
+}
+
+/// Seeks to `ns` nanoseconds into the file, at `rate` if one is given.
+fn seek_to_ns(engine: &Engine, ns: u64, rate: Option<f64>) {
+    let flags = if engine.precise_seek {
+        gst::SeekFlags::FLUSH | gst::SeekFlags::ACCURATE
+    } else {
+        gst::SeekFlags::FLUSH | gst::SeekFlags::KEY_UNIT
+    };
+    let _ = engine.playbin.seek(
+        rate.unwrap_or(1.0),
+        flags,
+        gst::SeekType::Set,
+        gst::ClockTime::from_nseconds(ns),
+        gst::SeekType::None,
+        gst::ClockTime::NONE,
+    );
+}
+
+/// Plays from `ns` at `rate`, such as double speed.
+fn seek_rate(engine: &Engine, ns: u64, rate: f64) {
+    seek_to_ns(engine, ns, Some(rate));
+}
+
+/// Moves to a point through the file, from 0.0 to 1.0.
+pub fn seek_to(cx: &mut App, position: f32) {
+    let Some(engine) = engine_mut(cx) else {
+        return;
+    };
+    if engine.now.current.is_none() {
+        return;
+    }
+    let position = position.clamp(0.0, 1.0);
+    if let Some(length) = engine.playbin.query_duration::<gst::ClockTime>() {
+        let ns = (length.nseconds() as f64 * f64::from(position)) as u64;
+        seek_to_ns(engine, ns, None);
+    }
+    engine.now.position = position;
     cx.refresh_windows();
 }
 
 /// The size a snapshot is saved at, in pixels. The chosen width is kept at the
 /// video's aspect ratio. Zero for a side keeps the video's own size.
-fn snapshot_size(cx: &App) -> (u32, u32) {
-    let Some(image) = frame(cx) else {
-        return (0, 0);
-    };
-    let video = image.size(0);
-    sized_snapshot(
-        crate::prefs::snapshot_width(),
-        video.width.0.max(1) as u32,
-        video.height.0.max(1) as u32,
-    )
-}
-
-/// The snapshot size for a chosen width, with the height from the video's aspect
-/// ratio. A width of zero means the video's own size.
 fn sized_snapshot(width: u32, video_width: u32, video_height: u32) -> (u32, u32) {
     if width == 0 {
         return (0, 0);
@@ -544,13 +726,33 @@ fn sized_snapshot(width: u32, video_width: u32, video_height: u32) -> (u32, u32)
 /// Saves the current picture in the user's Pictures folder, in the format and at
 /// the size the settings choose, and returns where it went.
 pub fn take_snapshot(cx: &mut App) -> Result<PathBuf, String> {
-    let (width, height) = snapshot_size(cx);
     let Some(engine) = engine_mut(cx) else {
         return Err("playback is unavailable".into());
     };
+    let (video_width, video_height, mut bgra) = {
+        let mut slot = engine
+            .frames
+            .lock()
+            .map_err(|_| "no picture to save yet".to_string())?;
+        if slot.width == 0 {
+            return Err("no picture to save yet".into());
+        }
+        // The slot's pixels are moved into the window each frame, so a snapshot
+        // uses the frame the window is drawing.
+        let pixels = match engine.frame.as_ref().and_then(|image| image.as_bytes(0)) {
+            Some(bytes) => bytes.to_vec(),
+            None => slot.pixels.take().ok_or("no picture to save yet")?,
+        };
+        (slot.width, slot.height, pixels)
+    };
+
+    let (width, height) = sized_snapshot(
+        crate::prefs::snapshot_width(),
+        video_width.max(1),
+        video_height.max(1),
+    );
     let folder = crate::prefs::snapshot_folder();
     std::fs::create_dir_all(&folder).map_err(|err| err.to_string())?;
-
     let stamp = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|elapsed| elapsed.as_secs())
@@ -564,23 +766,30 @@ pub fn take_snapshot(cx: &mut App) -> Result<PathBuf, String> {
         format!("{prefix}-{stamp}.{extension}")
     };
     let path = folder.join(name);
-    engine
-        .player
-        .take_snapshot_sized(&path, width, height)
-        .map_err(|err| err.to_string())?;
-    if extension == "jpg" {
-        // libVLC writes PNG data even under a .jpg name, so the picture is decoded
-        // from its bytes and saved again as a JPEG.
-        let picture = image::ImageReader::open(&path)
-            .map_err(|err| err.to_string())?
-            .with_guessed_format()
-            .map_err(|err| err.to_string())?
-            .decode()
-            .map_err(|err| err.to_string())?;
-        picture
-            .save_with_format(&path, image::ImageFormat::Jpeg)
-            .map_err(|err| err.to_string())?;
+
+    // The picture is BGRA; the image crate saves RGBA.
+    for pixel in bgra.as_chunks_mut::<4>().0 {
+        pixel.swap(0, 2);
     }
+    let mut picture = image::RgbaImage::from_raw(video_width, video_height, bgra)
+        .ok_or("the picture has the wrong size")?;
+    if (width, height) != (0, 0) && (width, height) != (video_width, video_height) {
+        picture = image::imageops::resize(
+            &picture,
+            width,
+            height,
+            image::imageops::FilterType::Triangle,
+        );
+    }
+    let saved = if extension == "jpg" {
+        image::DynamicImage::ImageRgba8(picture)
+            .to_rgb8()
+            .save(&path)
+    } else {
+        picture.save(&path)
+    };
+    saved.map_err(|err| err.to_string())?;
+
     if crate::prefs::preview_snapshots() {
         crate::preview::open(cx, path.clone());
     }
@@ -608,38 +817,65 @@ fn next_snapshot_number(folder: &Path, prefix: &str, extension: &str) -> u32 {
     highest + 1
 }
 
-/// The audio and subtitle tracks of the current file, and which are playing.
-#[derive(Default)]
-pub struct Tracks {
-    pub audio: Vec<Track>,
-    pub audio_current: i32,
-    pub subtitles: Vec<Track>,
-    pub subtitle_current: i32,
-}
-
 /// The current file's tracks. Empty when nothing is loaded.
 pub fn tracks(cx: &App) -> Tracks {
     let Some(engine) = cx.try_global::<Engine>() else {
         return Tracks::default();
     };
+    let playbin = &engine.playbin;
+    let audio_count = playbin.property::<i32>("n-audio").max(0);
+    let text_count = playbin.property::<i32>("n-text").max(0);
+    let audio = (0..audio_count)
+        .map(|index| Track {
+            id: index,
+            name: stream_name(playbin, "get-audio-tags", index, "Audio"),
+        })
+        .collect();
+    let mut subtitles = vec![Track {
+        id: -1,
+        name: "Disable".into(),
+    }];
+    subtitles.extend((0..text_count).map(|index| Track {
+        id: index,
+        name: stream_name(playbin, "get-text-tags", index, "Subtitles"),
+    }));
     Tracks {
-        audio: engine.player.audio_tracks(),
-        audio_current: engine.player.audio_track(),
-        subtitles: engine.player.subtitle_tracks(),
-        subtitle_current: engine.player.subtitle_track(),
+        audio,
+        audio_current: playbin.property::<i32>("current-audio").max(0),
+        subtitles,
+        subtitle_current: if play_flags(playbin) & PLAY_FLAG_TEXT == 0 {
+            -1
+        } else {
+            playbin.property::<i32>("current-text").max(0)
+        },
     }
+}
+
+/// A stream's name from its language, or "Kind N" when GStreamer has none.
+fn stream_name(playbin: &gst::Element, signal: &str, index: i32, kind: &str) -> String {
+    let tags = playbin.emit_by_name::<Option<gst::TagList>>(signal, &[&index]);
+    tags.as_ref()
+        .and_then(|tags| tags.get::<gst::tags::LanguageName>())
+        .map(|name| name.get().to_string())
+        .unwrap_or_else(|| format!("{kind} {}", index + 1))
 }
 
 pub fn set_audio_track(cx: &mut App, id: i32) {
     if let Some(engine) = engine_mut(cx) {
-        let _ = engine.player.set_audio_track(id);
+        set_play_flags(&engine.playbin, PLAY_FLAG_AUDIO, id >= 0);
+        if id >= 0 {
+            engine.playbin.set_property("current-audio", id);
+        }
     }
     cx.refresh_windows();
 }
 
 pub fn set_subtitle_track(cx: &mut App, id: i32) {
     if let Some(engine) = engine_mut(cx) {
-        let _ = engine.player.set_subtitle_track(id);
+        set_play_flags(&engine.playbin, PLAY_FLAG_TEXT, id >= 0);
+        if id >= 0 {
+            engine.playbin.set_property("current-text", id);
+        }
     }
     cx.refresh_windows();
 }
@@ -756,12 +992,12 @@ pub fn bands(cx: &App) -> Vec<Band> {
     };
     let mut bands = vec![Band {
         label: "Preamp".into(),
-        gain: engine.equalizer.preamp(),
+        gain: engine.preamp_db,
     }];
-    for (index, hz) in engine.band_hz.iter().enumerate() {
+    for (index, hz) in BAND_HZ.iter().enumerate() {
         bands.push(Band {
             label: frequency_label(*hz),
-            gain: engine.equalizer.amp(index as u32),
+            gain: engine.band_db[index],
         });
     }
     bands
@@ -778,13 +1014,19 @@ pub fn set_band(cx: &mut App, index: usize, decibels: f32) {
     let Some(engine) = engine_mut(cx) else {
         return;
     };
-    let applied = if index == 0 {
-        engine.equalizer.set_preamp(decibels)
-    } else {
-        engine.equalizer.set_amp((index - 1) as u32, decibels)
-    };
-    if applied.is_ok() {
-        let _ = engine.player.set_equalizer(&engine.equalizer);
+    if index == 0 {
+        engine.preamp_db = decibels;
+        // audioamplify takes a linear factor, so decibels become a ratio.
+        engine
+            .preamp
+            .set_property("amplification", 10f32.powf(decibels / 20.0));
+    } else if index <= engine.band_db.len() {
+        // The ten-band equalizer's gains range from -24 to 12 dB.
+        let band = decibels.clamp(-24.0, 12.0);
+        engine.band_db[index - 1] = band;
+        engine
+            .equalizer
+            .set_property(&format!("band{}", index - 1), f64::from(band));
     }
     cx.refresh_windows();
 }
@@ -803,9 +1045,8 @@ pub fn adjustment(cx: &App, index: usize) -> f32 {
     let Some(engine) = cx.try_global::<Engine>() else {
         return 0.0;
     };
-    let adjust = libvlc::ADJUSTMENTS[index];
-    let (low, high) = adjust.range();
-    ((engine.player.adjust(adjust) - low) / (high - low)).clamp(0.0, 1.0)
+    let (low, high) = ADJUSTMENTS[index].range();
+    ((engine.adjust_values[index] - low) / (high - low)).clamp(0.0, 1.0)
 }
 
 /// Where Essential slider `index` was last painted.
@@ -818,12 +1059,39 @@ pub fn set_adjustment(cx: &mut App, index: usize, fraction: f32) {
     let Some(engine) = engine_mut(cx) else {
         return;
     };
-    let adjust = libvlc::ADJUSTMENTS[index];
-    let (low, high) = adjust.range();
-    engine
-        .player
-        .set_adjust(adjust, low + (high - low) * fraction.clamp(0.0, 1.0));
+    let (low, high) = ADJUSTMENTS[index].range();
+    engine.adjust_values[index] = low + (high - low) * fraction.clamp(0.0, 1.0);
+    apply_adjustments(engine);
     cx.refresh_windows();
+}
+
+/// Pushes the Essential adjustments to the picture elements.
+fn apply_adjustments(engine: &Engine) {
+    let value = |adjust: Adjust| {
+        let index = ADJUSTMENTS.iter().position(|a| *a == adjust).unwrap_or(0);
+        engine.adjust_values[index]
+    };
+    // videobalance: hue is -1..1 of a turn, brightness is -1..1 around 0, and
+    // contrast and saturation are multipliers around 1.
+    engine.balance.set_property(
+        "hue",
+        f64::from((value(Adjust::Hue) / 180.0).clamp(-1.0, 1.0)),
+    );
+    engine.balance.set_property(
+        "brightness",
+        f64::from((value(Adjust::Brightness) - 1.0).clamp(-1.0, 1.0)),
+    );
+    engine.balance.set_property(
+        "contrast",
+        f64::from(value(Adjust::Contrast).clamp(0.0, 2.0)),
+    );
+    engine.balance.set_property(
+        "saturation",
+        f64::from(value(Adjust::Saturation).clamp(0.0, 2.0)),
+    );
+    engine
+        .gamma
+        .set_property("gamma", f64::from(value(Adjust::Gamma).clamp(0.01, 10.0)));
 }
 
 /// The audio delay (`subtitles` false) or subtitle delay, in seconds.
@@ -831,25 +1099,27 @@ pub fn delay_seconds(cx: &App, subtitles: bool) -> f32 {
     let Some(engine) = cx.try_global::<Engine>() else {
         return 0.0;
     };
-    let micros = if subtitles {
-        engine.player.subtitle_delay()
+    let property = if subtitles {
+        "text-offset"
     } else {
-        engine.player.audio_delay()
+        "av-offset"
     };
-    micros as f32 / 1_000_000.0
+    engine.playbin.property::<i64>(property) as f32 / 1_000_000_000.0
 }
 
-/// Sets the audio or subtitle delay, in seconds, from -10 to 10.
+/// Sets the audio or subtitle delay, in seconds, from -10 to 10. The audio delay
+/// shifts audio against the picture, since GStreamer has no audio-only delay.
 pub fn set_delay_seconds(cx: &mut App, subtitles: bool, seconds: f32) {
     let Some(engine) = engine_mut(cx) else {
         return;
     };
-    let micros = (seconds.clamp(-10.0, 10.0) * 1_000_000.0).round() as i64;
-    if subtitles {
-        engine.player.set_subtitle_delay(micros);
+    let ns = (seconds.clamp(-10.0, 10.0) * 1_000_000_000.0).round() as i64;
+    let property = if subtitles {
+        "text-offset"
     } else {
-        engine.player.set_audio_delay(micros);
-    }
+        "av-offset"
+    };
+    engine.playbin.set_property(property, ns);
     cx.refresh_windows();
 }
 
@@ -866,13 +1136,13 @@ pub fn reset_adjustments(cx: &mut App) {
     let Some(engine) = engine_mut(cx) else {
         return;
     };
-    for adjust in libvlc::ADJUSTMENTS {
-        engine.player.set_adjust(adjust, adjust.default_value());
-    }
+    engine.adjust_values = ADJUSTMENTS.map(Adjust::default_value);
+    apply_adjustments(engine);
     cx.refresh_windows();
 }
 
-/// Loads a subtitle file for the current file and shows it.
+/// Loads a subtitle file for the current file and shows it, from the same place
+/// in the video.
 pub fn add_subtitle(cx: &mut App, path: &Path) -> Result<(), String> {
     let Some(engine) = engine_mut(cx) else {
         return Err("playback is unavailable".into());
@@ -880,26 +1150,24 @@ pub fn add_subtitle(cx: &mut App, path: &Path) -> Result<(), String> {
     if engine.now.current.is_none() {
         return Err("open a video before adding subtitles".into());
     }
+    let uri = gst::glib::filename_to_uri(path, None).map_err(|err| err.to_string())?;
+    let time = engine.playbin.query_position::<gst::ClockTime>();
     engine
-        .player
-        .add_subtitle(path)
+        .playbin
+        .set_state(gst::State::Ready)
         .map_err(|err| err.to_string())?;
+    engine.playbin.set_property("suburi", uri.as_str());
+    set_play_flags(&engine.playbin, PLAY_FLAG_TEXT, true);
+    engine
+        .playbin
+        .set_state(gst::State::Paused)
+        .map_err(|err| err.to_string())?;
+    if let Some(time) = time {
+        seek_to_ns(engine, time.nseconds(), None);
+    }
+    engine.now.state = State::Paused;
     cx.refresh_windows();
     Ok(())
-}
-
-/// Moves to a point through the file, from 0.0 to 1.0.
-pub fn seek_to(cx: &mut App, position: f32) {
-    let Some(engine) = engine_mut(cx) else {
-        return;
-    };
-    if engine.now.current.is_none() {
-        return;
-    }
-    let position = position.clamp(0.0, 1.0);
-    engine.player.set_position(position);
-    engine.now.position = position;
-    cx.refresh_windows();
 }
 
 /// Sets the volume from 0 to 200, where above 100 boosts the sound.
@@ -908,9 +1176,10 @@ pub fn set_volume(cx: &mut App, percent: i32) {
     let Some(engine) = engine_mut(cx) else {
         return;
     };
-    if engine.player.set_volume(percent).is_ok() {
-        engine.now.volume = percent;
-    }
+    engine
+        .playbin
+        .set_property("volume", f64::from(percent) / 100.0);
+    engine.now.volume = percent;
     cx.refresh_windows();
 }
 
@@ -918,7 +1187,7 @@ pub fn set_muted(cx: &mut App, muted: bool) {
     let Some(engine) = engine_mut(cx) else {
         return;
     };
-    engine.player.set_muted(muted);
+    engine.playbin.set_property("mute", muted);
     engine.now.muted = muted;
     cx.refresh_windows();
 }
@@ -929,13 +1198,14 @@ pub fn stop(cx: &mut App) {
     let Some(engine) = engine_mut(cx) else {
         return;
     };
-    engine.player.stop();
+    let _ = engine.playbin.set_state(gst::State::Null);
     engine.retired.extend(engine.frame.take());
     engine.now = Snapshot {
         volume: engine.now.volume,
         muted: engine.now.muted,
         ..Snapshot::default()
     };
+    crate::screensaver::set_playing(false);
     cx.refresh_windows();
 }
 
@@ -977,6 +1247,63 @@ fn step_random(cx: &mut App) -> bool {
     hasher.write_u8(0);
     let index = hasher.finish() as usize % others.len();
     open(cx, &others[index]).is_ok()
+}
+
+/// The playbin's flags, as GStreamer's bit set.
+fn play_flags(playbin: &gst::Element) -> u32 {
+    playbin.property_value("flags").get::<u32>().unwrap_or(0)
+}
+
+/// Switches one of the playbin's flags on or off, such as audio or text.
+fn set_play_flags(playbin: &gst::Element, flag: u32, on: bool) {
+    let flags = play_flags(playbin);
+    let flags = if on { flags | flag } else { flags & !flag };
+    if let Some(value) = playbin
+        .find_property("flags")
+        .and_then(|spec| gst::glib::FlagsClass::with_type(spec.value_type()))
+        .and_then(|class| class.to_value(flags))
+    {
+        playbin.set_property_from_value("flags", &value);
+    }
+}
+
+/// The Essential adjustments, in the order of the Essential section.
+const ADJUSTMENTS: [Adjust; 5] = [
+    Adjust::Hue,
+    Adjust::Brightness,
+    Adjust::Contrast,
+    Adjust::Saturation,
+    Adjust::Gamma,
+];
+
+#[derive(Clone, Copy, PartialEq)]
+enum Adjust {
+    Hue,
+    Brightness,
+    Contrast,
+    Saturation,
+    Gamma,
+}
+
+impl Adjust {
+    /// The smallest and largest value the picture takes.
+    fn range(self) -> (f32, f32) {
+        match self {
+            Adjust::Hue => (-180.0, 180.0),
+            Adjust::Brightness => (0.0, 2.0),
+            Adjust::Contrast => (0.0, 2.0),
+            Adjust::Saturation => (0.0, 3.0),
+            Adjust::Gamma => (0.0, 10.0),
+        }
+    }
+
+    /// The value that leaves the picture unchanged.
+    fn default_value(self) -> f32 {
+        match self {
+            Adjust::Hue => 0.0,
+            Adjust::Brightness | Adjust::Contrast | Adjust::Saturation | Adjust::Gamma => 1.0,
+        }
+    }
 }
 
 #[cfg(test)]

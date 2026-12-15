@@ -1,7 +1,7 @@
 ; Inno Setup script for the JLC Windows installer.
 ;
-; The release workflow stages the app in dist\staging (jlc.exe, libVLC and its
-; plugins, and the licence notices) and compiles this script with:
+; The release workflow stages the app in dist\staging (jlc.exe, the GStreamer
+; DLLs and gstreamer-1.0 plugins, and the licence notices) and compiles this script with:
 ;
 ;   ISCC /DAppVersion=0.0.2 installer\jlc.iss
 ;
